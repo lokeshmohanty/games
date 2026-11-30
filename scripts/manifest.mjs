@@ -31,6 +31,7 @@ export function categoriesOf(m) {
 export const LICENSES = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "GPL-3.0", "AGPL-3.0", "0BSD", "Unlicense"];
 
 const ID = /^[a-z0-9][a-z0-9-]{1,31}$/;
+const TAG = /^[a-z0-9][a-z0-9-]{0,19}$/;
 // A literal colour (lib/theme.css owns them; a game should read its tokens).
 export const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*\d/;
 // A path inside the repository: no "..", not absolute.
@@ -92,6 +93,11 @@ export function validateManifest(m) {
 	if (m.tick != null && (m.state !== "managed" || !Number.isInteger(m.tick) || m.tick < 1 || m.tick > 60)) p.push('"tick" (Hz, 1–60) goes with "state": "managed"');
 	if (m.viewRate != null && (m.tick == null || !Number.isInteger(m.viewRate) || m.viewRate < 1 || m.viewRate > m.tick)) p.push('"viewRate" (Hz) goes with "tick" and is at most it');
 	if (m.opts != null && (typeof m.opts !== "object" || Array.isArray(m.opts))) p.push('"opts" must be an object');
+	// Every portal card shows its tags, and search and the filters read them
+	// (lib/portal.js): a game without any is a blank card (2026-11-30, Locale).
+	if (!Array.isArray(m.tags) || !m.tags.length || m.tags.length > 8 || m.tags.some((t) => typeof t !== "string" || !TAG.test(t))) {
+		p.push('"tags" is a list of 1–8 words such as "strategy" or "one-phone" (a-z, 0-9, -)');
+	}
 	if (m.categories != null && (!Array.isArray(m.categories) || !m.categories.length || m.categories.some((c) => !CATEGORIES.includes(c)))) {
 		p.push(`"categories" is a list of ${CATEGORIES.join(", ")}`);
 	}

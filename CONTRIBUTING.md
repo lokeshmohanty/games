@@ -26,6 +26,7 @@ repository and propose it (step 4):
 {
   "sdk": 2, "id": "my-game", "name": "My Game", "blurb": "…",
   "kind": "shared", "seats": { "min": 1, "max": 8 }, "bots": false,
+  "tags": ["strategy"],
   "entry": "index.html", "license": "MIT",
   "author": "<your-github-user>", "repo": "https://github.com/<you>/<repo>",
   "app": {

@@ -5,6 +5,7 @@
   "blurb": "A fixture for scripts/test-protocol.mjs: says every SDK v2 message once.",
   "entry": "index.html",
   "kind": "ffa",
+  "tags": ["test"],
   "shape": "free",
   "seats": { "min": 1, "max": 6 },
   "bots": true,
