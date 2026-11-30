@@ -27,12 +27,17 @@ Every pin's owner has a card, `registry/<owner>/main.json`, with a `"name"`
 reserved repo name). The arcade's own card moved there from the root
 `contributor.json`.
 
-**Locale (rajarshi99/locale-chess):** PR #29 (`"branch"`) is merged. Its
-`arcade-v2` holds game.json (`"sdk": 2`) + LICENSE; `7dba6ca` removes the
-interim contributor.json (local, Lokesh to push). PR #31 registers it; after
-`contributor-cards` lands it is rebased onto main with the pin at `7dba6ca`
-and `registry/rajarshi99/main.json` (Rajarshi Dasgupta, from
-rajarshi99.github.io).
+**Locale (rajarshi99/locale-chess): live since 2026-11-30.** The first
+outside contributor's game and the first web app in the registry. Pinned to
+its `arcade-v2` branch at `807fd6c` (game.json with tags + LICENSE), card in
+`registry/rajarshi99/main.json` (PR #31). Making it ready took PR #33: `tags`
+became required (Locale's card was blank) and test-portal stopped assuming
+every game is lokeshmohanty's. The repo had to go public first: CI fetches
+the tarball anonymously.
+Seats (rajarshi99/locale-chess PR #2, merged into `arcade-v2` as `73692eb`):
+either side could move both colours; now each device holds its colour's
+token and the server refuses out-of-turn moves. Tested with two phones in a
+local arcade party. PR #35 moves the pin from `807fd6c` to `73692eb`.
 
 **Branch `top-tabs` (2026-11-26, PR open, not merged):** the nav row is
 My Games · All Games · Community (Lokesh: "keep them separate tabs"); the
@@ -210,10 +215,8 @@ Neon Fission, Draw & Guess, every Tic Tac Toe lane, and Liar's Dice by hand.
 host picks FREE-FOR-ALL or TEAMS before START (web-games `ask-mode`, its pin
 to move by PR).
 
-**Waiting on others:** Locale (rajarshi99/locale-chess) PR #1 is still open
-(checked 2026-11-15); after he merges, he proposes his own registry pin, and
-its submission check is the first real container build of a web app — none
-has run on Actions yet, and no app is in the registry.
+**Waiting on others:** nothing for Locale (live 2026-11-30, see above). Still
+unverified: sdk/propose-pin.yml against real GitHub with a classic PAT.
 
 **Known leftovers:** the local clones are still ../arcade-games and
 ../arcade-games-v2 (the Sudoku cross-check in test-accounts skips until they
