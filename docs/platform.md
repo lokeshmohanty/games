@@ -77,7 +77,7 @@ game's own scripts and stylesheets.
 | `kind` (results) | a game reports results of its manifest `kind`; the room server's table (`scripts/build-games-table.mjs` `EXTRA_KINDS`) lists the few that report more — Bubble Rush and Ludo (`ffa`) also report `teams` from their teams modes — all on the game's one board. A later manifest field, `"kinds"`, would replace that table |
 | `leaderboard` | retired 2026-11-25 (no boards): still accepted as `true`/`false`, read by nothing (docs/accounts.md "No boards") |
 | `achievements`, `records` | optional: what a player can earn and keep in this game, as conditions on its end-of-game result — see "Achievements and records" below (at most 24 and 8; refused on a `shared` web app) |
-| `tags`, `categories`, `preview` | portal filters; sections (`arcade` · `party` · `strategy` · `puzzle` · `examples`); the preview: a gif, or a `.webp` poster; a `.webm`/`.mp4`/`.webp` of the same name beside it is played/shown instead (scripts/catalog-lib.mjs) |
+| `tags`, `categories`, `preview` | `tags` (required, 1–8 words of a-z, 0-9, -: every portal card shows them) and portal filters; sections (`arcade` · `party` · `strategy` · `puzzle` · `examples`); the preview: a gif, or a `.webp` poster; a `.webm`/`.mp4`/`.webp` of the same name beside it is played/shown instead (scripts/catalog-lib.mjs) |
 | `license` | an OSI licence that allows redistribution (the list is in `scripts/manifest.mjs`) |
 | `author`, `repo` | GitHub user, `https://github.com/…` |
 

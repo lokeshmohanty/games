@@ -144,7 +144,9 @@ try {
 	check("…or by its description", (await search("impostor")).includes("Undercover"));
 	check("type:duel — the head-to-head games, Tic Tac Toe among them", (await search("type:duel")).includes("Battleship") && (await search("type:duel")).includes("Connect 4") && (await search("type:duel")).includes("Tic Tac Toe") && !(await search("type:duel")).includes("Undercover"));
 	check("tag:quick", (await search("tag:quick")).length > 0 && (await search("tag:quick")).length < all);
-	check("author:lokeshmohanty — everything here is theirs", (await search("author:lokeshmohanty")).length === all);
+	// Other contributors' games are in the catalog too (Locale, 2026-11-30).
+	const mine = await p.evaluate(() => NeonArcade.CATALOG.filter((g) => g.author === "lokeshmohanty").length);
+	check("author:lokeshmohanty — exactly their games", mine > 0 && (await search("author:lokeshmohanty")).length === mine, { mine, all });
 	check("players:10 — only what seats ten", (await search("players:10")).join() === "Undercover", await search("players:10"));
 	check("from:arcade / from:community split the list", (await search("from:arcade")).length + (await search("from:community")).length === all);
 	check("terms combine", (await search("type:duel players:2 battle")).join() === "Battleship");
@@ -1308,9 +1310,15 @@ console.log("\nportal: My Games · All Games");
 			})),
 		);
 	let cols = await readCols();
-	check("every collection, most played first (the summary's counts)", cols.map((c) => c.repo).join() === theirRepos, cols.map((c) => c.repo));
+	// Everyone else's collections are unplayed here, so they follow, with
+	// card-games, by name (ties by name; the sort is checked below).
+	const others = await p.evaluate(() => [...new Set(NeonArcade.CATALOG.filter((g) => g.author !== "lokeshmohanty" && g.repo).map((g) => g.repo.replace("https://github.com/", "")))]);
+	const unplayed = [...(cards ? ["lokeshmohanty/card-games"] : []), ...others].sort((a, b) => a.split("/")[1].localeCompare(b.split("/")[1]));
+	const everyRepo = ["lokeshmohanty/games", "lokeshmohanty/web-games", ...unplayed].join();
+	check("every collection, most played first (the summary's counts)", cols.map((c) => c.repo).join() === everyRepo, { got: cols.map((c) => c.repo), want: everyRepo });
 	check("…each: its name, owner, games and plays", cols[1]?.name === "web-games" && cols[1]?.owner === "@lokeshmohanty" && cols[1]?.meta === `${arcadeGames} games · 100 plays` && cols[0]?.meta === `${games} games · 501 plays`, cols);
-	check("…a few posters and game names", cols.every((c) => c.previews > 0 && c.previews <= 3) && cols[1]?.names.includes("Battleship"), cols);
+	// A preview is optional (Locale has none): at most three, and ours have some.
+	check("…a few posters and game names", cols.every((c) => c.previews <= 3 && (c.owner !== "@lokeshmohanty" || c.previews > 0) && c.names) && cols[1]?.names.includes("Battleship"), cols);
 	check("…and a link to its games: the portal searched by from:owner/repo", cols[1]?.see === "./?q=from%3Alokeshmohanty%2Fweb-games", cols[1]?.see);
 	const sorted = await p.evaluate(() => {
 		const g = (id, repo) => ({ id, repo: `https://github.com/${repo}` });
