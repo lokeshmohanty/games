@@ -307,6 +307,43 @@ async function twentyNineMove(G) {
 	return v;
 }
 
+/**
+ * Locale (rajarshi99/locale-chess, a web app): its frame is the one titled
+ * Locale. It publishes no debug view, so a move is made as a person would:
+ * tap a piece until its moves light up, then tap one — a red (moving) square
+ * three times in four, else a blue one (the eye moves).
+ */
+async function localeFrame(page, timeout = 30_000) {
+	for (const end = Date.now() + timeout; Date.now() < end; await sleep(250)) {
+		for (const f of page.frames()) {
+			if (f !== page.mainFrame() && !f.isDetached() && (await f.evaluate(() => document.querySelector("h1")?.textContent.includes("Locale")).catch(() => false))) return f;
+		}
+	}
+	throw new Error("no Locale frame");
+}
+const localeCells = (F, what) =>
+	F.evaluate((w) => {
+		const grid = [...document.querySelectorAll("div")].find((d) => d.style.gridTemplateColumns);
+		const cells = grid ? [...grid.children] : [];
+		return cells.map((c, i) => [i, w === "pieces" ? !!c.querySelector("img") : c.style.outline.includes("red") ? "red" : c.style.outline.includes("solid") ? "eye" : ""]).filter(([, v]) => v);
+	}, what);
+const localeTap = (F, i) => F.evaluate((n) => [...document.querySelectorAll("div")].find((d) => d.style.gridTemplateColumns).children[n].click(), i);
+async function localeMove(F) {
+	const pick = (a) => a[Math.floor(Math.random() * a.length)];
+	for (let tries = 0; tries < 12; tries++) {
+		const pieces = await localeCells(F, "pieces");
+		if (!pieces.length) return;
+		await localeTap(F, pick(pieces)[0]);
+		await sleep(700);
+		const lit = await localeCells(F, "moves");
+		if (!lit.length) continue;
+		const red = lit.filter(([, v]) => v === "red");
+		await localeTap(F, pick(red.length && Math.random() < 0.75 ? red : lit)[0]);
+		await sleep(900);
+		return;
+	}
+}
+
 // ---------------------------------------------------------------- scenarios
 
 const GAMES = {
@@ -944,6 +981,30 @@ const GAMES = {
 				}
 				await sleep(300);
 			}
+		},
+	},
+
+	// An outside web app (kind "shared"): one phone starts the party alone and
+	// plays both sides over the board (an unclaimed seat is anyone's).
+	locale: {
+		file: "?game=rajarshi99%2Flocale-chess&fresh=1",
+		peers: 1,
+		seconds: 14,
+		width: 420,
+		height: 760,
+		async beforeStart([page]) {
+			await page.locator("button", { hasText: "MULTI-PLAYER" }).first().click();
+			await page.locator("button", { hasText: "START GAME" }).first().click();
+			const F = await localeFrame(page, 60_000);
+			await readyToClick(page);
+			await F.locator("button", { hasText: "Over the Board" }).click();
+			await F.waitForFunction(() => /You play/.test(document.querySelector("h1 + p")?.textContent ?? ""), null, { timeout: 30_000 });
+			// Two moves off camera: the clip opens on a game under way.
+			for (let i = 0; i < 2; i++) await localeMove(F);
+		},
+		async play([page], seconds) {
+			const F = await localeFrame(page);
+			for (const end = Date.now() + seconds * 1000; Date.now() < end; ) await localeMove(F);
 		},
 	},
 

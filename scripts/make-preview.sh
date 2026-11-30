@@ -50,6 +50,8 @@ profile_for() {
     # Glowdown's and 29's many card faces made 2 MB gifs at 360px/10fps/medium.
     glowdown|twenty-nine) echo "320 8 low" ;;
     guess-what) echo "360 10 medium" ;;
+    # Locale (rajarshi99/locale-chess): an upright 420x760 frame, a still board between moves.
+    locale) echo "360 10 medium" ;;
     *) echo "600 12 medium" ;;
   esac
 }
