@@ -3091,7 +3091,7 @@ try {
 			await page.locator(`.quick-table .color-swatch[data-color="${c}"]`).click();
 			await page.waitForFunction((c) => document.querySelector(`.quick-table .color-swatch[data-color="${c}"]`)?.getAttribute("aria-pressed") === "true", c, { timeout: TIMEOUT });
 			const seats = await page.evaluate(() => [...document.querySelectorAll(".quick-seat")].map((li) => li.style.getPropertyValue("--seat")));
-			const saved = await page.evaluate(() => localStorage.getItem("neon.color"));
+			const saved = await page.evaluate((g) => String(JSON.parse(localStorage.getItem("neon.colors") ?? "{}")[g]), game);
 			await page.locator(".quick-table button", { hasText: "START GAME" }).first().click();
 			await page.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
 			G = await gameScope(page, TIMEOUT);
@@ -3117,7 +3117,7 @@ try {
 			if (game.includes("/") && !pinned(game.split("/")[1])) continue;
 			const { seats, saved } = await pickAndStart(game, n, c, game === "neon-fission" && "the quick table's colour picker");
 			check(`${label}: the table shows your seat in your pick, the bots in others`, seats[0] === `var(--p${c + 1})` && new Set(seats).size === n, JSON.stringify(seats));
-			check(`${label}: …and the pick is remembered on this device`, saved === String(c), saved);
+			check(`${label}: …and the pick is remembered on this device, for this game`, saved === String(c), saved);
 			const v = await debug(page);
 			if (!Array.isArray(v.colors)) {
 				console.log(`  skip ${label} draws no seat colours yet (the registry's pin predates player colours)`);
@@ -3133,9 +3133,26 @@ try {
 				check("Neon Fission: a colour picked mid-game reaches the host's own board", now.colors?.[now.you] === 7, JSON.stringify({ you: now.you, colors: now.colors }));
 			}
 		}
+		{
+			// Picks are per game (Lokesh, 2026-12-01): Neon Fission's Purple
+			// (6, picked above) is not Five in a Row's table's.
+			await page.goto(url("?game=neon-fission&fresh=1"));
+			await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click();
+			await page.locator(".quick-table .color-pick").first().waitFor({ timeout: TIMEOUT });
+			const fission = await page
+				.waitForFunction(() => document.querySelector('.quick-table .color-swatch[aria-pressed="true"]')?.dataset.color === "6" && "6", null, { timeout: TIMEOUT })
+				.then((h) => h.jsonValue(), () => page.evaluate(() => document.querySelector('.quick-table .color-swatch[aria-pressed="true"]')?.dataset.color));
+			check("Neon Fission's table opens on its own remembered pick (Purple, 6), not the last game's", fission === "6", fission);
+			// A game with no player colours ("colors": false) has no picker:
+			// Tic Tac Toe's fixed seats go to the bots screen.
+			await page.goto(url("?game=tic-tac-toe-js&fresh=1"));
+			await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click();
+			await page.waitForTimeout(800);
+			check("Tic Tac Toe (\"colors\": false) shows no colour picker", (await page.locator(".color-pick").count()) === 0);
+		}
 		if (pinned("ludo")) {
 			// Picked before (remembered on the device), straight into the game.
-			await page.evaluate(() => localStorage.setItem("neon.color", "3"));
+			await page.evaluate(() => localStorage.setItem("neon.colors", JSON.stringify({ "lokeshmohanty/ludo": 3 })));
 			G = await openLudo(page, 2);
 			const v = await debug(page);
 			if (!Array.isArray(v.colors)) console.log("  skip Ludo draws no seat colours yet (the registry's pin predates player colours)");
@@ -3165,7 +3182,7 @@ try {
 			if (!Array.isArray(lc.colors)) console.log("  skip Light Cycles draws no seat colours yet (the registry's pin predates player colours)");
 			else check("Light Cycles: every rider's head and trail its own pattern, not only a colour", Array.isArray(lc.patterns) && new Set(lc.patterns).size === lc.riders.length, JSON.stringify(lc.patterns));
 		}
-		await page.evaluate(() => localStorage.removeItem("neon.color"));
+		await page.evaluate(() => (localStorage.removeItem("neon.colors"), localStorage.removeItem("neon.color")));
 	}
 
 	console.log("\nbots: draw & guess says it needs people");

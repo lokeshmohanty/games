@@ -5,6 +5,7 @@
   "blurb": "Three in a row. The SDK v2 example, in plain JavaScript.",
   "entry": "index.html",
   "kind": "duel",
+  "colors": false,
   "shape": "teams",
   "seats": { "min": 2, "max": 2 },
   "bots": true,

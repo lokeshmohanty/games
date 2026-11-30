@@ -233,9 +233,11 @@ How it runs:
     platform, real browsers, three seats, the host leaving mid-series) and
     `just test-conformance` (every lane: O opens when named, X without it).
 - **Seat colours** (Lokesh, 2026-11-21: "every game with colours"). Each
-  player picks their own colour in the party or at the quick table,
-  remembered on the device; the host's record settles who has which (the
-  first to pick keeps it; docs/index.md "Player colours"). A game hears
+  player picks their own colour for the game in hand, at the quick table or
+  on the party screen once a game is chosen, remembered on the device per
+  game (2026-12-01); the host's record settles who has which (the first to
+  pick keeps it; docs/index.md "Player colours"). A game that colours no
+  players says `"colors": false` in its manifest and gets no picker. A game hears
   each seat's colour as an **index into `theme.players`** (`--p1`…`--p8`),
   never a colour, so every phone draws it in its own theme:
   - `color` on each managed `init` seat, and on each member of

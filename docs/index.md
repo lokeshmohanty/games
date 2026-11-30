@@ -880,10 +880,23 @@ page navigation** — nobody reconnects and nobody re-scans.
 quick table, remembered per device, used by every game that colours its
 players; if two people want the same colour, the first to pick keeps it.*
 
+**Per game, after the game is chosen** (Lokesh, 2026-12-01: "colours
+depend on the game … colour pick should only be after game selection").
+A game that colours no players says `"colors": false` in its manifest
+(Undercover, the Tic Tac Toe examples; in web-games Draw & Guess, Sudoku,
+Battleship, Liar's Dice), and a `shared` web app (Locale) never has colours:
+neither gets a picker (lib/party.js `hasColors`). The game in hand
+(`colourGame`) is the one running, else the one a game's link or CHANGE
+PLAYERS / PLAY WITH FRIENDS put in hand, else the one just played (a
+rematch). With none, the party screen has no picker: in a party started
+from the portal a guest first sees it over the running game (PARTY), since
+the record names a game only once it starts.
+
 **The picker** (lib/party.js `colorPicker`). A row of eight swatches, the
-theme's `--p1`…`--p8`, under YOU's name on the party screen (also when it
-is pulled up over a game) and under the seats on the quick table (and the
-fixed-seat bots screen). Each swatch is 44px with its colour's initial on a
+theme's `--p1`…`--p8`, under YOU's name on the party screen when a game with
+colours is in hand (also when it is pulled up over a game) and under the
+seats on the quick table (and the fixed-seat bots screen) of a game with
+colours. Each swatch is 44px with its colour's initial on a
 chip of the surface, so it reads in every theme and without colour, and is
 named to a screen reader ("Blue", "Red, taken by Ana"). Two rows of four at
 354px, one row of eight from 440px. A line under it says which colour you
@@ -904,11 +917,15 @@ Games get them as `theme.playerNames` (Connect 4's HUD and its "Blue dropped
 in column 3").
 
 **Where the choice lives.** An index, never a colour: themes draw them
-differently. On the device, localStorage `neon.color`. In the party, the
-member's own record field `colorWant`, set with `setMeta`, so a guest's
-travels as its own signed `__i` (Who said it) and `_reassert` says it again
-if it is lost; offered once per room once the member is on the record (a
-pick made before that is saved and offered then). A game frame cannot set it:
+differently. On the device, localStorage `neon.colors`, `{ gameId: index }`
+(the single `neon.color` of before 2026-12-01 still answers for a game with
+no pick of its own). In the party, the member's own record field
+`colorWant`, the wish for the game in hand: offered once per room and game,
+and withdrawn (`null`) when the game in hand has no pick or no colours, so a
+pick never carries from one game into another. It is set with `setMeta`,
+so a guest's travels as its own signed `__i` (Who said it) and `_reassert`
+says it again if it is lost; a pick made before the member is on the record
+is saved and offered then. A game frame cannot set it:
 `colorWant` is in lib/sdk-host.js `SHELL_META`, dropped from a frame's
 `meta`.
 
