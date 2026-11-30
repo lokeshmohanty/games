@@ -8,6 +8,7 @@
   "runtime": "wasm",
   "wasm": "tic-tac-toe.wasm",
   "kind": "duel",
+  "colors": false,
   "leaderboard": false,
   "shape": "teams",
   "seats": {

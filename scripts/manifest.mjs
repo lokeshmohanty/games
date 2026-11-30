@@ -138,6 +138,11 @@ export function validateManifest(m) {
 	if (m.sameDevice === true && (m.state !== "managed" || m.kind === "local" || m.kind === "shared" || m.bots === false)) {
 		p.push('"sameDevice" needs "state": "managed" and bots, and is not for a "local" or "shared" game');
 	}
+	// Player colours (docs/index.md "Player colours"): a game that colours no
+	// players says "colors": false and gets no colour picker (Lokesh,
+	// 2026-12-01). A web app never has them.
+	if (m.colors != null && typeof m.colors !== "boolean") p.push('"colors" must be true or false');
+	if (m.colors === true && m.kind === "shared") p.push('"colors": true is not for a "shared" web app, which colours no players');
 	if (m.app != null) p.push(...validateApp(m.app));
 	// Achievements and records are read off a result: a web app reports none.
 	if ((m.achievements != null || m.records != null) && m.kind === "shared") p.push('"achievements" and "records" need a game that reports results (not "kind": "shared")');
