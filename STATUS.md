@@ -34,6 +34,10 @@ its `arcade-v2` branch at `807fd6c` (game.json with tags + LICENSE), card in
 became required (Locale's card was blank) and test-portal stopped assuming
 every game is lokeshmohanty's. The repo had to go public first: CI fetches
 the tarball anonymously.
+Open: rajarshi99/locale-chess PR #2 (`seats` → `arcade-v2`) — either side
+could move both colours; now each device holds its colour's token and the
+server refuses out-of-turn moves. Tested with two phones in a local arcade
+party. Once Rajarshi merges, move the pin (now `807fd6c`) to it.
 
 **Branch `top-tabs` (2026-11-26, PR open, not merged):** the nav row is
 My Games · All Games · Community (Lokesh: "keep them separate tabs"); the
