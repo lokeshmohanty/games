@@ -134,6 +134,19 @@ for (const [what, m] of [
 	check(`${what} is refused, saying to set "sdk": 2`, problems.some((p) => p.includes('set "sdk": 2')), problems);
 }
 
+console.log("\nmanifest: every game has tags (each portal card shows them)");
+for (const [what, tags] of [
+	["no \"tags\"", undefined],
+	["an empty list", []],
+	["a tag with a space", ["two words"]],
+	["a capitalised tag", ["Strategy"]],
+	["nine tags", ["a", "b", "c", "d", "e", "f", "g", "h", "i"]],
+]) {
+	const problems = validateManifest({ ...good, tags });
+	check(`${what} is refused`, problems.some((p) => p.startsWith('"tags"')), problems);
+}
+check('["strategy", "one-phone"] is accepted', validateManifest({ ...good, tags: ["strategy", "one-phone"] }).length === 0);
+
 console.log("\nmanifest: \"leaderboard\" (retired 2026-11-25: no boards; still accepted)");
 check('"leaderboard": false is accepted', validateManifest({ ...good, leaderboard: false }).length === 0, validateManifest({ ...good, leaderboard: false }));
 check('…so is true', validateManifest({ ...good, leaderboard: true }).length === 0);

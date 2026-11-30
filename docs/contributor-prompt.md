@@ -45,8 +45,8 @@ if you cannot browse:
 - **One folder per game**, holding:
   - `game.json`: `"sdk": 2`, `id`, `name`, `blurb`, `entry` (an .html in
     the folder), `kind` (duel, ffa, teams, coop, local, shared), `shape`,
-    `seats: { min, max }`, `bots`, `categories` (from arcade, party,
-    strategy, puzzle), `license`, `author` (my GitHub login), `repo`, and
+    `seats: { min, max }`, `bots`, `tags` (1–8 lowercase words, required),
+    `categories` (from arcade, party, strategy, puzzle), `license`, `author` (my GitHub login), `repo`, and
     `rules: "RULES.md"`;
   - for WebAssembly, also `"runtime": "wasm"` and `"wasm": "<file>"`; for
     Python, `"runtime": "python"`;

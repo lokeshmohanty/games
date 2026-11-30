@@ -5,6 +5,7 @@
   "blurb": "A fixture for scripts/test-managed.mjs: a managed game whose every turn is two moves.",
   "entry": "index.html",
   "kind": "ffa",
+  "tags": ["test"],
   "shape": "free",
   "seats": { "min": 2, "max": 4 },
   "bots": true,
