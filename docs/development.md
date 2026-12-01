@@ -137,9 +137,10 @@ about 7 minutes.
 
 The shards wait for both static and build, and each one downloads that build.
 `check-games` fails `just test` locally, but in CI it only warns. A merged
-pin leaves `worker/api/games.js` stale until `just games-table` is committed
-and `just deploy-worker` run (docs/accounts.md), and that must not hold up
-the site's deploy.
+pin leaves `worker/api/games.js` stale for a few minutes, until
+`.github/workflows/games-table.yml` commits the regenerated table to main
+(2026-12-01); the Worker still waits for `just deploy-worker`
+(docs/accounts.md). Neither must hold up the site's deploy.
 The groups are the `_shard-<n>` recipes in the Justfile, so a shard runs the
 same way locally. Locally, `just test-shard <n>` vendors Pyodide, fetches the
 community games and builds first; `NEON_BUILT=1` skips that. A suite added to

@@ -1,0 +1,75 @@
+# The room server's table of games (worker/api/games.js), kept in step with
+# the registry on main. A registry PR edits registry/ only (the submission
+# check's owner rule), and most come from contributors' forks, which this
+# repo's token cannot push to; so after one merges, this regenerates the
+# table and commits it to main itself (Lokesh, 2026-12-01: "make the
+# registry PR regenerate the games table automatically"; it was stale from
+# #31 to #37). The Worker is still deployed by hand: `just deploy-worker`
+# (docs/accounts.md).
+#
+# A commit pushed with this token starts no workflow, so it neither deploys
+# Pages again (the table is the Worker's, not the site's) nor loops here.
+name: Games table
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "registry/**"
+      - "lib/catalog.js"
+      - "scripts/build-games-table.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One at a time: two merges in a row must not race to push.
+concurrency:
+  group: games-table
+  cancel-in-progress: false
+
+jobs:
+  table:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Fetch Pyodide (web apps' servers)
+        run: node scripts/vendor-pyodide.mjs
+      - name: Restore web app builds
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/app-cache
+          key: apps-${{ hashFiles('registry/**/*.json', 'scripts/app-build.mjs', 'scripts/py-deps.py', 'sdk/pyodide/pyodide-lock.json') }}
+          restore-keys: apps-
+      - name: Fetch every pinned repo
+        env:
+          NEON_APP_CACHE: ${{ runner.temp }}/app-cache
+        run: node scripts/fetch-community.mjs
+      - name: Regenerate the table
+        run: node scripts/build-games-table.mjs
+      - name: Commit it to main if it changed
+        run: |
+          if git diff --quiet -- worker/api/games.js; then
+            echo "worker/api/games.js is up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add worker/api/games.js
+          git commit -m "worker: games table regenerated for ${GITHUB_SHA::7} (games-table.yml)"
+          # main may have moved while this ran: rebase onto it and try again.
+          pushed=""
+          for try in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            git pull --rebase origin main
+          done
+          if [ -z "$pushed" ]; then
+            echo "::error::could not push the regenerated table to main: run just games-table and commit it"
+            exit 1
+          fi
+          echo "**worker/api/games.js regenerated and committed to main.** Deploy the Worker: \`just deploy-worker\`." >> "$GITHUB_STEP_SUMMARY"

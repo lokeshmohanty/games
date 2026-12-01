@@ -107,13 +107,13 @@ jobs:
       # The room server's table of games (worker/api/games.js) against the
       # catalogs just fetched: `just check-games`, part of `just test`. Here a
       # warning, as in submission.yml: a merged pin makes it stale until
-      # `just games-table` is committed and `just deploy-worker` run
-      # (docs/accounts.md), and that must not hold up the site's deploy.
+      # games-table.yml commits it to main (minutes), and that must not hold
+      # up the site's deploy. The Worker then needs `just deploy-worker`.
       - name: The Worker's table of games (a warning, not a refusal)
         continue-on-error: true
         run: |
           if ! node scripts/build-games-table.mjs --check; then
-            echo "::warning::worker/api/games.js is stale: run just games-table, commit, then just deploy-worker"
+            echo "::warning::worker/api/games.js is stale: games-table.yml commits it after a registry merge (or run just games-table); then just deploy-worker"
             exit 1
           fi
       # assemble.mjs prebuilds every game's frame (scripts/prebuild-frames.mjs)
