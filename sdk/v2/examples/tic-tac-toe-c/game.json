@@ -8,6 +8,7 @@
   "runtime": "wasm",
   "wasm": "pkg/rules.wasm",
   "kind": "duel",
+  "colors": false,
   "leaderboard": false,
   "shape": "teams",
   "seats": {

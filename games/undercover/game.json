@@ -18,6 +18,7 @@
   },
   "bots": false,
   "kind": "local",
+  "colors": false,
   "leaderboard": false,
   "tags": [
     "party",

@@ -208,8 +208,42 @@ try {
 		`directPeers=${await host.evaluate(() => window.__party?.room?.directPeers().length ?? -1)}`,
 	);
 
-	console.log("\nparty: player colours (docs/index.md \"Player colours\")");
+	// Colours depend on the game (Lokesh, 2026-12-01): no game yet, no picker.
+	check("before any game, the party screen offers no colour picker", (await host.locator(".color-pick").count()) === 0 && (await p2.locator(".color-pick").count()) === 0);
+
+	console.log("\nparty: teams and starting a game");
+	// Team A for the host, Team B for p2, p3 watches.
+	const rows = host.locator(".party-member");
+	await rows.nth(0).locator("button", { hasText: "TEAM A" }).click();
+	await rows.nth(1).locator("button", { hasText: "TEAM B" }).click();
+	await rows.nth(2).locator("button", { hasText: "WATCHING" }).click();
+
+	const c4 = host.locator(".party-game", { hasText: "CONNECT 4" });
+	await c4.waitFor({ timeout: TIMEOUT });
+	check("Connect 4 is startable with a valid roster", await c4.isEnabled());
+	await c4.click();
+
+	for (const [page, tag] of [
+		[host, "host"],
+		[p2, "p2"],
+		[p3, "spectator"],
+	]) {
+		// Connect 4 runs framed (lib/bridge.js): its DOM is in the frame.
+		const g = await gameFrame(page, TIMEOUT);
+		await g.locator("#board").waitFor({ timeout: TIMEOUT });
+		check(`${tag} mounted Connect 4`, await g.locator("#board").isVisible());
+	}
+	const spectatorHud = await (await gameFrame(p3, TIMEOUT)).locator("#hud").textContent();
+	check("spectator is seated as one", /SPECTATOR/.test(spectatorHud ?? ""), spectatorHud ?? "");
+	console.log("\nparty: player colours, picked over the running game (docs/index.md \"Player colours\")");
 	{
+		// The picker is on the PARTY screen pulled up over a game that has
+		// colours (Connect 4), on every phone; picks reach the game live.
+		for (const pg of [host, p2, p3]) {
+			await pg.locator(".party-pill").click();
+			await pg.locator(".party-peek").waitFor({ timeout: TIMEOUT });
+			await pg.locator(".color-pick").first().waitFor({ timeout: TIMEOUT });
+		}
 		// By id: the three pages share a device, and so a default name.
 		const idOf = (page) => page.evaluate(() => window.__party.room.selfId);
 		/** The colour `page`'s roster shows for member `id` (its row's dot), or null. */
@@ -266,32 +300,10 @@ try {
 			check(`${w}x${h}: the party's colour picker, eight swatches 44px, its text and the roster's names 12px or more`, f.measured.taps === 8 && !f.taps.length && !f.text.length && !sideways, JSON.stringify(f));
 		}
 		for (const pg of party) await pg.setViewportSize({ width: 390, height: 844 });
+		for (const pg of [p2, p3]) await pg.locator(".party-peek button", { hasText: "BACK TO GAME" }).click();
+		await host.locator(".party-peek button", { hasText: "BACK TO GAME" }).click();
 	}
 
-	console.log("\nparty: teams and starting a game");
-	// Team A for the host, Team B for p2, p3 watches.
-	const rows = host.locator(".party-member");
-	await rows.nth(0).locator("button", { hasText: "TEAM A" }).click();
-	await rows.nth(1).locator("button", { hasText: "TEAM B" }).click();
-	await rows.nth(2).locator("button", { hasText: "WATCHING" }).click();
-
-	const c4 = host.locator(".party-game", { hasText: "CONNECT 4" });
-	await c4.waitFor({ timeout: TIMEOUT });
-	check("Connect 4 is startable with a valid roster", await c4.isEnabled());
-	await c4.click();
-
-	for (const [page, tag] of [
-		[host, "host"],
-		[p2, "p2"],
-		[p3, "spectator"],
-	]) {
-		// Connect 4 runs framed (lib/bridge.js): its DOM is in the frame.
-		const g = await gameFrame(page, TIMEOUT);
-		await g.locator("#board").waitFor({ timeout: TIMEOUT });
-		check(`${tag} mounted Connect 4`, await g.locator("#board").isVisible());
-	}
-	const spectatorHud = await (await gameFrame(p3, TIMEOUT)).locator("#hud").textContent();
-	check("spectator is seated as one", /SPECTATOR/.test(spectatorHud ?? ""), spectatorHud ?? "");
 	// PLAY WITH FRIENDS is for a game played alone: with real people in the
 	// party the host's PARTY screen over the game does not offer it.
 	await host.locator(".party-pill").click();

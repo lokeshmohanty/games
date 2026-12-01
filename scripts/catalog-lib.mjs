@@ -59,6 +59,8 @@ export function catalogEntries(files, root) {
 			// Bot seats may be people on the host's phone (the quick table's PERSON); omitted when not.
 			...(m.sameDevice === true && m.bots !== false ? { sameDevice: true } : {}),
 			kind: m.kind,
+			// No player colours, so no colour picker (lib/party.js hasColors); omitted when it has them.
+			...(m.colors === false || m.kind === "shared" ? { colors: false } : {}),
 			tags: m.tags ?? [],
 			categories: categoriesOf(m),
 			// The rules (Markdown, in the folder): shown on a first visit and behind "?".

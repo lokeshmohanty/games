@@ -147,6 +147,14 @@ for (const [what, tags] of [
 }
 check('["strategy", "one-phone"] is accepted', validateManifest({ ...good, tags: ["strategy", "one-phone"] }).length === 0);
 
+console.log("\nmanifest: \"colors\" (a game that colours no players has no picker)");
+{
+	const duel = { ...good, kind: "duel", app: undefined, seats: { min: 2, max: 2 } };
+	check('"colors": false is accepted', validateManifest({ ...duel, colors: false }).length === 0, validateManifest({ ...duel, colors: false }));
+	check("…anything but true or false is refused", validateManifest({ ...duel, colors: "no" }).some((p) => p.includes('"colors" must be true or false')));
+	check('…and "colors": true on a web app is refused', validateManifest({ ...good, colors: true }).some((p) => p.includes('"colors": true is not for')));
+}
+
 console.log("\nmanifest: \"leaderboard\" (retired 2026-11-25: no boards; still accepted)");
 check('"leaderboard": false is accepted', validateManifest({ ...good, leaderboard: false }).length === 0, validateManifest({ ...good, leaderboard: false }));
 check('…so is true', validateManifest({ ...good, leaderboard: true }).length === 0);
