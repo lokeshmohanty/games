@@ -797,8 +797,9 @@ the registry's games (`just community`) and checks the Worker's table of
 games against them (`just check-games`) before deploying: a Worker whose
 table lacks a game refuses that game's play counts and results (a review,
 2026-11-16: Bubble Rush was missing from this branch's table). After a pin
-PR that adds a game or changes one, the submission check warns; regenerate
-with `just games-table` and commit before deploying. Since 2026-11-21 it
+PR that adds a game or changes one, the submission check warns, and once it
+merges `.github/workflows/games-table.yml` regenerates the table and commits
+it to main (2026-12-01); pull before deploying. Since 2026-11-21 it
 also refuses while the remote D1 has a migration not yet applied
 (`just check-migrations`): migrate first, then deploy.
 
@@ -854,9 +855,10 @@ record of what was deployed when.*
 digest `start` / `counted`; a free-for-all or teams board's rated games in
 `ratings.best`). From the repo root, after the merge:
 
-1. `just community` (the registry's games, for the table), then
-   `just check-games` — `worker/api/games.js` must match; if not,
-   `just games-table` and commit it.
+1. `git pull` (games-table.yml commits a regenerated table to main after
+   a registry merge), `just community` (the registry's games, for the
+   table), then `just check-games` — `worker/api/games.js` must match; if
+   not, `just games-table` and commit it.
 2. `just deploy-worker` (runs both of the above, then `wrangler deploy` in
    `worker/`).
 3. Check: two signed-in players finish a Neon Fission — both end cards say
