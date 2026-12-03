@@ -48,9 +48,15 @@ neon-survival-mp, ludo). This repo's own: games/ and `tic-tac-toe-js`, the Tic T
 Toe listed under Strategy (its game.json names `../../../../assets/
 tic-tac-toe-js.webp`). The rest live in web-games, whose own preview.gif is
 what the portal shows: record those with `--gif`. Five in a Row, Snakes &
-Ladders and Tic Tac Toe were recorded 2026-11-22, Ludo 2026-11-23; whether the older community
-scenarios (battleship, liars-dice, light-cycles, draw-guess) still run
-against the community ids is unverified (VERIFY).
+Ladders and Tic Tac Toe were recorded 2026-11-22, Ludo 2026-11-23; Ludo,
+Snakes & Ladders and Liar's Dice again 2026-12-03 (the 3D die). Whether the
+older community scenarios (battleship, light-cycles, draw-guess) still run
+against the community ids is unverified (VERIFY). **A framed (SDK v2) game's
+DOM is inside `.game-frame`:** a scenario that `page.evaluate`s on the top
+page finds nothing, and its `.catch(() => {})` hides that — the clip just
+stalls (Liar's Dice, 2026-12-03). Reach the game through `gameScope(page)`,
+as test-bots does. `connectPeers` now waits for MULTI-PLAYER to be drawn
+before counting it (a `count()` that ran too early skipped it and timed out).
 
 A one-phone scenario against bots uses `soloTable(page, n)` in its
 `beforeStart` (SINGLE PLAYER, n at the quick table, START GAME, off camera).
