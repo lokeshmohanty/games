@@ -441,7 +441,7 @@ try {
 			minTap: all.length ? Math.min(...all.map((b) => Math.round(b.getBoundingClientRect().height))) : 0,
 			bottom: Math.round(Math.max(...[...document.querySelectorAll(".ld-actions, .ld-mine")]
 				.map((e) => e.getBoundingClientRect().bottom))),
-			ownDiceShown: document.querySelectorAll(".ld-mine span").length,
+			ownDiceShown: document.querySelectorAll(".ld-mine > span").length,
 		};
 	});
 	check("you can bid on every face but ones", dice.faces === 5, `${dice.faces}`);

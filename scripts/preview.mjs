@@ -56,6 +56,10 @@ async function connectPeers(pages, timeoutMs = 30_000) {
 	for (const [i, guest] of guests.entries()) {
 		// The game's address opens the party's quick start: INVITE A FRIEND, every
 		// time — it is offered again once the last invite has connected.
+		// count() does not wait: before the quick start has drawn it read 0, the
+		// MULTI-PLAYER step was skipped and INVITE A FRIEND never came (a 30s
+		// TimeoutError). Wait for whichever of the two is offered first.
+		await host.locator("button", { hasText: /MULTI-PLAYER|INVITE A FRIEND/ }).first().waitFor({ timeout: timeoutMs });
 		const friends = host.locator("button", { hasText: "MULTI-PLAYER" });
 		if (await friends.count()) await friends.first().click();
 		await host.locator("button", { hasText: "INVITE A FRIEND" }).first().click();
@@ -430,14 +434,16 @@ const GAMES = {
 		},
 		async play([a, b], seconds) {
 			// Both people raise while the raise is believable and call once it is
-			// not — the game's own bot logic, driven through the buttons a person
-			// would press.
-			const act = (page) =>
-				page.evaluate(() => {
+			// not, through the buttons a person would press. The game is framed
+			// (SDK v2): its buttons and __game.handle live in the frame, not the
+			// page — evaluated on the page, every turn was a silent no-op and the
+			// clip sat on the host's first turn.
+			const [A, B] = await Promise.all([a, b].map((p) => gameScope(p, 20_000)));
+			const act = (G) =>
+				G.evaluate(() => {
 					const btns = [...document.querySelectorAll(".ld-actions button")];
 					if (!btns.length) return;
 					const d = window.__game.handle.debug();
-					const R = window.liarsDiceRules ?? window.NeonArcade.liarsDiceRules; // v2 frame: no NeonArcade
 					const liar = btns.find((x) => x.textContent.includes("LIAR"));
 					const bid = btns.find((x) => x.textContent.startsWith("BID"));
 					const expected = d.totalDice * (2 / 6);
@@ -448,10 +454,10 @@ const GAMES = {
 
 			const deadline = Date.now() + seconds * 1000;
 			while (Date.now() < deadline) {
-				await act(a);
-				await act(b);
+				await act(A);
+				await act(B);
 				await sleep(420);
-				const done = await a.evaluate(() => !!window.__game.handle.debug().over).catch(() => false);
+				const done = await A.evaluate(() => !!window.__game.handle.debug().over).catch(() => false);
 				if (done) break;
 			}
 			await sleep(1400);
@@ -1093,11 +1099,16 @@ if (spec.peers > 1) {
 	await startGame(pages);
 	// Games that lay out a `.g-stage` (Neon Bid, Undercover) have no `#game`. Waiting
 	// for only the old selector meant a silent 20-second stall per recording.
+	// A framed game (SDK v2) has neither on the page — only its `.game-frame` —
+	// so that wait was the same 20-second stall again, for every framed game,
+	// and it trimmed away their opening (Liar's Dice's tumbling hand). Wait for
+	// the frame, then for the game's own mount inside it.
 	await pages[0]
-		.locator("#game, .g-stage")
+		.locator("#game, .g-stage, .game-frame")
 		.first()
 		.waitFor({ state: "visible", timeout: 20_000 })
 		.catch(() => {});
+	await gameScope(pages[0], 20_000).catch(() => {});
 } else if (spec.beforeStart) {
 	// One page, no handshake: the scenario seats and starts itself, off camera.
 	await spec.beforeStart(pages);
