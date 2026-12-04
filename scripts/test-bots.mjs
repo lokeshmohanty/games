@@ -2392,7 +2392,15 @@ try {
 		await readyToClick(p);
 		const cdp = await ctx.newCDPSession(p);
 		const ship = () => F.evaluate(() => ({ x: player.x, y: player.y }));
-		const k = await F.evaluate(() => W / document.getElementById("gameCanvas").getBoundingClientRect().width);
+		// World units per CSS px of the drawing: inside the canvas's 2px border.
+		// Read off the border box, the ship moved ~1% less than the finger
+		// (Android pass, 2026-12-05): the drawing is the size fit() gives it.
+		const k = await F.evaluate(() => W / document.getElementById("gameCanvas").clientWidth);
+		const sized = await F.evaluate(() => {
+			const cv = document.getElementById("gameCanvas");
+			return { client: [cv.clientWidth, cv.clientHeight], style: [parseFloat(cv.style.width), parseFloat(cv.style.height)] };
+		});
+		check("the arena's drawing is the size fit() gives it, its border outside", sized.client[0] === sized.style[0] && sized.client[1] === sized.style[1], JSON.stringify(sized));
 		const box = await F.locator("#gameCanvas").boundingBox();
 		const s0 = await ship();
 		// Down at the bottom-left corner of the screen, far from the ship.
@@ -2505,7 +2513,13 @@ try {
 		await readyToClick(guest.p);
 		const gid = await guest.p.evaluate(() => window.__party.room.selfId);
 		const onHost = () => HF.evaluate((id) => ({ x: s.ships[id].x, y: s.ships[id].y }), gid);
-		const k = await GF.evaluate(() => W / document.getElementById("gameCanvas").getBoundingClientRect().width);
+		// fit() may still be settling the guest's frame: read the scale once the
+		// drawing is the size it set.
+		await GF.waitForFunction(() => {
+			const cv = document.getElementById("gameCanvas");
+			return cv.clientWidth === parseFloat(cv.style.width);
+		}, null, { timeout: TIMEOUT }).catch(() => {});
+		const k = await GF.evaluate(() => W / document.getElementById("gameCanvas").clientWidth); // the drawing, inside the border
 		const before = await onHost();
 		await dragBy(await guest.ctx.newCDPSession(guest.p), [30, 800], [50, -70]);
 		const want = { x: before.x + 50 * k, y: before.y - 70 * k };

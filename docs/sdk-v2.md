@@ -418,6 +418,9 @@ The schema is the authority; this table is the map.
 | Managed (Layer 2) | `act {a}` · `input {i}` · `idle {seq}` | `rules {calls}` (request) → `{out}` · `view {state, seq, colors}` · `rejected {a, reason}` |
 | Runtimes | `runtime.file {path}` → `{bytes, type}` (Pyodide, for `runtime: "python"`) | |
 
+A game's `toast`s show one at a time: its newest replaces its last on screen
+(the shell's notices about the party are separate).
+
 What the services do, briefly. The long explanations are in the files they
 come from, which the shell now runs:
 

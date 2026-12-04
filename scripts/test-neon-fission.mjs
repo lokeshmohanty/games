@@ -502,5 +502,50 @@ console.log("\nthe managed layer: one phone, several people");
 	check("…and START waits for players, the setup stays up", rules.apply({ action: { start: true }, by: "host" }) === "waiting for players" && rules.view({ seat: null }).phase === "setup" && same(rules.turn(), []) && rules.result() === null);
 }
 
+// ---------------------------------------------------------------------------
+console.log("\nthe page: a hurried thumb (Android pass, 2026-12-05)");
+{
+	// Taps on the grid, against a stub page that keeps the canvas's click
+	// handler and the arcade's: notices piled up over the board when a second
+	// tap went out before the first move came back, and was refused.
+	const on = {};
+	let click = null;
+	const stub = () =>
+		new Proxy(function () {}, {
+			get: (_, k) => (k === Symbol.toPrimitive ? () => "" : k === "addEventListener" ? (type, fn) => type === "click" && (click = fn) : k === "getBoundingClientRect" ? () => ({ left: 0, top: 0 }) : stub()),
+			apply: () => stub(),
+			set: () => true,
+		});
+	const acts = [];
+	const toasts = [];
+	const was = globalThis.arcade;
+	globalThis.document = stub();
+	globalThis.window = globalThis;
+	globalThis.requestAnimationFrame = () => 1;
+	globalThis.arcade = { managed() {}, on: (t, fn) => (on[t] = fn), init: new Promise(() => {}), toast: (t) => toasts.push(t), act: (a) => acts.push(a), send() {}, theme: stub(), isHost: () => true };
+	new Function(read("../games/neon-fission/neon-fission.js"))();
+	const g = R.newGame(2);
+	const state = { ...g, match: 0, phase: "play", you: 0, players: [{ name: "A", kind: "human" }, { name: "B", kind: "bot" }], last: null };
+	on.view({ state });
+	const cellPx = globalThis.arcade.debug().cell;
+	const tap = (i) => click({ clientX: ((i % g.cols) + 0.5) * cellPx, clientY: (Math.floor(i / g.cols) + 0.5) * cellPx });
+	tap(7);
+	tap(7);
+	tap(8);
+	check("a tap while this phone's move is on its way is not sent", acts.length === 1 && acts[0].cell === 7 && acts[0].n === 0, JSON.stringify(acts));
+	on.rejected({ a: { cell: 8, n: 0 }, reason: "not your turn" });
+	on.rejected({ a: { cell: 8, n: 0 }, reason: "that move has passed" });
+	check("…a refusal of a tap the game had moved past says nothing", toasts.length === 0, JSON.stringify(toasts));
+	tap(9);
+	check("…a refusal lets the next tap go", acts.length === 2 && acts[1].cell === 9, JSON.stringify(acts));
+	on.rejected({ a: { cell: 9, n: 0 }, reason: "the host sets up the game" });
+	check("…any other refusal is still told", same(toasts, ["the host sets up the game"]), JSON.stringify(toasts));
+	on.view({ state: { ...state, moves: 1, turn: 1 } });
+	on.view({ state: { ...state, moves: 2, turn: 0 } });
+	tap(10);
+	check("the next move, once the view has come back, is sent", acts.length === 3 && acts[2].cell === 10 && acts[2].n === 2, JSON.stringify(acts));
+	globalThis.arcade = was;
+}
+
 console.log(failures ? `\n${failures} FAILED` : "\nall passed");
 process.exit(failures ? 1 : 0);

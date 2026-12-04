@@ -440,8 +440,11 @@ style.textContent = `
 	#me-color[data-shape="pentagon"] { clip-path: polygon(50% 0, 100% 38%, 81% 100%, 19% 100%, 0 38%); }
 	#me-color[data-shape="octagon"] { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
 	#me-color[data-shape="kite"] { clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%); }
+	/* content-box: the size fit() sets is the drawing's, not the drawing and
+	   its border (the platform's styles make everything border-box), so the
+	   backing store maps 1:1 and a finger's CSS px are the drawing's. */
 	#gameCanvas { border: 2px solid var(--border); box-shadow: 0 0 20px var(--glow);
-		touch-action: none; max-width: 95vw; max-height: 80vh; }
+		box-sizing: content-box; touch-action: none; max-width: 95vw; max-height: 80vh; }
 	/* A wave event's banner: under the stats, over the arena, never in the way of a finger. */
 	#event { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 32px);
 		box-sizing: border-box; padding: 6px 14px; border-radius: 8px; pointer-events: none; z-index: 6;
@@ -782,10 +785,22 @@ function aim(x, y, inset = 0) {
 	if (wait <= 0) send();
 	else if (!sendTimer) sendTimer = setTimeout(send, wait);
 }
+/**
+ * World units per CSS px on each axis, and where the drawing starts: inside
+ * the canvas's border (clientLeft/Top, clientWidth/Height), not its border
+ * box. Taken from the border box, a drag moved the ship ~1% less than the
+ * finger and a point landed 2px off (Android pass, 2026-12-05).
+ */
+function drawing() {
+	const rect = canvas.getBoundingClientRect();
+	const w = canvas.clientWidth || W;
+	const h = canvas.clientHeight || H;
+	return { left: rect.left + canvas.clientLeft, top: rect.top + canvas.clientTop, kx: W / w, ky: H / h };
+}
 /** CSS pixels on the screen to world units. */
 function toWorld(clientX, clientY) {
-	const rect = canvas.getBoundingClientRect();
-	return { x: ((clientX - rect.left) * W) / (rect.width || W), y: ((clientY - rect.top) * H) / (rect.height || H) };
+	const d = drawing();
+	return { x: (clientX - d.left) * d.kx, y: (clientY - d.top) * d.ky };
 }
 
 // A mouse points: the ship goes where the pointer is.
@@ -818,21 +833,27 @@ addEventListener(
 addEventListener(
 	"touchmove",
 	(e) => {
-		if (!aliveCount()) return;
+		if (!aliveCount()) {
+			// No ship flies, but the finger is still followed: one held down
+			// into the next run steers from where it is then, not from where it
+			// came down (which threw the ship by however far it had moved since).
+			const t = finger && [...e.touches].find((t) => t.identifier === finger.id);
+			if (t) finger = fingerFrom(t);
+			return;
+		}
 		e.preventDefault();
 		if (!finger || !isDown(e, finger.id)) {
 			finger = fingerFrom(e.changedTouches[0]);
 			return;
 		}
 		const t = [...e.touches].find((t) => t.identifier === finger.id);
-		const rect = canvas.getBoundingClientRect();
-		const k = W / (rect.width || W); // world units per CSS px
+		const { kx, ky } = drawing(); // world units per CSS px
 		const me = mine();
 		// From where this phone draws its ship: the point it last sent, else
 		// the host's; seated mid-run with no ship yet, it arrives under the finger.
 		const from = pointer ?? (me ? { x: me[0], y: me[1] } : toWorld(finger.x, finger.y));
-		const dx = (t.clientX - finger.x) * k;
-		const dy = (t.clientY - finger.y) * k;
+		const dx = (t.clientX - finger.x) * kx;
+		const dy = (t.clientY - finger.y) * ky;
 		finger = fingerFrom(t);
 		aim(from.x + dx, from.y + dy, PLAYER_SIZE / 2);
 	},
