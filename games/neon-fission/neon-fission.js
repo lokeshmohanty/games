@@ -38,6 +38,11 @@ arcade.init.then((m) => {
 	if (o && typeof o === "object") lastOpts = o;
 });
 const cleanOpts = (o) => ({ voids: o?.voids === true });
+// Refusals of a tap the game had moved past (apply, below), and the
+// platform's for a move from the last game: not toasted (the rejected handler).
+const NOT_YOUR_TURN = "not your turn";
+const PASSED = "that move has passed";
+const STALE = new Set([NOT_YOUR_TURN, PASSED, "that move was for the last game"]);
 // Who sets the game up: the party's host (anyone, where there is no party: the tests).
 const isHost = (id) => !arcade.party?.host || id === arcade.party.host;
 
@@ -113,10 +118,10 @@ const fission = {
 		}
 		const g = s.g;
 		if (g.winner !== null) return "the game is over";
-		if (moverOf(g.turn) !== by) return "not your turn";
+		if (moverOf(g.turn) !== by) return NOT_YOUR_TURN;
 		// A tap carries the move it was meant for: on one phone the same person
 		// moves for several seats, so a late second tap must not land on the next.
-		if (action.n !== undefined && action.n !== g.moves) return "that move has passed";
+		if (action.n !== undefined && action.n !== g.moves) return PASSED;
 		const before = { owner: [...g.owner], count: [...g.count] };
 		const r = R.play(g, action.cell);
 		if (typeof r === "string") return r;
@@ -241,6 +246,12 @@ let cell = 40; // CSS px per cell
 let anim = null; // the chain being shown: { frames, waves, seat, cell, t0, placeMs, waveMs, settleMs, total, taken, final, timer }
 let shownMove = -1; // the move whose chain has been shown (or skipped)
 let painted = null; // the owners last drawn, for the tests
+// The move this phone sent and has not seen come back: { match, n, at }. A
+// tap while it is on its way does nothing (Android pass, 2026-12-05): a
+// guest's move, or a slow phone's, takes a moment to come back, and a
+// hurried second tap was sent too, refused ("not your turn"), and toasted.
+let sent = null;
+const SENT_MS = 3000; // a move never answered stops holding taps back after this
 
 // How fast a chain replays is rules.js `pace`. The platform keeps the end
 // card back until `arcade.idle()` says the winning one has been shown.
@@ -673,6 +684,8 @@ canvas.addEventListener("click", (e) => {
 	if (view.voids?.includes(i)) return arcade.toast("There is no cell there.", "warn");
 	const o = view.owner[i];
 	if (o !== -1 && o !== view.turn) return arcade.toast("That cell is taken: play an empty one or your own.", "warn");
+	if (sent && sent.match === view.match && sent.n === view.moves && performance.now() - sent.at < SENT_MS) return;
+	sent = { match: view.match, n: view.moves, at: performance.now() };
 	arcade.act({ cell: i, n: view.moves });
 });
 
@@ -715,7 +728,13 @@ arcade.on("view", ({ state }) => {
 	// Nothing to replay: this view is shown (else finish() says so).
 	if (!anim) arcade.idle?.();
 });
-arcade.on("rejected", (m) => arcade.toast(m.reason, "warn"));
+arcade.on("rejected", (m) => {
+	sent = null;
+	// A tap the game had already moved past (its turn over, its move made):
+	// the next view shows why, and a notice would only say "too quick".
+	if (STALE.has(m.reason)) return;
+	arcade.toast(m.reason, "warn");
+});
 arcade.init.then(resize);
 
 /** The game as this phone sees it, for the tests. */

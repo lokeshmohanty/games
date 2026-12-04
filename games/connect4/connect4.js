@@ -351,7 +351,20 @@ function resize() {
 	canvas.width = Math.round(cell * COLS * dpr);
 	canvas.height = Math.round(cell * ROWS * dpr);
 	c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+	watchDpr();
 	draw();
+}
+// A ratio change need not fire "resize" (a window dragged to another screen,
+// some zooms): a query on the current ratio fires once when it stops
+// matching, and resize() arms a fresh one for the new ratio.
+let dprQuery = null;
+function watchDpr() {
+	const now = window.devicePixelRatio || 1;
+	if (dprQuery?.ratio === now) return;
+	dprQuery?.mq.removeEventListener("change", resize);
+	const mq = matchMedia(`(resolution: ${now}dppx)`);
+	mq.addEventListener("change", resize);
+	dprQuery = { mq, ratio: now };
 }
 
 // Each side's colour, an index into the theme's players: its player's pick,

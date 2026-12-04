@@ -30,6 +30,16 @@ test-bots counts `.ld-mine > span`; preview.mjs drives framed games through
 reruns of unrelated flaky checks (listed in the CI memory) — both main deploys
 were skipped until a rerun.
 
+**Phone fixes in the games (2026-12-05, branch `phone-games`).** Connect 4's
+DPR canvas and sliced bot were already done (`e584831`); it now also redraws
+on a resolution change with no resize. Neon Fission: a tap is ignored while
+this phone's move is in flight, stale refusals are not toasted, and a game
+frame's toasts share one slot (`NeonArcade.toast(text, kind, slot)`, shell-wide;
+docs/sdk-v2.md). Neon Survival: the canvas border sat inside the drawing
+(ship moved ~1% short of the finger) and a finger held between runs threw
+the ship — both fixed. Checked in emulation only; a real Android pass and
+iOS remain **VERIFY**.
+
 **Every branch the 2026-11-18..30 entries described is merged** (PRs #14–#32,
 #35, and the quick-start, signed-party, web-push and phone-shell merges);
 those entries moved to `STATUS-archive.md` on 2026-12-04. Their one-time
@@ -46,9 +56,6 @@ key. Still **VERIFY**, and they need Lokesh:
 - **Worker** — free-plan usage limits; D1 backups; worker deploy from CI
   (Lokesh adds `CLOUDFLARE_API_TOKEN`); join-failure counting.
 - **Settings** (sound/vibration) and an accessibility pass.
-- **Phone fixes left in the games** (Android pass): Connect 4's canvas is
-  blurry (DPR) and its bot makes a long task; Neon Fission toasts pile up;
-  Neon Survival's thumb offset. iOS remains unverified.
 
 **Known leftovers:** the local clones are still ../arcade-games and
 ../arcade-games-v2 (the Sudoku cross-check in test-accounts skips until they
