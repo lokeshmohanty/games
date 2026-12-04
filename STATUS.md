@@ -33,12 +33,13 @@ were skipped until a rerun.
 **Every branch the 2026-11-18..30 entries described is merged** (PRs #14–#32,
 #35, and the quick-start, signed-party, web-push and phone-shell merges);
 those entries moved to `STATUS-archive.md` on 2026-12-04. Their one-time
-deploy steps were not recorded as done — **VERIFY** before trusting:
-- `drop-boards`: migration 0009 applied remotely, then `just deploy-worker`
-  (docs/accounts.md "0009"; the Worker refuses while a migration is pending).
-- `web-push`: VAPID keys as secrets, migration 0006, the Worker deployed
-  (docs/accounts.md "Deploying invites by notification"); then real
-  FCM/autopush/Apple delivery and a notification tap.
+deploy steps, checked 2026-12-05 against Cloudflare: every D1 migration is
+applied remotely (through 0009); the Worker was last deployed 2026-12-01
+08:37 UTC, after the last change to `worker/` (live `/api/lb/…` answers 410);
+`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` are set and `GET /api/push` serves the
+key. Still **VERIFY**, and they need Lokesh:
+- Web Push end to end: a real FCM/autopush/Apple delivery and a tap on the
+  notification (`.agents/skills/pwa/memory/push-testing.md`).
 - `sdk/propose-pin.yml` against real GitHub with a classic PAT.
 
 **Queued (approved by Lokesh, not started):**
