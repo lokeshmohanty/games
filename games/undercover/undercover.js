@@ -37,7 +37,8 @@
 // between people; the phone deals the words, remembers who is out, and — the
 // only part that really matters — **never shows a word to the wrong person**.
 // Two deliberate taps to reveal, one to hide, and nothing lingering on screen
-// between hands.
+// between hands. Or press and hold the card to peek under its corner: let go
+// and the word is gone again (Lokesh, 2026-12-06, docs/feel-real.md §3).
 
 (() => {
 	// The word pairs live in words.js, by category and by how close the two
@@ -293,9 +294,6 @@ function mountUndercover(init) {
 			word-break: break-word; }
 		.uc-hint { font-size: 0.76rem; color: var(--muted); text-align: center;
 			max-width: 30ch; line-height: 1.45; }
-		.uc-tap { min-height: 140px; width: 100%; border-radius: 14px;
-			background: var(--panel); border: 2px dashed var(--border); color: var(--muted);
-			font-size: 0.9rem; letter-spacing: 0.12em; cursor: pointer; }
 		.uc-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 		.uc-row { display: flex; justify-content: space-between; align-items: center;
 			gap: 8px; padding: 10px 12px; min-height: 46px; border-radius: 8px;
@@ -309,6 +307,36 @@ function mountUndercover(init) {
 		.uc-actions .neon-btn { min-height: 46px; }
 		.uc-cats { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 		.uc-row .uc-pts { color: var(--accent); font-size: 0.9rem; min-width: 3ch; text-align: right; }
+		/* The face-down card (renderPass): hold it and its corner lifts off the
+		   table over the word; let go and it drops back. A tap still turns it
+		   over for good (renderReveal). */
+		.uc-card { position: relative; width: 100%; min-height: 160px; padding: 0; border: 0; background: none; cursor: pointer;
+			touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; perspective: 700px; }
+		.uc-under { position: absolute; inset: 0; border-radius: 14px; background: var(--panel); border: 2px solid var(--accent);
+			display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 12px 14px; box-sizing: border-box; }
+		.uc-under .uc-word { font-size: clamp(1.8rem, 9vw, 2.6rem); }
+		.uc-cover { position: absolute; inset: 0; border-radius: 14px; background: var(--panel); border: 2px dashed var(--border);
+			color: var(--muted); font-size: 0.9rem; letter-spacing: 0.12em; display: flex; flex-direction: column; align-items: center;
+			justify-content: center; gap: 6px; transform-origin: 20% 0; transition: transform 0.18s ease-out;
+			box-shadow: 0 2px 6px rgb(0 0 0 / 0.15); } /* theme-exempt: a shadow is dark in every theme */
+		.uc-cover small { font-size: 0.75rem; letter-spacing: 0.06em; }
+		.uc-card.lift .uc-cover { transform: rotateX(var(--lift, 62deg)) rotateY(var(--twist, 6deg)); transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1.1);
+			box-shadow: 0 14px 18px rgb(0 0 0 / 0.25); } /* theme-exempt: a shadow is dark in every theme */
+		.uc-card:focus-visible .uc-cover { outline: 3px solid var(--accent); outline-offset: 2px; }
+		@media (prefers-reduced-motion: reduce) {
+			.uc-cover, .uc-card.lift .uc-cover { transition: none; transform: none; }
+			.uc-card.lift .uc-cover { opacity: 0; }
+		}
+		/* The vote token (renderVote): drag it onto whoever the table picked. */
+		.uc-tokenbar { display: flex; align-items: center; gap: 10px; font-size: 0.75rem; color: var(--muted); }
+		.uc-token { width: 56px; height: 56px; border-radius: 50%; border: 3px solid var(--danger); background: var(--panel);
+			color: var(--danger); font: 700 0.75rem var(--font-display, inherit); letter-spacing: 0.06em; cursor: grab; touch-action: none;
+			display: grid; place-items: center; flex: none; }
+		.uc-token.held { position: fixed; left: 0; top: 0; z-index: 10; pointer-events: none; cursor: grabbing;
+			box-shadow: 0 10px 16px rgb(0 0 0 / 0.3); } /* theme-exempt: a shadow is dark in every theme */
+		.uc-token.home { transition: transform 0.2s ease-out; }
+		.uc-row.over { border-color: var(--danger); color: var(--danger); }
+		@media (prefers-reduced-motion: reduce) { .uc-token.home { transition: none; } }
 		.uc-guess { width: 100%; min-height: 46px; padding: 8px 12px; background: var(--panel);
 			border: 2px solid var(--border); border-radius: 8px; color: var(--ink);
 			font-size: 16px; font-family: inherit; }
@@ -374,6 +402,8 @@ function mountUndercover(init) {
 	let done = null; // "civilians" | "spies" | "blank"
 	let deals = 0; // hands finished in this tab (the session keeps it over a reload)
 	let picked = null; // who the table has tapped, before it is confirmed
+	let peeking = false; // a finger is holding the card's corner up over the word
+	let peeked = false; // this hand's player has peeked, so may pass on
 
 	// What to deal from, and which pairs this phone has dealt already. Both
 	// are kept on the device, so a group that plays every week keeps getting
@@ -616,18 +646,97 @@ function mountUndercover(init) {
 		render();
 	}
 
+	const HOLD_MS = 220; // a press held this long is a peek, not a tap
 	function renderPass() {
 		const player = deal.players[handIndex];
 		wrap.replaceChildren();
 		wrap.append(el("div", "uc-big", `Pass to ${player.name}`));
 		wrap.append(el("div", "uc-hint", "Everyone else: look away."));
-		// A deliberate tap, not an automatic reveal. The screen has just been
+		// A deliberate act, not an automatic reveal. The screen has just been
 		// in somebody else's hand, and the whole game is one careless glance
-		// away from being over.
-		wrap.append(button("TAP TO SEE YOUR WORD", () => {
+		// away from being over. A tap turns the card over (renderReveal); a
+		// press held lifts its corner over the word, only while it is held.
+		const card = el("button", "uc-card");
+		card.type = "button";
+		card.setAttribute("aria-label", "Your word: tap to see it, or press and hold to peek");
+		const under = el("div", "uc-under");
+		under.setAttribute("aria-hidden", "true");
+		const cover = el("div", "uc-cover");
+		cover.append(document.createTextNode("HOLD TO PEEK"), el("small", null, "or tap to see your word"));
+		card.append(under, cover);
+		let press = null; // { id, timer, held }
+		const lift = () => {
+			// The word goes under the card only now, and comes out again on release.
+			under.replaceChildren(el("div", "uc-hint", `Topic: ${deal.category}`), el("div", "uc-word", player.word ?? "—"));
+			if (!player.word) under.append(el("div", "uc-hint", "You are the blank. Bluff."));
+			// Never the same twice: the corner comes up a little higher or lower, twisted a little either way.
+			card.style.setProperty("--lift", `${56 + Math.random() * 12}deg`);
+			card.style.setProperty("--twist", `${(Math.random() * 12 - 6).toFixed(1)}deg`);
+			card.classList.add("lift");
+			peeking = true;
+			peeked = true;
+			arcade.haptic?.(8);
+		};
+		const drop = () => {
+			card.classList.remove("lift");
+			peeking = false;
+			// After the card has fallen back over it.
+			setTimeout(() => !peeking && under.replaceChildren(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
+		};
+		card.addEventListener("pointerdown", (e) => {
+			if (press || e.button > 0) return;
+			press = { id: e.pointerId, held: false };
+			try {
+				card.setPointerCapture(e.pointerId);
+			} catch {}
+			press.timer = setTimeout(() => {
+				if (!press) return;
+				press.held = true;
+				lift();
+			}, HOLD_MS);
+		});
+		const up = (e) => {
+			if (!press || e.pointerId !== press.id) return;
+			clearTimeout(press.timer);
+			const held = press.held;
+			press = null;
+			if (!held) return; // a tap: the click turns the card over
+			drop();
+			card.dataset.swallow = "1"; // the click this press ends in is not a tap
+			passOnAfterPeek();
+		};
+		card.addEventListener("pointerup", up);
+		card.addEventListener("pointercancel", up);
+		card.addEventListener("contextmenu", (e) => e.preventDefault()); // a long press is not a menu
+		card.addEventListener("click", () => {
+			if (card.dataset.swallow) return void delete card.dataset.swallow;
 			revealed = true;
 			render();
-		}, { className: "uc-tap" }));
+		});
+		wrap.append(card);
+		if (peeked) passOnAfterPeek();
+		function passOnAfterPeek() {
+			if (wrap.querySelector(".uc-actions")) return;
+			const actions = el("div", "uc-actions");
+			actions.append(button(handIndex === deal.players.length - 1 ? "DONE · START" : "DONE · PASS ON", () => passOn(), { accent: true }));
+			wrap.append(actions);
+		}
+	}
+	/** This hand's player has seen their word: the next one, or the describing. */
+	function passOn() {
+		revealed = false;
+		peeking = false;
+		peeked = false;
+		if (handIndex === deal.players.length - 1) {
+			// A fresh speaking order each hand, so the same person is not
+			// always first to give something away.
+			order = shuffle(deal.players.filter((p) => !p.out).map((p) => p.name));
+			speaker = 0;
+			phase = "describe";
+		} else {
+			handIndex++;
+		}
+		render();
 	}
 
 	function renderReveal() {
@@ -643,19 +752,7 @@ function mountUndercover(init) {
 		}
 		const actions = el("div", "uc-actions");
 		const last = handIndex === deal.players.length - 1;
-		actions.append(button(last ? "HIDE & START" : "HIDE & PASS ON", () => {
-			revealed = false;
-			if (last) {
-				// A fresh speaking order each hand, so the same person is not
-				// always first to give something away.
-				order = shuffle(deal.players.filter((p) => !p.out).map((p) => p.name));
-				speaker = 0;
-				phase = "describe";
-			} else {
-				handIndex++;
-			}
-			render();
-		}, { accent: true }));
+		actions.append(button(last ? "HIDE & START" : "HIDE & PASS ON", passOn, { accent: true }));
 		wrap.append(actions);
 	}
 
@@ -689,12 +786,18 @@ function mountUndercover(init) {
 	function renderVote() {
 		wrap.replaceChildren();
 		wrap.append(el("div", "uc-big", "Who is out?"));
-		wrap.append(el("div", "uc-hint", "Argue it out, then tap whoever the table picked."));
+		wrap.append(el("div", "uc-hint", "Argue it out, then drag the token onto whoever the table picked (or tap them)."));
+		const bar = el("div", "uc-tokenbar");
+		const token = el("div", "uc-token", "OUT");
+		token.setAttribute("aria-hidden", "true"); // the rows are the keyboard's way
+		bar.append(token, el("span", null, "drag me onto a player"));
+		wrap.append(bar);
 		const list = el("div", "uc-list");
 		for (const player of deal.players) {
 			if (player.out) continue;
 			const row = el("button", "uc-row pick" + (picked === player ? " now" : ""));
 			row.type = "button";
+			row.dataset.player = player.name;
 			row.append(el("span", null, player.name));
 			row.addEventListener("click", () => {
 				picked = picked === player ? null : player;
@@ -703,6 +806,7 @@ function mountUndercover(init) {
 			list.append(row);
 		}
 		wrap.append(list);
+		dragToken(token);
 
 		// Two taps, not one. A stray thumb on a phone going round a table
 		// would otherwise knock somebody out of the game, and the reveal that
@@ -716,6 +820,61 @@ function mountUndercover(init) {
 			}, { accent: true }));
 		}
 		wrap.append(actions);
+	}
+
+	/**
+	 * The token follows the finger, lifted, and the row under it lights up;
+	 * let go over a row and that player is picked (as a tap would), anywhere
+	 * else and it springs home. The pick still waits for VOTE OUT.
+	 */
+	function dragToken(token) {
+		let grab = null; // { id, dx, dy, over }
+		const rowAt = (x, y) => document.elementFromPoint(x, y)?.closest?.(".uc-row.pick") ?? null;
+		const place = (x, y) => (token.style.transform = `translate(${x - grab.dx}px, ${y - grab.dy}px) rotate(${grab.tilt}deg) scale(1.08)`);
+		token.addEventListener("pointerdown", (e) => {
+			if (grab || e.button > 0) return;
+			const r = token.getBoundingClientRect();
+			grab = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, home: r, over: null, tilt: Math.random() * 16 - 8 };
+			try {
+				token.setPointerCapture(e.pointerId);
+			} catch {}
+			token.classList.remove("home");
+			token.classList.add("held");
+			place(e.clientX, e.clientY);
+			arcade.haptic?.(6);
+		});
+		token.addEventListener("pointermove", (e) => {
+			if (!grab || e.pointerId !== grab.id) return;
+			place(e.clientX, e.clientY);
+			const row = rowAt(e.clientX, e.clientY);
+			if (row !== grab.over) {
+				grab.over?.classList.remove("over");
+				row?.classList.add("over");
+				grab.over = row;
+			}
+		});
+		const up = (e) => {
+			if (!grab || e.pointerId !== grab.id) return;
+			const g = grab;
+			grab = null;
+			g.over?.classList.remove("over");
+			const name = g.over?.dataset.player;
+			const player = name != null ? deal.players.find((p) => p.name === name && !p.out) : null;
+			if (player && e.type === "pointerup") {
+				arcade.haptic?.(15);
+				picked = player;
+				return render();
+			}
+			// Back where it came from.
+			token.classList.add("home");
+			token.style.transform = `translate(${g.home.left}px, ${g.home.top}px)`;
+			setTimeout(() => {
+				token.classList.remove("held", "home");
+				token.style.transform = "";
+			}, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
+		};
+		token.addEventListener("pointerup", up);
+		token.addEventListener("pointercancel", up);
 	}
 
 	function voteOut(player) {
@@ -934,6 +1093,7 @@ function mountUndercover(init) {
 		done,
 		// Whether a word is on screen right now, and whose. The one thing
 		// worth asserting about a game whose whole job is not showing it.
-		onScreen: revealed && deal ? deal.players[handIndex].name : null,
+		onScreen: (revealed || peeking) && deal ? deal.players[handIndex].name : null,
+		peeking,
 	});
 }

@@ -6,7 +6,7 @@ Everyone gets a secret word, but the undercovers get one that is nearly the same
 - Play on one phone, passed round the table, with 3 to 12 players. There are no bots.
 - Type in the names, choose how many undercovers, and pick topics and difficulty.
 - With six or more players you can turn on **BLANK**: one player gets no word and must bluff.
-- Pass the phone round. Each player taps to see their word, then hides it. Everyone else looks away.
+- Pass the phone round. Each player looks at their word, then hides it. Everyone else looks away.
 - Everyone sees the topic. Nobody is told if they are a civilian or an undercover; only the blank knows.
 - Each round, in a random order, every player still in says one word out loud about theirs. Never the word itself.
 - Argue, agree on one player, and vote them out. The phone shows who they were.
@@ -28,8 +28,9 @@ Five players, one undercover, topic Animals. Ana, Cy, Di and Ed get *Lion*; Bo g
 Had they voted out civilians instead, two wrong votes leave two against Bo. A third leaves one against one, and Bo wins 3 points.
 
 ## Controls
-- Everything is a tap; type names in setup, and the blank types a guess.
-- **TAP TO SEE YOUR WORD**, then **HIDE & PASS ON**.
+- Type names in setup; the blank types a guess.
+- **Press and hold the card** to peek under it at your word; let go and it is hidden again. Then **DONE · PASS ON**.
+- Or tap the card (**TAP TO SEE YOUR WORD**), then **HIDE & PASS ON**.
 - **NEXT** for the next speaker, then **GO TO VOTE**.
-- Tap a name, then confirm with **VOTE OUT**.
+- Drag the **OUT** token onto a name, or tap a name, then confirm with **VOTE OUT**.
 - After a hand: **PLAY AGAIN**, **CHANGE PLAYERS** or **RESET SCORES**.

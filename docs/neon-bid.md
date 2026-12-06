@@ -136,10 +136,19 @@ size from 2 to 8: most lots sell and no game stalls on ties.
   live when the theme is switched.
 - **Middle:** the current gem, large, with what it's worth to *you* right now
   ("+3 points: completes a pair").
-- **Bottom:** your credits, a bid stepper (−/+ and quick chips: 0, 5, 10,
-  25), and a big BID button that turns into "waiting for 3 more…".
-- **Reveal:** every player's bid flips over at once, winner highlighted, the
-  price paid shown ("pays 14").
+- **Bottom:** your credits, your sealed envelope with the bid written on it
+  between −/+, a credit slider to slide credits in (the envelope fills as they
+  go; each credit clinks and ticks the phone), quick chips (0, 5, 10, 25), and
+  a big BID button that folds the envelope's flap down and turns into
+  "waiting for 3 more…". On a phone under 720px tall the chips and BID share a
+  row, so eight seats still fit at 354×696. While a finger is on the slider
+  the panel is not rebuilt (the clock ticks every second), only updated in
+  place; the arrow keys move the slider too. (2026-12-06, docs/feel-real.md.)
+- **Reveal:** the envelopes open one by one, the smallest bid first and the
+  winner's last (at most 300 ms apart, about 1.5 s for eight), each a little
+  askew; a paper tear for each, and a buzz when yours wins. The banner (who
+  won, the price paid) comes after the last. Under reduced motion they are all
+  open at once.
 - **End:** a score table with each player's gems by colour.
 
 ## Out of scope (v1)

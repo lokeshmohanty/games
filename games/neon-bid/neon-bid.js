@@ -186,6 +186,9 @@
 	let openTimer = null;
 	let draft = 0;
 	let disposed = false;
+	let sliding = false; // a finger is on the credit slider: the panel is not rebuilt under it
+	let sealedShown = -1; // the lot whose envelope has been seen sealing
+	let revealHeard = -1; // the lot whose envelopes have been heard opening
 
 	const seatOf = (id) => game?.players.find((p) => p.id === id) ?? null;
 	const mySeat = () => seatOf(self());
@@ -582,6 +585,79 @@
 		lotEl.append(big, txt);
 	}
 
+	// ------------------------------------------------------- sound and touch
+	//
+	// Lokesh, 2026-12-06 ("make all interactions feel real", docs/feel-real.md
+	// §3): credits clink as they slide in (higher as the pile grows), and each
+	// envelope tears open at the reveal. Made here, no files; only while the
+	// player's sound is on (arcade.settings), and a buzz through
+	// arcade.haptic, which says nothing while vibration is off.
+	let audio = null;
+	let lastClink = 0;
+	let revealTimers = [];
+	function wake() {
+		if (arcade.settings?.sound === false) return null;
+		try {
+			audio ??= new AudioContext();
+			if (audio.state === "suspended") audio.resume();
+			return audio.state === "running" ? audio : null;
+		} catch {
+			return null;
+		}
+	}
+	/** A credit going in: a short metallic tick, its pitch the share of your credits bid. */
+	function clink(n, of) {
+		const now = performance.now();
+		if (now - lastClink < 45) return;
+		lastClink = now;
+		arcade.haptic?.(4);
+		const a = wake();
+		if (!a) return;
+		const t = a.currentTime;
+		const f = (900 + 900 * (of ? n / of : 0)) * (0.96 + Math.random() * 0.08);
+		const o = a.createOscillator();
+		o.type = "triangle";
+		o.frequency.setValueAtTime(f, t);
+		const g = a.createGain();
+		g.gain.setValueAtTime(0.0001, t);
+		g.gain.exponentialRampToValueAtTime(0.12, t + 0.004);
+		g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+		o.connect(g).connect(a.destination);
+		o.start(t);
+		o.stop(t + 0.08);
+	}
+	/** Paper tearing: a short burst of filtered noise, a little different each time. */
+	function rip() {
+		const a = wake();
+		if (!a) return;
+		const len = Math.ceil(a.sampleRate * (0.08 + Math.random() * 0.05));
+		const buf = a.createBuffer(1, len, a.sampleRate);
+		const d = buf.getChannelData(0);
+		for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) * (0.6 + 0.4 * Math.sin(i / (30 + Math.random() * 20)));
+		const src = a.createBufferSource();
+		src.buffer = buf;
+		const hp = a.createBiquadFilter();
+		hp.type = "highpass";
+		hp.frequency.value = 1800 + Math.random() * 1200;
+		const g = a.createGain();
+		g.gain.value = 0.25;
+		src.connect(hp).connect(g).connect(a.destination);
+		src.start();
+	}
+	/** Once a lot: an envelope heard opening at each time, and a buzz when yours is the winning one. */
+	function hearReveal(opens) {
+		if (revealHeard === curLot()) return;
+		revealHeard = curLot();
+		for (const t of revealTimers) clearTimeout(t);
+		const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
+		revealTimers = opens.map(({ ms, mine, won }) =>
+			setTimeout(() => {
+				rip();
+				if (mine && won) arcade.haptic?.([20, 40, 20]);
+			}, quiet ? 0 : ms + 120),
+		);
+	}
+
 	function stillToBid() {
 		const ready = tick.submitted ?? [];
 		const present = players();
@@ -611,9 +687,60 @@
 			});
 			return b;
 		};
-		const out = el("output", null, String(locked && myCommit ? myCommit.bid : draft));
+		// Your sealed envelope: the bid is written on it, and the credits slid in
+		// fill it. BID closes the flap.
+		const shown = locked && myCommit ? myCommit.bid : draft;
+		const env = el("div", "nb-env");
+		if (myCommit) {
+			env.classList.add("sealed");
+			if (sealedShown !== myCommit.lot) {
+				sealedShown = myCommit.lot;
+				env.classList.add("just");
+			}
+		}
+		env.style.setProperty("--fill", String(me.credits ? shown / me.credits : 0));
+		const out = el("output", null, String(shown));
 		out.setAttribute("aria-label", "your bid");
-		step.append(stepBtn("−", -1, "bid one less"), out, stepBtn("+", 1, "bid one more"));
+		env.append(el("span", "nb-flap"), el("span", "nb-coins"), out);
+		step.append(stepBtn("−", -1, "bid one less"), env, stepBtn("+", 1, "bid one more"));
+		// Slide credits in: the slider is the gesture, the buttons and chips stay.
+		const slide = el("input", "nb-slide");
+		slide.type = "range";
+		slide.min = "0";
+		slide.max = String(me.credits);
+		slide.step = "1";
+		slide.value = String(shown);
+		slide.disabled = locked || me.credits === 0;
+		slide.setAttribute("aria-label", "slide credits into your envelope");
+		slide.style.setProperty("--fill", String(me.credits ? shown / me.credits : 0));
+		const live = () => {
+			// In place, so the slider under the finger is not rebuilt.
+			draft = Math.max(0, Math.min(me.credits, Number(slide.value) || 0));
+			const f = String(me.credits ? draft / me.credits : 0);
+			out.textContent = String(draft);
+			env.style.setProperty("--fill", f);
+			slide.style.setProperty("--fill", f);
+			for (const c of panel.querySelectorAll(".nb-chips button")) c.classList.toggle("sel", c.textContent === String(draft));
+			const [minus, plus] = step.querySelectorAll("button");
+			minus.disabled = draft <= 0;
+			plus.disabled = draft >= me.credits;
+			const go = panel.querySelector(".nb-go");
+			if (go && !myCommit && !committing) go.textContent = draft === 0 ? "PASS" : `BID ${draft}`;
+			clink(draft, me.credits);
+		};
+		slide.addEventListener("pointerdown", () => {
+			sliding = true;
+			wake();
+		});
+		const letGo = () => {
+			if (!sliding) return;
+			sliding = false;
+			render();
+		};
+		slide.addEventListener("input", live);
+		slide.addEventListener("pointerup", letGo);
+		slide.addEventListener("pointercancel", letGo);
+		slide.addEventListener("change", () => ((sliding = false), render()));
 
 		const chips = el("div", "nb-chips");
 		for (const v of CHIPS) {
@@ -641,7 +768,10 @@
 			go.textContent = draft === 0 ? "PASS" : `BID ${draft}`;
 			go.addEventListener("click", placeBid);
 		}
-		panel.append(wallet, step, chips, go);
+		// The chips and BID: one column, or one row on a short phone (neon-bid.css).
+		const act = el("div", "nb-act");
+		act.append(chips, go);
+		panel.append(wallet, step, slide, act);
 	}
 
 	function renderReveal() {
@@ -664,11 +794,21 @@
 			banner.append(el("small", null, `the ${colour} gem is lost`));
 		}
 		const cards = el("div", "nb-cards");
-		game.players.forEach((p, i) => {
+		// The envelopes open one by one, the smallest bid first and the winner's
+		// last; each sits a little askew, and a little off the beat, so no two
+		// reveals look alike. The banner waits for the last.
+		const order = game.players.map((p) => p.id).sort((a, b) => (result.bids[a] ?? 0) - (result.bids[b] ?? 0) || (a === result.winner) - (b === result.winner));
+		const gap = Math.min(300, 1500 / Math.max(1, order.length));
+		const at = (id) => Math.round(order.indexOf(id) * gap + (order.indexOf(id) ? Math.random() * 40 : 0));
+		banner.style.animationDelay = `${Math.round(order.length * gap + 200)}ms`;
+		banner.classList.add("nb-later");
+		hearReveal(order.map((id) => ({ ms: at(id), mine: id === self(), won: id === result.winner })));
+		game.players.forEach((p) => {
 			const amt = result.bids[p.id] ?? 0;
 			const card = el("div", "nb-card");
-			// Staggered, so the flip reads as everyone at once rather than a list.
-			card.style.animationDelay = `${i * 40}ms`;
+			card.style.setProperty("--open", `${at(p.id)}ms`);
+			card.style.setProperty("--tilt", `${(Math.random() * 5 - 2.5).toFixed(1)}deg`);
+			card.dataset.opens = String(order.indexOf(p.id));
 			if (result.winner === p.id) card.classList.add("win");
 			if (result.tied?.includes(p.id)) card.classList.add("tie");
 			const problem = result.problems?.[p.id];
@@ -798,6 +938,7 @@
 	// rebuilt when something it shows has changed.
 	let panelKey = "";
 	function renderPanel() {
+		if (sliding) return; // rebuilt when the finger lets go
 		const me = mySeat();
 		const key = JSON.stringify([phase, setup, setup ? players().length : 0, curLot(), !!over, draft, me?.credits, !!myCommit, committing,
 			phase === "bid" ? stillToBid() : 0, !!game?.results[curLot()], game?.players.length, themeNow(), isHost()]);
@@ -922,6 +1063,7 @@
 		disposed = true;
 		clearTimeout(openTimer);
 		clearInterval(starting);
+		for (const t of revealTimers) clearTimeout(t);
 	});
 
 	arcade.debug = () => ({
@@ -939,6 +1081,8 @@
 		committed: !!myCommit,
 		myBid: myCommit?.bid ?? null,
 		submitted: [...(tick.submitted ?? [])],
+		draft,
+		sliding,
 		over: over ? { ...over } : null,
 	});
 

@@ -61,10 +61,10 @@ Today a frame can make sound but cannot remember a mute. The shell can. So:
 | **Five in a Row** | tap to place | a stone follows the finger as you aim and lands with a click when you let go (the board's own drag-to-look stays on two fingers or an empty-board drag) |
 | **Battleship** | tap to place ships | drag each ship onto the grid, a second finger or a tap turns it; shots splash or burst, with sound and a buzz on a hit |
 | **Sudoku** | tap a cell, tap a digit | drag a digit from the pad onto a cell (tap stays); the digit writes itself in |
-| **Neon Fission** | tap a cell | a chain reaction with particles, sound and a buzz per wave |
-| **Neon Bid** | buttons for the bid | slide credits into your sealed envelope; the envelopes open one by one |
-| **Neon Survival**, **Light Cycles**, **Bubble Rush** | already gestural | a buzz on a hit or crash, and sound |
-| **Undercover** | tap to see your word | press and hold the card to peek at it, like lifting a card's corner; vote by dragging your token onto a player |
+| **Neon Fission** | tap a cell; **built** (branch `feel-real`): sparks from each burst (at most 160 in the air), a pop per wave rising in pitch, a buzz per wave for the mover | a chain reaction with particles, sound and a buzz per wave |
+| **Neon Bid** | **built** (branch `feel-real`): a credit slider fills your envelope (clink, tick), BID seals it; the envelopes open one by one, smallest first, the winner's last; −/+ and chips kept | slide credits into your sealed envelope; the envelopes open one by one |
+| **Neon Survival**, **Light Cycles**, **Bubble Rush** | already gestural; Neon Survival **built** (branch `feel-real`): your crash (sound, long buzz), another ship down (thud, tick), gems caught (chime) | a buzz on a hit or crash, and sound |
+| **Undercover** | **built** (branch `feel-real`): hold the card and its edge lifts over your word, released it hides (the word is in the page only while held); a tap still turns it over; the OUT token dragged onto a player picks them, a tap still does, VOTE OUT still confirms | press and hold the card to peek at it, like lifting a card's corner; vote by dragging your token onto a player |
 | **Guess What** | tap a picture | the nine pictures dealt like cards, flipped over on the reveal |
 | **Draw & Guess** | drawing | already physical; a soft pencil sound while drawing |
 | **Tic Tac Toe** (SDK examples) | tap | left alone: they are the SDK's reference, kept simple on purpose |

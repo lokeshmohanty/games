@@ -626,6 +626,7 @@ function onState(v, t) {
 		const g0 = cur.v.g;
 		for (let i = 0; i < g0.length; i += 3) if (!kept.has(g0[i])) sparks(g0[i + 1], g0[i + 2], arcade.theme.tokens.good);
 		for (const [id, p] of Object.entries(v.s)) if (!p[2] && cur.v.s[id]?.[2]) sparks(p[0], p[1], colorFor(id));
+		felt(cur.v, v);
 		prev = cur;
 	}
 	const resized = !cur || cur.v.w !== v.w || cur.v.h !== v.h;
@@ -637,6 +638,92 @@ function onState(v, t) {
 	hud();
 	banner(v.ev);
 }
+
+// ------------------------------------------------------------ what you hear and feel
+//
+// Lokesh, 2026-12-06 (docs/feel-real.md §3, "a buzz on a hit or crash, and
+// sound"): your ship hit is a crash and a long buzz; another ship going down
+// a dull thud and a tick; a gem caught a chime (brighter when it is yours).
+// Synthesised here, no files, only while the player's sound is on
+// (arcade.settings); arcade.haptic says nothing while vibration is off. Read
+// off the views every phone gets, so the host decides every hit.
+let audio = null;
+const heard = { crash: 0, thud: 0, chime: 0, buzz: 0 }; // for the tests
+function ears() {
+	if (arcade.settings?.sound === false) return null;
+	try {
+		audio ??= new AudioContext();
+		if (audio.state === "suspended") audio.resume();
+		return audio.state === "running" ? audio : null;
+	} catch {
+		return null;
+	}
+}
+/** Filtered noise, falling away: `len` seconds, low-passed at `hz`. */
+function noise(len, hz, gain) {
+	const a = ears();
+	if (!a) return;
+	const n = Math.ceil(a.sampleRate * len);
+	const buf = a.createBuffer(1, n, a.sampleRate);
+	const d = buf.getChannelData(0);
+	for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+	const src = a.createBufferSource();
+	src.buffer = buf;
+	const lp = a.createBiquadFilter();
+	lp.type = "lowpass";
+	lp.frequency.value = hz * (0.9 + Math.random() * 0.2);
+	const g = a.createGain();
+	g.gain.value = gain;
+	src.connect(lp).connect(g).connect(a.destination);
+	src.start();
+}
+function chime(mine) {
+	const a = ears();
+	if (!a) return;
+	const t = a.currentTime;
+	const f = (mine ? 880 : 660) * (0.98 + Math.random() * 0.04);
+	for (const [k, at] of [[1, 0], [1.5, 0.05]]) {
+		const o = a.createOscillator();
+		o.type = "sine";
+		o.frequency.value = f * k;
+		const g = a.createGain();
+		g.gain.setValueAtTime(0.0001, t + at);
+		g.gain.exponentialRampToValueAtTime(mine ? 0.16 : 0.06, t + at + 0.01);
+		g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.18);
+		o.connect(g).connect(a.destination);
+		o.start(t + at);
+		o.stop(t + at + 0.2);
+	}
+}
+let lastChime = 0;
+/** What changed between two views, heard and felt on this phone. */
+function felt(a, b) {
+	const me = b.you;
+	for (const [id, p] of Object.entries(b.s)) {
+		const q = a.s[id];
+		if (!q) continue;
+		if (q[2] && !p[2]) {
+			if (id === me) {
+				heard.crash++;
+				noise(0.45, 900, 0.5);
+				heard.buzz++;
+				arcade.haptic?.([70, 40, 140]);
+			} else {
+				heard.thud++;
+				noise(0.18, 400, 0.18);
+				if (mine()?.[2]) arcade.haptic?.(12);
+			}
+		} else if ((p[4] ?? 0) > (q[4] ?? 0)) {
+			const now = performance.now();
+			if (id !== me && now - lastChime < 120) continue;
+			lastChime = now;
+			heard.chime++;
+			chime(id === me);
+			if (id === me) arcade.haptic?.(6);
+		}
+	}
+}
+addEventListener("pointerdown", () => ears(), { capture: true });
 
 function sparks(x, y, color) {
 	for (let i = 0; i < 8; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, life: 1, color });
@@ -937,4 +1024,4 @@ Object.defineProperties(window, {
 });
 
 /** For the tests: the run as this phone sees it. */
-arcade.debug = () => ({ active: aliveCount() > 0, match: cur?.v.m ?? null, you: cur?.v.you ?? null, score: cur ? (mine()?.[4] ?? 0) : 0, alive: aliveCount(), enemies: live ? s.enemies.length : cur ? cur.v.e.length / 4 : 0, host: live, simMs: live ? Math.round(s.ms) : null, shapes: Object.fromEntries(Object.keys(cur?.v.s ?? {}).map((id) => [id, shipShape(id)])), meShape: meColorEl.dataset.shape ?? null, event: cur?.v.ev?.[0] ?? null, banner: eventEl.hidden ? null : eventEl.textContent });
+arcade.debug = () => ({ heard: { ...heard }, active: aliveCount() > 0, match: cur?.v.m ?? null, you: cur?.v.you ?? null, score: cur ? (mine()?.[4] ?? 0) : 0, alive: aliveCount(), enemies: live ? s.enemies.length : cur ? cur.v.e.length / 4 : 0, host: live, simMs: live ? Math.round(s.ms) : null, shapes: Object.fromEntries(Object.keys(cur?.v.s ?? {}).map((id) => [id, shipShape(id)])), meShape: meColorEl.dataset.shape ?? null, event: cur?.v.ev?.[0] ?? null, banner: eventEl.hidden ? null : eventEl.textContent });

@@ -306,7 +306,7 @@ style.textContent = `
 		box-shadow: 0 0 30px var(--glow); touch-action: none; }
 	/* The disc in your hand, above the board (placeHeld): yours to drag along the top. */
 	#held { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; z-index: 2;
-		box-shadow: 0 6px 14px rgb(0 0 0 / 0.25), 0 0 14px var(--glow); transition: transform 90ms ease-out; }
+		box-shadow: 0 6px 14px rgb(0 0 0 / 0.25), 0 0 14px var(--glow); transition: transform 90ms ease-out; } /* theme-exempt: a shadow is dark in every theme */
 	#held.grab { transition: transform 40ms linear; }
 	@media (prefers-reduced-motion: reduce) { #held { transition: none; } }
 `;
