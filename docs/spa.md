@@ -232,7 +232,7 @@ contribute, contributors; collections is new (no old page: the nav links
   It is one row on phone and desktop: the tabs My Games · All Games ·
   Community (the portal sets `data-page="mine|all"`; no Leaderboards since
   2026-11-25; My Games and All Games were a Games tab's sub-tabs until
-  2026-11-26), and a ☰ menu at the right holding Add your game, Theme, sign in
+  2026-11-26), and a ☰ menu at the right holding Add your game, Settings (the theme, sound and vibration), sign in
   or the profile, and the source on GitHub. Only Community has sub-tabs,
   Collections · Contributors, opening on Collections; that row sits under
   the tab row, every sub-tab 44px tall, and the portal has none. The three

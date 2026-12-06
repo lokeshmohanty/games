@@ -311,6 +311,55 @@ async function twentyNineMove(G) {
 	return v;
 }
 
+/** One move in Bridge (card-games), as a person makes it: pass in the auction, the first legal card in the play (from the dummy too, as declarer). */
+async function bridgeMove(G) {
+	const v = await view(G);
+	if (!v) return v;
+	if (v.phase === "deal-over") {
+		await press(G, ".br-btn.go");
+		return v;
+	}
+	if (v.phase === "auction" && v.canCall) {
+		await sleep(400);
+		await press(G, '[data-call="pass"]');
+	} else if (v.phase === "play" && v.actor === v.you && v.legal?.length) {
+		await sleep(450);
+		await press(G, `.br-card[data-card="${v.legal[0]}"]`);
+	}
+	return v;
+}
+
+/** One move in Rummy (card-games): draw from the stock, then discard a loose card (tap it, then DISCARD). */
+async function rummyMove(G) {
+	const v = await view(G);
+	if (!v) return v;
+	if (v.phase === "deal-over") {
+		await press(G, ".rm-next-deal");
+		return v;
+	}
+	if (v.phase !== "play" || v.turn !== v.you) return v;
+	await sleep(450);
+	if (v.canDraw) await press(G, "#rm-stock");
+	else if (v.canDiscard) {
+		// As a player would: the hand in its melds, then the costliest loose card that is not a joker.
+		await G.evaluate(() => [...document.querySelectorAll(".rm-btn")].find((b) => b.textContent === "SORT")?.click()).catch(() => {});
+		await sleep(250);
+		const id = await G.evaluate(() => {
+			const v = window.__game.handle.debug();
+			const R = window.rummyRules;
+			const loose = v.groups.filter((g, k) => !v.groupKinds?.[k]).flat();
+			const pool = (loose.length ? loose : v.cards).filter((x) => !R.isJoker(x, v.wild));
+			pool.sort((a, b) => R.valueOf(b, v.wild) - R.valueOf(a, v.wild));
+			return pool[0] ?? v.cards[0];
+		}).catch(() => null);
+		if (id == null) return v;
+		await press(G, `.rm-card[data-card="${id}"]`);
+		await sleep(300);
+		await G.evaluate(() => [...document.querySelectorAll(".rm-btn")].find((b) => b.textContent === "DISCARD")?.click()).catch(() => {});
+	}
+	return v;
+}
+
 /**
  * Locale (rajarshi99/locale-chess, a web app): its frame is the one titled
  * Locale. It publishes no debug view, so a move is made as a person would:
@@ -950,6 +999,55 @@ const GAMES = {
 				await sleep(200);
 			}
 			await sleep(1200);
+		},
+	},
+
+	bridge: {
+		file: "?game=lokeshmohanty%2Fbridge&fresh=1",
+		peers: 1,
+		seconds: 16,
+		width: 420,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 4);
+			const G = await gameScope(page, 20_000);
+			// The auction off camera: the clip opens on the play, the dummy down.
+			for (const end = Date.now() + 40_000; Date.now() < end; ) {
+				const v = await bridgeMove(G);
+				if (v?.phase === "play" && v.dummyCards) break;
+				await sleep(200);
+			}
+		},
+		async play([page], seconds) {
+			const G = await gameScope(page, 20_000);
+			for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
+				const v = await bridgeMove(G);
+				if (!v || v.phase === "over") break;
+				await sleep(200);
+			}
+			await sleep(1200);
+		},
+	},
+
+	rummy: {
+		file: "?game=lokeshmohanty%2Frummy&fresh=1",
+		peers: 1,
+		seconds: 16,
+		width: 420,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.waitForFunction(() => window.__game?.handle?.debug?.()?.phase === "play", null, { timeout: 30_000 }).catch(() => {});
+		},
+		async play([page], seconds) {
+			const G = await gameScope(page, 20_000);
+			for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
+				const v = await rummyMove(G);
+				if (!v || v.phase === "over") break;
+				await sleep(250);
+			}
+			await sleep(1000);
 		},
 	},
 

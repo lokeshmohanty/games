@@ -1,9 +1,10 @@
-# Feel real: a plan
+# Feel real
 
 *Asked by Lokesh, 2026-12-06: "make all interactions feel real using drag and
 drop mechanism. Similarly I want all games to feel as real as possible, you
-can plan for that." A proposal: nothing here is built yet except what §1
-marks as done.*
+can plan for that." He chose every step of the plan, shipped as one PR per
+repository (lokeshmohanty/games `feel-real`, web-games `dice-throw`,
+card-games `card-drag`). Built 2026-12-06/07; what is still open is in §4.*
 
 ## The rules every change follows
 
@@ -15,72 +16,81 @@ marks as done.*
   ("the throw animation should feel different everytime").
 - **The rules stay the host's.** A gesture only shapes how a move looks; the
   host still decides what happens (the die's number, a card's legality).
-  Nothing here adds a message to a game's protocol unless it says so.
+  No game's protocol gained a message for it; others see a throw of its own,
+  not yours (Lokesh: "Random for others").
 - **Tap and keyboard always work.** Every drag has a tap and a key path.
   `prefers-reduced-motion` turns the flying and gliding off, never the game.
 - **Phone first.** 44 px targets, nothing under the thumb that a drag needs to
   see, `touch-action: none` only on what is dragged, and checked at 390×844
-  and 354×696 with assertions.
+  and 354×696 with assertions. The tap audits measure a screen at rest
+  (scripts/serve.mjs `phoneSizes` waits for finite animations: a card still
+  being dealt is not where it will be tapped).
 - **Feedback you can hear and feel.** Synthesised sound (no audio files) and
-  short vibrations, both with a switch that is remembered (§2).
+  short vibrations, both following one remembered switch (§2).
 
 ## 1. Shared building blocks
 
-| Block | Where | What it gives | State |
-|---|---|---|---|
-| Thrown die | web-games `shared/die.js` | flick to throw across the board (spin follows the direction of travel, hops, edge bounces, rests on the host's roll, glides home); tap/key throws on a path of its own; rattle and clack sounds, 🔊 toggle | **built** (branch `dice-throw`, Ludo and Snakes & Ladders) |
-| Dice cup | web-games `liars-dice` | hold to shake (harder and louder the longer and harder you shake), release to roll your own dice, scattered landing; rolls itself after 6 s | **built** (branch `dice-throw`) |
-| Card drag | card-games `shared/cards.js` | pick a card up (lifted copy, tilt, shadow), slide the hand apart to reorder, drop on a target (trick, discard) or spring back, drag from the stock or discard into the hand, groups for melds | **built** (branch `card-drag`, in 29); Bridge and Rummy will use it |
-| Card motion | card-games `shared/cards.js` | deal (cards fly from the deck to each seat), a 3D flip on reveal, the trick swept to its winner, a fan that lifts the card under the finger | proposed |
-| Feel kit | arcade SDK + shell | `sound` and `haptics` settings in the shell's Settings (the queued item), passed to every game frame at `init` and on change, so a game's sound and vibration follow one remembered switch; a tiny shared synth (tap, place, slide, clack, flip, whoosh, win) | proposed: frames have no storage, so today's 🔊 toggle resets each visit |
+| Block | Where | What it gives |
+|---|---|---|
+| Thrown die | web-games `shared/die.js` | flick to throw across the board: spin follows the direction of travel, hops, edge bounces, rests on the host's roll, glides home; a tap, a key or another player's roll throws on a path of its own; rattle and clack, a 🔊 toggle that changes the arcade's setting (Ludo, Snakes & Ladders) |
+| Dice cup | web-games `liars-dice` | hold to shake (harder and louder the longer and harder you shake), let go to roll your own dice (the roll is the player's: Liar's Dice rolls on each phone), scattered landing; rolls itself after 6 s; at a call every cup lifts together |
+| Feel synth | web-games `shared/feel.js` | place, tap, splash, boom, pop, crash, win, each a little different every time (Battleship, Sudoku, Five in a Row, Light Cycles, Bubble Rush) |
+| Card drag | card-games `shared/cards.js` | pick a card up (lifted copy, tilt, shadow), slide the hand apart to reorder, drop on a target (trick, pile, finish) or spring back, drag from the stock or pile into the hand at the spot let go, groups for melds (29, Glowdown, Bridge, Rummy) |
+| Card motion | card-games `shared/cards.js` | `cardDrag.arrive` (another player's card flies in from their seat, a drawn card from the deck, turning face up), `deal`, `sweep` (a trick to its taker) |
+| Feel kit | the shell and SDK v2 | §2 |
+
+Each repository's shared file is copied into its games by `shared/sync.mjs`,
+and `--check` is part of its test command (the arcade ships only game
+folders).
 
 ## 2. The feel kit (the one platform change)
 
-Today a frame can make sound but cannot remember a mute. The shell can. So:
+A frame can make sound but cannot remember a mute; the shell can.
 
-- Settings (already queued: "sound/vibration") holds `sound: on|off` and
-  `haptics: on|off`, in the shell's storage.
-- SDK v2 `init` carries `settings: { sound, haptics }`; a `settings.set`
-  message follows a change. Documented in `docs/sdk-v2.md`, tested in
-  test-protocol.
-- die.js, cards.js and any game read it; the in-game 🔊 toggles become a
-  shortcut that asks the shell to change the setting.
-- Vibration: `navigator.vibrate` (Android; iPhones don't support it on the web).
-  Patterns are short: 8 ms for a pick-up, 15 ms for a drop, 30 ms for a hit.
+- Settings (the menu's sheet, renamed from Theme, and the profile) hold
+  `sound` and `haptics`, on unless turned off: localStorage `neon.settings`,
+  lib/theme.js `NeonArcade.settings`.
+- SDK v2 `init` carries `settings: { sound, haptics }`; `settings.set` follows
+  a change; a game asks for one with `settings.change` (its own 🔊), which the
+  page takes only as those two booleans. The runtime keeps `arcade.settings`
+  and adds `arcade.setSettings(patch)` and `arcade.haptic(ms)`.
+  docs/sdk-v2.md "Sound and vibration"; sdk/v2/protocol.json; test-protocol's
+  fixture changes its own and sees it announced back.
+- `haptic` (already a service) is now skipped when vibration is off. It goes
+  through the page because a cross-origin frame may not vibrate. iPhones do
+  not support web vibration at all.
 
-## 3. Game by game
+## 3. Game by game (all built)
 
-| Game | Today | Proposed |
-|---|---|---|
-| **Ludo** | flicked die (built) | drag your token along its path: it snaps to the square the roll allows, or springs back; a captured token is knocked back with a bounce |
-| **Snakes & Ladders** | flicked die (built) | the token climbs a ladder hand over hand and slides down a snake (already animated: add sound) |
-| **Liar's Dice** | shaken cup (built) | every cup lifts together at a call, with a clatter; set the bid by sliding the count |
-| **29**, **Bridge**, **Rummy** | card drag (29 built) | card motion (deal, flip, sweep); Rummy: drag to draw, group into melds, declare by dropping on the finish slot |
-| **Glowdown** | tap a card | card drag onto the pile, drag to draw; the pile is a messy stack, each card landing at its own angle |
-| **Connect 4** | tap a column | hold a disc above the board, drag it along the top, let go: it drops with gravity, bounces and clacks |
-| **Five in a Row** | tap to place | a stone follows the finger as you aim and lands with a click when you let go (the board's own drag-to-look stays on two fingers or an empty-board drag) |
-| **Battleship** | tap to place ships | drag each ship onto the grid, a second finger or a tap turns it; shots splash or burst, with sound and a buzz on a hit |
-| **Sudoku** | tap a cell, tap a digit | drag a digit from the pad onto a cell (tap stays); the digit writes itself in |
-| **Neon Fission** | tap a cell; **built** (branch `feel-real`): sparks from each burst (at most 160 in the air), a pop per wave rising in pitch, a buzz per wave for the mover | a chain reaction with particles, sound and a buzz per wave |
-| **Neon Bid** | **built** (branch `feel-real`): a credit slider fills your envelope (clink, tick), BID seals it; the envelopes open one by one, smallest first, the winner's last; −/+ and chips kept | slide credits into your sealed envelope; the envelopes open one by one |
-| **Neon Survival**, **Light Cycles**, **Bubble Rush** | already gestural; Neon Survival **built** (branch `feel-real`): your crash (sound, long buzz), another ship down (thud, tick), gems caught (chime) | a buzz on a hit or crash, and sound |
-| **Undercover** | **built** (branch `feel-real`): hold the card and its edge lifts over your word, released it hides (the word is in the page only while held); a tap still turns it over; the OUT token dragged onto a player picks them, a tap still does, VOTE OUT still confirms | press and hold the card to peek at it, like lifting a card's corner; vote by dragging your token onto a player |
-| **Guess What** | tap a picture | the nine pictures dealt like cards, flipped over on the reveal |
-| **Draw & Guess** | drawing | already physical; a soft pencil sound while drawing |
-| **Tic Tac Toe** (SDK examples) | tap | left alone: they are the SDK's reference, kept simple on purpose |
+| Game | What it does now |
+|---|---|
+| **Ludo** | the flicked die; a token is carried off its ring to the square the roll allows (ringed while held), or springs back |
+| **Snakes & Ladders** | the flicked die |
+| **Liar's Dice** | the shaken cup; every cup lifts together at a call, with a clatter |
+| **29** | drag to rearrange and onto the trick; dealt from the dealer's seat, other players' cards fly in, a taken trick is swept to its taker |
+| **Bridge** (new) | the same, and the declarer drags from the dummy too |
+| **Rummy** (new) | drag to arrange into melds (a + zone starts a group), drag from the stock or pile into the hand, onto the pile to discard, onto FINISH to declare |
+| **Glowdown** | drag onto the pile and from the deck into the hand; the pile is a messy stack, each card at its own angle; others' cards fly in from their chips |
+| **Guess What** | the nine pictures dealt like cards, turning face up; the answer turned over at the reveal |
+| **Connect 4** | a disc waits above the board; press and drag it along the top, let go and it drops, with a knock and a buzz |
+| **Five in a Row** | hold still 250 ms to pick a stone up (a moving press still pans the board at once), aim, let go to place |
+| **Battleship** | drag ships onto the grid (green or red live, a second finger or R turns it); a miss splashes, a hit bursts and shakes the board |
+| **Sudoku** | drag a digit onto a cell; it writes itself in |
+| **Neon Fission** | sparks from each burst (at most 160 in the air), a pop per wave rising in pitch, a buzz per wave for the mover |
+| **Neon Bid** | a credit slider fills your envelope (clink, tick), BID seals it; the envelopes open one by one, the winner's last |
+| **Neon Survival**, **Light Cycles**, **Bubble Rush** | a crash, a downed rider or ship, a pop, a gem and a win are heard and felt |
+| **Undercover** | hold the card and its edge lifts over your word (in the page only while held); drag the OUT token onto a player to vote |
+| **Tic Tac Toe** (SDK examples) | left alone: the SDK's reference, kept simple on purpose |
 
-## 4. Order of work
+## 4. Still open
 
-1. **Now (in progress):** the die and cup (web-games `dice-throw`), the card
-   drag in 29 (card-games `card-drag`), Bridge and Rummy (rules by two agents,
-   then their pages on `cards.js`).
-2. **The feel kit** (§2): Settings for sound and haptics, the SDK `settings`
-   field, die.js and cards.js reading it.
-3. **Card motion** in `cards.js`, then Glowdown on it.
-4. **Board drags:** Connect 4's disc, Ludo's token, Battleship's ships,
-   Sudoku's digits, Five in a Row's stone.
-5. **Polish:** Neon Fission and the action games' sound and haptics, Neon
-   Bid's envelope, Undercover's peek and vote, Guess What's deal and flip.
-
-Each step is a branch and a PR per repository, with the registry pin moved
-after the game repository's PR merges, as usual.
+- **VERIFY on a real phone:** none of the sound or vibration has been heard
+  or felt, only counted; touch was emulated (real multi-touch only in Five in
+  a Row's check); no iOS pass.
+- Not done from the first plan: Snakes & Ladders' climb and slide sounds, a
+  captured Ludo token's knock-back, Liar's Dice's bid by sliding the count,
+  Draw & Guess's pencil sound.
+- Neon Bid's seat panel shows the winner's credits while the envelopes are
+  still opening (older behaviour, now more visible).
+- Previews for Bridge and Rummy (game-previews) before their registry entry
+  ships.

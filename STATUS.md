@@ -40,6 +40,17 @@ docs/sdk-v2.md). Neon Survival: the canvas border sat inside the drawing
 the ship — both fixed. Checked in emulation only; a real Android pass and
 iOS remain **VERIFY**.
 
+**Feel real (2026-12-06/07, not pushed).** Lokesh: "make all interactions
+feel real … as real as possible"; plus Bridge and Rummy. One PR per repo:
+games `feel-real` (the sound and vibration settings, SDK `settings`,
+Connect 4's disc, Neon Fission/Bid/Survival and Undercover), web-games
+`dice-throw` (thrown die, Liar's Dice cup, Ludo token carry, Battleship,
+Sudoku, Five in a Row, sounds), card-games `card-drag` (shared drag layer,
+29, Glowdown, Guess What, and the new Bridge and Rummy). Pins move after the
+game repos merge. docs/feel-real.md has what was built and what is open
+(VERIFY on a real phone: sound and vibration only counted, touch emulated).
+PR #47 (`game-setup`, the table before every game) is separate.
+
 **Every branch the 2026-11-18..30 entries described is merged** (PRs #14–#32,
 #35, and the quick-start, signed-party, web-push and phone-shell merges);
 those entries moved to `STATUS-archive.md` on 2026-12-04. Their one-time

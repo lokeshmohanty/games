@@ -1,5 +1,11 @@
 {
   "repo": "https://github.com/lokeshmohanty/card-games",
   "commit": "606480f6afec1cb41221ed55beff33987f79776e",
-  "games": ["glowdown", "guess-what", "twenty-nine"]
+  "games": [
+    "glowdown",
+    "guess-what",
+    "twenty-nine",
+    "bridge",
+    "rummy"
+  ]
 }

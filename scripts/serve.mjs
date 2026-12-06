@@ -356,6 +356,10 @@ export async function phoneSizes(p, F, label, check, { timeout = 30_000, min = 0
 		await p.setViewportSize({ width: w, height: h });
 		await F.waitForFunction((w) => innerWidth <= w, w, { timeout });
 		await F.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // after the game's own resize
+		// At rest: a deal, a card flying in or a die rolling home (docs/feel-real.md)
+		// is not where it will be tapped. Finite animations only, up to 3 s: a
+		// pulse that never ends is part of the screen.
+		await F.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity), null, { timeout: 3000 }).catch(() => {});
 		const f = await phoneFloors(F, "body", floors);
 		const doc = await F.evaluate(() => document.documentElement.scrollWidth);
 		const more = extra ? await extra(w, h) : null;
