@@ -30,7 +30,7 @@ const NOT_EXERCISED = new Set(["join", "leave", "hostNew", "runtime.file", "http
 const LAYER2 = new Set(["act", "input", "idle", "rules", "view", "rejected"]);
 // What each peer's fixture must report, named here so a step whose event
 // never comes fails instead of going missing from the report.
-const EVERYONE = ["init", "theme", "theme.set", "roster", "ready", "channels+bin+emitAs", "meta", "fire-and-forget", "asset", "asset outside the folder is refused", "commit+verify", "timer", "paused", "done"];
+const EVERYONE = ["init", "theme", "theme.set", "roster", "ready", "channels+bin+emitAs", "meta", "fire-and-forget", "settings", "asset", "asset outside the folder is refused", "commit+verify", "timer", "paused", "done"];
 const EXPECTED = {
 	host: [...EVERYONE, "ask", "seal.send", "sealed (to a bot, on the host)", "timer collect", "wait skip"],
 	p2: [...EVERYONE, "sealed", "takeOver"],

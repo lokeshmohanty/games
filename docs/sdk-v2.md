@@ -411,7 +411,7 @@ The schema is the authority; this table is the map.
 | Storage | `store.set {key, value}` · `session.set {key, value}` | (in `init`: `storage`, `session`) |
 | Files | `asset {path, as?}` → `{bytes, type}` or `{text, type}` | |
 | Outcome | `result {r}` · `end` · `hostNew` | |
-| Screen | `toast {text, kind}` · `ask {text, ok, cancel}` → `{yes}` · `haptic {ms}` | `theme.set {theme}` |
+| Screen | `toast {text, kind}` · `ask {text, ok, cancel}` → `{yes}` · `haptic {ms}` · `settings.change {settings}` | `theme.set {theme}` · `settings.set {settings}` (in `init`: `settings`) |
 | Clock | `timer.open {name, rounds, phases, bots}` · `timer.do {name, op, …}` | `timer {name, ev, info, entries?, bot?}` |
 | Waiting | `wait.turn {who}` · `wait.pause {on}` | `wait {ev: "skip", who}` · `paused {on}` |
 | Secrets | `seal.listen {ch}` · `seal.send {ch, to, d}` → ok · `commit {value}` → `{digest, nonce}` · `verify {…}` → `{valid}` | `sealed {ch, d, from, to?}` |
@@ -420,6 +420,18 @@ The schema is the authority; this table is the map.
 
 A game's `toast`s show one at a time: its newest replaces its last on screen
 (the shell's notices about the party are separate).
+
+**Sound and vibration** (2026-12-06, docs/feel-real.md §2). The player's
+switches live on the page (Settings in the menu, and the profile:
+localStorage `neon.settings`), because a frame has no storage. `init`
+carries `settings: { sound, haptics }` and `settings.set` follows a change;
+the runtime keeps them as `arcade.settings`. A game that makes sound plays it
+only while `sound` is on. A game's own switch (die.js's 🔊) sends
+`settings.change` (`arcade.setSettings({ sound })`): the page takes only
+those two booleans, remembers them and announces the change to every frame.
+`haptic` buzzes only while `haptics` is on (`arcade.haptic(ms)` does not even
+send it otherwise) — through the page, since a cross-origin frame may not
+vibrate. An older shell sends no `settings`: treat both as on.
 
 What the services do, briefly. The long explanations are in the files they
 come from, which the shell now runs:

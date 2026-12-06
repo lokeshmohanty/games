@@ -303,7 +303,12 @@ style.textContent = `
 	#hud .you-spec { color: var(--muted); }
 	#moved { font-size: clamp(0.8rem, 2.6vw, 1rem); color: var(--muted); min-height: 1.4em; text-align: center; }
 	#board { box-sizing: content-box; border: 3px solid var(--rule); border-radius: 12px;
-		box-shadow: 0 0 30px var(--glow); }
+		box-shadow: 0 0 30px var(--glow); touch-action: none; }
+	/* The disc in your hand, above the board (placeHeld): yours to drag along the top. */
+	#held { position: absolute; left: 0; top: 0; border-radius: 50%; pointer-events: none; z-index: 2;
+		box-shadow: 0 6px 14px rgb(0 0 0 / 0.25), 0 0 14px var(--glow); transition: transform 90ms ease-out; }
+	#held.grab { transition: transform 40ms linear; }
+	@media (prefers-reduced-motion: reduce) { #held { transition: none; } }
 `;
 document.head.append(style);
 const hudEl = document.getElementById("hud");
@@ -321,7 +326,8 @@ let hoverCol = -1;
 // moves, or reduced motion draws the ring at once.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const FALL_MS = 260; // the longest fall, top row to bottom
-const SETTLE_MS = 220; // the ring's pulse as it lands
+const SETTLE_MS = 220; // the ring's pulse as it lands (and the disc's bounce)
+const HELD_ROOM = 0.9; // the margin above the board for the disc in hand, in cells
 let drop = null; // { row, col, t0, fall } while a disc falls and settles
 let drops = 0; // falls started, for the tests
 let marked = null; // [row, col] the ring was last painted on, for the tests
@@ -344,7 +350,9 @@ let dpr = 1; // backing pixels per CSS px
 function resize() {
 	const maxW = Math.min(window.innerWidth - 24, window.innerWidth * 0.95, 560);
 	const maxH = Math.min(window.innerHeight - 176, window.innerHeight * 0.7); // 176: the HUD, the move line under the board, the gaps
-	cell = Math.max(20, Math.floor(Math.min(maxW / COLS, maxH / ROWS)));
+	// ROWS + HELD_ROOM: the disc in hand sits above the board, in a margin of its own.
+	cell = Math.max(20, Math.floor(Math.min(maxW / COLS, maxH / (ROWS + HELD_ROOM))));
+	canvas.style.marginTop = `${Math.round(cell * HELD_ROOM)}px`;
 	dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
 	canvas.style.width = `${cell * COLS}px`;
 	canvas.style.height = `${cell * ROWS}px`;
@@ -353,6 +361,7 @@ function resize() {
 	c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
 	watchDpr();
 	draw();
+	placeHeld();
 }
 // A ratio change need not fire "resize" (a window dragged to another screen,
 // some zooms): a query on the current ratio fires once when it stops
@@ -436,11 +445,17 @@ function draw() {
 		// Gravity: from above the board to its row, quickening.
 		const p = at / drop.fall;
 		const y = -cell / 2 + (cy + cell / 2) * p * p;
+		c2d.save();
+		// It falls inside its column, behind the board's front.
+		c2d.beginPath();
+		c2d.rect(col * cell, 0, cell, H);
+		c2d.clip();
 		c2d.beginPath();
 		c2d.arc(cx, y, cell * 0.4, 0, Math.PI * 2);
 		c2d.fillStyle = players[sideIdx(view.board[row][col])];
 		c2d.fill();
 		mark(view.board[row][col], cx, y, tokens);
+		c2d.restore();
 		return again();
 	}
 	marked = [row, col];
@@ -462,6 +477,11 @@ function draw() {
 	if (drop) {
 		// The landing: a second ring spreads out from the first and fades.
 		const q = (at - drop.fall) / SETTLE_MS;
+		if (!drop.landed) {
+			drop.landed = true;
+			clack(0.4 + 0.6 * ((row + 1) / ROWS));
+			if (view.board[row][col] === view.you) arcade.haptic?.(15);
+		}
 		c2d.lineWidth = Math.max(1.5, cell * 0.04);
 		c2d.strokeStyle = alpha(tokens.accent, 0.8 * (1 - q));
 		c2d.beginPath();
@@ -472,7 +492,7 @@ function draw() {
 }
 /** One frame loop at most, while a disc falls or settles. */
 function again() {
-	if (!raf) raf = requestAnimationFrame(() => ((raf = 0), draw()));
+	if (!raf) raf = requestAnimationFrame(() => ((raf = 0), draw(), drop || placeHeld()));
 }
 
 function updateHud() {
@@ -496,6 +516,58 @@ function updateHud() {
 	hudEl.replaceChildren(tag, document.createTextNode(msg));
 }
 
+// ------------------------------------------------------------ in hand
+//
+// Lokesh, 2026-12-06 ("make all interactions feel real"): on your turn a disc
+// of your colour waits above the board. Press on the board and it follows
+// the finger from column to column (the column lights up); let go and it
+// drops there, falls, and lands with a clack (and a buzz). A tap is a press
+// let go at once: it drops in the column tapped, as before.
+const held = document.createElement("div");
+held.id = "held";
+held.setAttribute("aria-hidden", "true");
+document.getElementById("game").append(held);
+let heldCol = Math.floor(COLS / 2);
+let grabbing = null; // the pointer holding it
+function placeHeld() {
+	const show = !!view && myTurn() && !drop;
+	held.hidden = !show;
+	if (!show) return;
+	const size = Math.round(cell * 0.8);
+	const colour = `var(--p${sideIdx(view.you) + 1})`;
+	held.style.width = held.style.height = `${size}px`;
+	// Yellow's discs are hollow-centred (MARKS), in the hand too.
+	held.style.background = view.you === YELLOW ? `radial-gradient(circle, var(--bg) 0 21%, ${colour} 22%)` : colour;
+	const x = canvas.offsetLeft + canvas.clientLeft + heldCol * cell + (cell - size) / 2;
+	const y = canvas.offsetTop - size - Math.round(cell * 0.06);
+	held.style.transform = `translate(${x}px, ${y}px)${grabbing ? " scale(1.08)" : ""}`;
+	held.classList.toggle("grab", !!grabbing);
+}
+
+// The sound a disc makes landing: a short knock, lower for a longer fall.
+// Made here (no files), only while the player's sound is on.
+let audio = null;
+function clack(k) {
+	if (arcade.settings?.sound === false) return;
+	try {
+		audio ??= new AudioContext();
+		if (audio.state !== "running") return void audio.resume();
+		const len = Math.ceil(audio.sampleRate * 0.05);
+		const buf = audio.createBuffer(1, len, audio.sampleRate);
+		const d = buf.getChannelData(0);
+		for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+		const src = audio.createBufferSource();
+		src.buffer = buf;
+		const band = audio.createBiquadFilter();
+		band.type = "bandpass";
+		band.frequency.value = 1100 - 400 * k;
+		const g = audio.createGain();
+		g.gain.value = 0.3 + 0.5 * k;
+		src.connect(band).connect(g).connect(audio.destination);
+		src.start();
+	} catch {}
+}
+
 // In CSS px, inside the board's border.
 const colAt = (clientX) => {
 	const rect = canvas.getBoundingClientRect();
@@ -505,19 +577,46 @@ function play(clientX) {
 	const col = colAt(clientX);
 	if (myTurn() && col >= 0 && col < COLS) arcade.act({ col });
 }
-canvas.addEventListener("click", (e) => play(e.clientX));
-canvas.addEventListener("touchstart", (e) => {
-	play(e.touches[0].clientX);
-	e.preventDefault();
-}, { passive: false });
-canvas.addEventListener("mousemove", (e) => {
-	const col = colAt(e.clientX);
-	if (col !== hoverCol) {
-		hoverCol = col;
-		draw();
-	}
+const clampCol = (c) => Math.min(COLS - 1, Math.max(0, c));
+canvas.addEventListener("pointerdown", (e) => {
+	if (audio?.state === "suspended") audio.resume();
+	if (!myTurn() || grabbing != null) return;
+	grabbing = e.pointerId;
+	try {
+		canvas.setPointerCapture(e.pointerId);
+	} catch {}
+	heldCol = hoverCol = clampCol(colAt(e.clientX));
+	arcade.haptic?.(6);
+	placeHeld();
+	draw();
 });
-canvas.addEventListener("mouseleave", () => {
+canvas.addEventListener("pointermove", (e) => {
+	if (grabbing != null && e.pointerId !== grabbing) return;
+	if (grabbing == null && e.pointerType !== "mouse") return;
+	const col = grabbing != null ? clampCol(colAt(e.clientX)) : colAt(e.clientX);
+	if (col === hoverCol) return;
+	hoverCol = col;
+	if (col >= 0 && col < COLS) heldCol = col;
+	placeHeld();
+	draw();
+});
+canvas.addEventListener("pointerup", (e) => {
+	if (e.pointerId !== grabbing) return;
+	grabbing = null;
+	// Let go: it drops in the column it was over.
+	if (myTurn()) arcade.act({ col: heldCol });
+	if (e.pointerType !== "mouse") hoverCol = -1;
+	placeHeld();
+	draw();
+});
+canvas.addEventListener("pointercancel", () => {
+	grabbing = null;
+	hoverCol = -1;
+	placeHeld();
+	draw();
+});
+canvas.addEventListener("pointerleave", (e) => {
+	if (e.pointerType !== "mouse" || grabbing != null) return;
 	hoverCol = -1;
 	draw();
 });
@@ -540,6 +639,7 @@ arcade.on("view", ({ state }) => {
 	} else if (!before || before.match !== state.match || state.moves !== before.moves) drop = null;
 	draw();
 	updateHud();
+	placeHeld();
 });
 arcade.on("rejected", (m) => arcade.toast(m.reason, "warn"));
 arcade.init.then(resize);

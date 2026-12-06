@@ -26,6 +26,9 @@
 //
 //   arcade.channel(ch, (d, from) => …)    listen + filter `msg` → { send(d, to?) }
 //   arcade.isHost()  arcade.ready()  arcade.result(r)  arcade.toast(text)
+//   arcade.settings                       { sound, haptics }: the player's switches, kept current
+//   arcade.setSettings({ sound })         ask the page to change them (a game's own 🔊)
+//   arcade.haptic(ms)                     a buzz (ms, or a pattern), unless vibration is off
 //
 // Layer 2, managed state: `arcade.managed(rules)`, `arcade.act(a)`,
 // `arcade.input(i)`, `arcade.on("view", …)`, `arcade.idle()`, and
@@ -92,7 +95,11 @@
 				takeColors(m.party);
 				arcade.wasm = m.wasm ?? null;
 				applyTheme(m.theme);
+				if (m.settings && typeof m.settings === "object") arcade.settings = { ...arcade.settings, ...m.settings };
 				resolveInit(m);
+				break;
+			case "settings.set":
+				if (m.settings && typeof m.settings === "object") arcade.settings = { ...arcade.settings, ...m.settings };
 				break;
 			case "roster":
 				arcade.party = m.party;
@@ -159,6 +166,8 @@
 		wasm: null,
 		/** The page's theme as values (protocol.json `theme`), kept current. */
 		theme: null,
+		/** Sound and vibration, as the player set them on the page (an older shell sends none: both on). */
+		settings: { sound: true, haptics: true },
 		init: new Promise((r) => (resolveInit = r)),
 		on(t, fn) {
 			if (!handlers.has(t)) handlers.set(t, new Set());
@@ -185,6 +194,8 @@
 		ready: () => post({ t: "ready" }),
 		result: (r) => post({ t: "result", r }),
 		toast: (text, kind = "") => post({ t: "toast", text: String(text).slice(0, 200), kind }),
+		setSettings: (patch) => post({ t: "settings.change", settings: { ...patch } }),
+		haptic: (ms) => arcade.settings.haptics !== false && post({ t: "haptic", ms }),
 		channel(ch, onMessage) {
 			post({ t: "listen", ch });
 			const off = arcade.on("msg", (m) => m.ch === ch && onMessage?.(m.d, m.from));

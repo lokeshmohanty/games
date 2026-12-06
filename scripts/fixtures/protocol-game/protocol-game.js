@@ -82,6 +82,21 @@ arcade.init.then(async (init) => {
 	arcade.send("haptic", { ms: [10, 20, 10] });
 	pass("fire-and-forget");
 
+	// -- sound and vibration ---------------------------------------------------
+	// Each player's own switches (this browser's): ask for vibration off, see
+	// the page announce it back, then put it back as it was.
+	const was = init.settings;
+	const echoed = (want) => new Promise((ok) => { const off = arcade.on("settings.set", (m) => m.settings.haptics === want && (off(), ok(m.settings))); });
+	if (typeof was?.sound === "boolean" && typeof was?.haptics === "boolean") {
+		const offSeen = echoed(!was.haptics);
+		arcade.send("settings.change", { settings: { haptics: !was.haptics } });
+		const s1 = await Promise.race([offSeen, new Promise((r) => setTimeout(() => r(null), 3000))]);
+		const backSeen = echoed(was.haptics);
+		arcade.send("settings.change", { settings: { haptics: was.haptics } });
+		const s2 = await Promise.race([backSeen, new Promise((r) => setTimeout(() => r(null), 3000))]);
+		pass("settings", !!s1 && !!s2 && s1.sound === was.sound && arcade.settings.haptics === was.haptics, "settings.change was not announced back as settings.set");
+	} else pass("settings", false, "init carried no settings");
+
 	// -- assets --------------------------------------------------------------
 	const text = await arcade.request("asset", { path: "data.txt", as: "text" });
 	const bytes = await arcade.request("asset", { path: "data.txt" });
