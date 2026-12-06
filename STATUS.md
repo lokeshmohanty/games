@@ -40,6 +40,13 @@ docs/sdk-v2.md). Neon Survival: the canvas border sat inside the drawing
 the ship — both fixed. Checked in emulation only; a real Android pass and
 iOS remain **VERIFY**.
 
+**Game table before every game (2026-12-06, branch `game-setup`, not
+pushed).** A card's tap opens the game's table instead of starting a bots
+game: player count (fixed-seat games show it), each seat BOT / PERSON
+(same-device games) / ONLINE (code + INVITE A FRIEND on the table; a
+joining friend takes the seat), prefilled from `neon.table`. PLAY SOMETHING
+and reload mid-game stay instant. Docs: docs/index.md "The quick table".
+
 **Every branch the 2026-11-18..30 entries described is merged** (PRs #14–#32,
 #35, and the quick-start, signed-party, web-push and phone-shell merges);
 those entries moved to `STATUS-archive.md` on 2026-12-04. Their one-time

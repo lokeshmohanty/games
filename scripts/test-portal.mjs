@@ -4,7 +4,7 @@
 // 390x844 (and Lokesh's phone, 354x696).
 
 import { existsSync, readFileSync } from "node:fs";
-import { PHONE_SIZES, communityHas, phoneFloors, serve, settled } from "./serve.mjs";
+import { PHONE_SIZES, communityHas, passTable, phoneFloors, serve, settled } from "./serve.mjs";
 import { launchFirefox, loadPlaywright } from "./playwright.mjs";
 
 const TIMEOUT = 20_000;
@@ -450,6 +450,7 @@ try {
 	const askedFirst = await yes.waitFor({ timeout: 5000 }).then(() => true, () => false);
 	if (askedFirst) await yes.click();
 	check("…the leave question comes first", askedFirst);
+	await passTable(p, TIMEOUT); // the game's table (2026-12-06): START GAME
 	await p.waitForSelector(".game-frame", { timeout: TIMEOUT });
 	const fresh = await p.evaluate(() => ({ same: !!window.__samePage, game: window.__party?.game, id: window.__party?.room?.selfId }));
 	check("a card's PLAY over a mounted party starts a new one (a fresh page), into that game", !fresh.same && fresh.game === "connect4", fresh);
@@ -477,8 +478,10 @@ try {
 	await c4card.locator(".card-open").focus({ timeout: 5000 }).catch(() => {});
 	check("…and so does keyboard focus", await settled(visible, Boolean, 3000));
 	await c4card.locator(".card-play", { hasText: "SINGLE PLAYER" }).click();
+	// Its table first (2026-12-06), then START GAME.
+	check("SINGLE PLAYER opens the game's table", await passTable(p, TIMEOUT));
 	await p.waitForSelector(".game-frame", { timeout: TIMEOUT });
-	check("SINGLE PLAYER goes straight into the game, bots seated: no second choice, no START", (await p.locator(".party-choice").count()) === 0 && (await p.evaluate(() => window.__party.room.getMembers().some((m) => m.id.startsWith("bot_")))));
+	check("…START GAME goes into the game, bots seated: no two-button choice", (await p.locator(".party-choice").count()) === 0 && (await p.evaluate(() => window.__party.room.getMembers().some((m) => m.id.startsWith("bot_")))));
 	check("…without waiting on the room server: no party code yet", await p.evaluate(() => !document.querySelector(".party-code-digits")));
 	check("…and the address keeps mode=bots while it plays alone, so a reload is a fresh bots game", new URL(p.url()).searchParams.get("mode") === "bots", p.url());
 	await p.goto(site.url(ALL));
@@ -493,10 +496,16 @@ try {
 	// long-presses.
 	/** A long press on a touch screen: the browser's contextmenu. */
 	const longPress = (loc) => loc.dispatchEvent("contextmenu");
-	// The game is running, against bots, and while it plays alone the
-	// address stays the tap's (party.js syncAddress: a reload is a fresh
-	// bots game).
+	// A tap opens the game's table (Lokesh, 2026-12-06: "the game page
+	// should open where the user can select the number of players"), at
+	// the tap's address (mode=bots, no start); its START GAME runs the game
+	// against bots, and while it plays alone the address says start=1
+	// (party.js syncAddress: a reload is a fresh bots game).
 	const quickStart = async (pg, id) => {
+		const table = await pg.locator(".quick-table .quick-go button").waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+		const at = new URL(pg.url()).searchParams;
+		if (!table || at.get("game") !== id || at.get("mode") !== "bots" || at.has("start")) return false;
+		await pg.locator(".quick-table .quick-go button").click();
 		await pg.waitForFunction((id) => window.__party?.game === id, id, { timeout: TIMEOUT }).catch(() => {});
 		const q = new URL(pg.url()).searchParams;
 		return q.get("game") === id && q.get("mode") === "bots" && q.get("start") === "1" && (await pg.evaluate((id) => window.__party?.game === id && window.__party.room.getMembers().some((m) => m.id.startsWith("bot_")), id));
@@ -519,8 +528,8 @@ try {
 		await tcard.locator("h3").tap();
 		await tp.waitForFunction(() => document.body.dataset.view === "party", null, { timeout: TIMEOUT }).catch(() => {});
 		const went = { url: tp.url(), same: await tp.evaluate(() => !!window.__samePage) };
-		check(`${at}: one tap on a card runs that game against bots (./?game=connect4&fresh=1&mode=bots&start=1), in the page`, (await quickStart(tp, "connect4")) && went.same, went);
-		check(`${at}: …no quick start screen first`, await tp.evaluate(() => !document.querySelector(".party-choice, .quick-table") && !!document.querySelector(".game-frame")));
+		check(`${at}: one tap on a card opens its table (./?game=connect4&fresh=1&mode=bots), in the page; START GAME runs it against bots`, (await quickStart(tp, "connect4")) && went.same, went);
+		check(`${at}: …no two-button choice on the way, and the game is up`, await tp.evaluate(() => !document.querySelector(".party-choice") && !!document.querySelector(".game-frame")));
 		await tp.goto(site.url(ALL));
 		await tp.waitForSelector(".game-card:visible");
 		const isOpen = () => tcard.evaluate((c) => c.classList.contains("is-open"));
@@ -532,6 +541,7 @@ try {
 		); // a 0.15 s fade
 		check(`${at}: a long press shows a card's two buttons, 44px tall, inside the phone, without leaving the page`, (await isOpen()) && fits.length === 2 && fits.every((f) => f && f.h >= 44 && f.right <= w) && new URL(tp.url()).searchParams.get("tab") === "all", { fits, url: tp.url() });
 		await tcard.locator(".card-play", { hasText: "SINGLE PLAYER" }).tap();
+		await passTable(tp, TIMEOUT).catch(() => {});
 		await tp.waitForFunction(() => !!window.__party?.game, null, { timeout: TIMEOUT }).catch(() => {});
 		check(`${at}: …and its SINGLE PLAYER still plays against the bots`, await tp.evaluate(() => window.__party?.game === "connect4" && window.__party.room.getMembers().some((m) => m.id.startsWith("bot_"))), tp.url());
 		await tp.goto(site.url(ALL));
@@ -1490,8 +1500,8 @@ console.log("\nportal: My Games · All Games");
 	//
 	// Lokesh, 2026-11-21: "when a user clicks on a game, directly take to the
 	// single-player game page (it has a button at bottom to rather play with
-	// friends)". A tap is the remembered table at once (?mode=bots&start=1),
-	// with no room server. PLAY WITH FRIENDS ends that game and opens the
+	// friends)"; since 2026-12-06 the tap opens the remembered table first
+	// (?mode=bots), with no room server, and START GAME plays it. PLAY WITH FRIENDS ends that game and opens the
 	// party lobby for it: between rounds at the bottom of the end card
 	// (test-bots), during play in PARTY's screen over the game (2026-11-22:
 	// "Bottom, between rounds"; no bar, so the game keeps the whole screen).
@@ -1520,15 +1530,18 @@ console.log("\nportal: My Games · All Games");
 		const fcard = op.locator('[data-section="party"] .game-card[data-game="neon-fission"]');
 		const tapped = Date.now();
 		await fcard.locator("h3").tap();
-		const running = await op.waitForFunction(() => window.__party?.game === "neon-fission" && document.querySelector(".game-frame"), null, { timeout: TIMEOUT }).then(() => Date.now() - tapped, () => null);
+		const tabled = await op.locator(".quick-table .quick-go button").waitFor({ timeout: TIMEOUT }).then(() => Date.now() - tapped, () => null);
+		const seen = await op.evaluate(() => ({ choice: !!document.querySelector(".party-choice"), search: location.search }));
+		check(`${at}: one tap on a card opens its table, in the page (${tabled} ms), no two-button choice, the address without start`, tabled !== null && !seen.choice && !new URLSearchParams(seen.search).has("start"), { tabled, ...seen });
+		await op.locator(".quick-table .quick-go button").click();
+		const running = await op.waitForFunction(() => window.__party?.game === "neon-fission" && document.querySelector(".game-frame"), null, { timeout: TIMEOUT }).then(() => true, () => null);
 		const ran = await op.evaluate(() => ({
 			same: !!window.__samePage,
 			bots: window.__party.room.getMembers().filter((m) => m.id.startsWith("bot_")).length,
-			table: !!document.querySelector(".quick-table, .party-choice"),
 			code: !!document.querySelector(".party-code-digits"),
 			search: location.search,
 		}));
-		check(`${at}: one tap on a card runs that game against bots, in the page (${running} ms), with no table or choice drawn first`, running !== null && ran.same && ran.bots >= 1 && !ran.table, { running, ...ran });
+		check(`${at}: …START GAME runs that game against bots, in the page`, running !== null && ran.same && ran.bots >= 1, ran);
 		check(`${at}: …no party wait: the room server not asked, no party code`, !pings.length && !ran.code, { pings, code: ran.code });
 		// A reload mid-game is a fresh bots game, as the tap was (Lokesh,
 		// 2026-11-22: "A fresh bots game"): the address keeps the tap's flags
@@ -1632,6 +1645,7 @@ console.log("\nportal: My Games · All Games");
 		const seat = { code: "123456", id: "seatheldbyothertab", secret: "s3cret" };
 		await t1.evaluate((t) => localStorage.setItem("neon.room", JSON.stringify(t)), seat);
 		await t1.locator('[data-section="popular"] .game-card[data-game="connect4"] h3').tap();
+		await passTable(t1, TIMEOUT).catch(() => {}); // its table (2026-12-06): START GAME
 		await t1.waitForFunction(() => window.__party?.game === "connect4", null, { timeout: TIMEOUT }).catch(() => {});
 		await t1.waitForTimeout(3000); // the background probe's time to fail
 		const kept = await t1.evaluate(() => ({ game: window.__party?.game, token: JSON.parse(localStorage.getItem("neon.room") ?? "null")?.code ?? null }));
@@ -1642,6 +1656,7 @@ console.log("\nportal: My Games · All Games");
 		await t1.goto(site.url(ALL));
 		await t1.waitForSelector(".game-card:visible");
 		await t1.locator('[data-section="popular"] .game-card[data-game="connect4"] h3').tap();
+		await passTable(t1, TIMEOUT).catch(() => {}); // its table (2026-12-06): START GAME
 		await t1.waitForFunction(() => window.__party?.game === "connect4", null, { timeout: TIMEOUT }).catch(() => {});
 		const busy = await t1.evaluate(() => ({
 			game: window.__party?.game ?? null,
@@ -1661,10 +1676,10 @@ console.log("\nportal: My Games · All Games");
 			return { tap: NeonArcade.portal.tapLink(g), solo: document.querySelector('.game-card[data-game="connect4"] .card-play.is-bots')?.getAttribute("href") };
 		});
 		const q = new URLSearchParams(links.tap.slice(2));
-		check("a card's SINGLE PLAYER is the same one-tap address (mode=bots, start=1)", q.get("mode") === "bots" && q.get("start") === "1" && links.solo === links.tap, links);
+		check("a card's SINGLE PLAYER is the same address, its table (mode=bots, no start)", q.get("mode") === "bots" && !q.has("start") && links.solo === links.tap, links);
 		await p.goto(site.url("index.html?page=games&tab=mine"));
 		const chip = await p.locator("[data-recent] .recent-game").first().getAttribute("href", { timeout: TIMEOUT }).catch(() => null);
-		check("…and so is a Recently played chip", !!chip && new URLSearchParams(chip.slice(2)).get("start") === "1" && new URLSearchParams(chip.slice(2)).get("mode") === "bots", chip);
+		check("…and so is a Recently played chip", !!chip && !new URLSearchParams(chip.slice(2)).has("start") && new URLSearchParams(chip.slice(2)).get("mode") === "bots", chip);
 		await p.goto(site.url(ALL));
 		await p.waitForSelector(".game-card:visible");
 	}

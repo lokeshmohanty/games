@@ -1417,7 +1417,8 @@ try {
 			doc: document.documentElement.scrollWidth,
 		};
 	});
-	check("with bots: ADD BOT, REMOVE BOT, START GAME", quickFit.labels.join() === "ADD BOT,REMOVE BOT,START GAME", quickFit.labels.join());
+	// Since 2026-12-06 a fixed-seat game's SINGLE PLAYER is its table too: 2 players, START GAME.
+	check("with bots: the table, START GAME", quickFit.labels.join() === "START GAME" && (await page.locator(".quick-table .quick-n").textContent()) === "2", quickFit.labels.join());
 	check("…all on the phone's screen, 44px tall, no sideways scroll", quickFit.left >= 0 && quickFit.right <= 390 && quickFit.bottom <= 844 && quickFit.minH >= 44 && quickFit.doc <= 390, JSON.stringify(quickFit));
 	await page.locator("button", { hasText: "START GAME" }).first().click();
 	await page.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
@@ -1655,7 +1656,7 @@ try {
 	console.log("\nbots: connect 4 on a busy phone: the bot never holds the frame");
 	{
 		const { ctx, p } = await phone();
-		await p.goto(url("?game=connect4&fresh=1&mode=bots"));
+		await p.goto(url("?game=connect4&fresh=1&mode=bots&start=1"));
 		await p.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
 		const F = await gameScope(p, TIMEOUT);
 		await F.waitForFunction(() => window.__game.handle.debug().started && window.__game.handle.debug().yellow, null, { timeout: TIMEOUT });
@@ -1698,7 +1699,7 @@ try {
 		// CALL_TIMEOUT_MS) is asked again, once (review 2026-11-19: nothing
 		// asked again, and the game stalled on the bot's turn). Here the first
 		// search runs 6.5 s; its late answer must not become a second move.
-		await p.goto(url("?game=connect4&fresh=1&mode=bots"));
+		await p.goto(url("?game=connect4&fresh=1&mode=bots&start=1"));
 		await p.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
 		const F2 = await gameScope(p, TIMEOUT);
 		await F2.waitForFunction(() => window.__game.handle.debug().started && window.__game.handle.debug().yellow && window.__game.handle.debug().match === 1, null, { timeout: TIMEOUT });
@@ -2016,7 +2017,7 @@ try {
 		check("Neon Fission's SINGLE PLAYER opens on the quick table, not the game", !t.mounted && t.n === 2, JSON.stringify({ mounted: t.mounted, n: t.n }));
 		check("…Players − 2 +: from its minimum, − off there, + on", t.group === "Players" && t.minus === true && t.plus === false && t.labels.join() === "One player fewer,One player more", JSON.stringify(t));
 		check("…you, then the bot by name, each in their seat's colour", t.seats.length === 2 && t.seats[0].tag === "YOU" && t.seats[1].who === t.members[1].name && t.seats.every((s) => s.colour === s.want), JSON.stringify(t.seats));
-		check("…a bot seat can be a PERSON here (a same-device game)", t.seats[1].seg === "BOT,PERSON", t.seats[1].seg);
+		check("…a bot seat can be a PERSON here (a same-device game), or ONLINE", t.seats[1].seg === "BOT,PERSON,ONLINE", t.seats[1].seg);
 
 		// The keyboard: arrows on the stepper; the live region says what changed; the focus stays.
 		await q.locator('[data-qt="plus"]').focus();
@@ -2039,7 +2040,7 @@ try {
 		await F.waitForFunction(() => window.__game.handle.debug().match != null, null, { timeout: TIMEOUT });
 		let v = await fission(F);
 		check("choosing 4 players starts Neon Fission with 3 bots", v.players.length === 4 && v.players.map((p) => p.kind).join() === "human,bot,bot,bot", JSON.stringify(v.players.map((p) => p.kind)));
-		check("…and the table is remembered for this game", JSON.stringify((await q.evaluate(() => JSON.parse(localStorage.getItem("neon.table"))))["neon-fission"]) === JSON.stringify({ n: 4, people: [] }));
+		check("…and the table is remembered for this game", JSON.stringify((await q.evaluate(() => JSON.parse(localStorage.getItem("neon.table"))))["neon-fission"]) === JSON.stringify({ n: 4, people: [], online: [] }));
 
 		// Again: the table as it was, so a repeat play is SINGLE PLAYER, START GAME.
 		await q.goto(url("?game=neon-fission&fresh=1&mode=bots"));
@@ -2070,20 +2071,26 @@ try {
 		await q.waitForFunction((id) => window.__party?.game === id, pick, { timeout: TIMEOUT });
 		check("…one tap into it, no table on the way", !(await q.evaluate(() => window.__sawTable)), pick);
 
-		// Fixed seats (Connect 4: 2 and 2) have nothing to choose: straight in, as before.
+		// Fixed seats (Connect 4: 2 and 2) open on the table too (Lokesh,
+		// 2026-12-06): no stepper, only who plays the other seat — a bot, or
+		// a friend online (not a same-device game: no PERSON).
 		await q.goto(url("?game=connect4&fresh=1&mode=bots"));
+		await q.locator(".quick-table").waitFor({ timeout: TIMEOUT });
+		t = await tableNow();
+		check("Connect 4 opens on the table: 2 players, no stepper, the other seat BOT or ONLINE", t.n === 2 && t.minus === undefined && (await q.locator(".quick-table .quick-step").count()) === 0 && t.seats[1].seg === "BOT,ONLINE", JSON.stringify({ n: t.n, seg: t.seats[1]?.seg }));
+		await q.locator(".quick-table button", { hasText: "START GAME" }).click();
 		await q.waitForFunction(() => window.__party?.game === "connect4", null, { timeout: TIMEOUT });
-		check("Connect 4 skips the table: SINGLE PLAYER starts at once, against one bot", !(await q.evaluate(() => window.__sawTable)) && (await q.evaluate(() => window.__party.room.getMembers().length)) === 2);
+		check("…START GAME plays it against one bot", (await q.evaluate(() => window.__party.room.getMembers().length)) === 2);
 
 		// A one-seat game alone: Players 1, no bots.
 		await q.goto(url("?game=lokeshmohanty%2Flight-cycles&fresh=1&mode=bots"));
 		await q.locator(".quick-table").waitFor({ timeout: TIMEOUT });
 		t = await tableNow();
 		check("Light Cycles: Players 1 is just you (playing alone stays possible), − off", t.n === 1 && t.minus === true && t.says === "Just you" && t.members.length === 1, JSON.stringify({ n: t.n, says: t.says }));
-		check("…its bot seats are bots only: no PERSON (not a same-device game)", (await (async () => {
+		check("…its bot seats are BOT or ONLINE: no PERSON (not a same-device game)", (await (async () => {
 			await setPlayers(q, 2);
 			const s = (await tableNow()).seats[1];
-			return s.tag === "BOT" && s.seg === "";
+			return s.tag === null && s.seg === "BOT,ONLINE";
 		})()));
 		await q.close();
 		await qctx.close();
@@ -2203,6 +2210,62 @@ try {
 		check("a second person in the party turns every PERSON seat back into a bot, on every phone", after.local === 0 && onGuest === 0 && after.tags.every((t) => t === "BOT"), JSON.stringify({ after, onGuest }));
 		check("…and the roster offers no PERSON toggle while they are here", after.toggles === 0, JSON.stringify(after));
 		await sctx.close();
+	}
+
+	// ONLINE (Lokesh, 2026-12-06: "bots/same device/online"): a seat kept for
+	// a friend on their own phone. It clears the PERSON seats (no one phone
+	// to pass round), shows INVITE A FRIEND on the table (the room server is
+	// unreachable here: no code), is remembered, and a friend who joins
+	// takes it — the table keeps its size.
+	console.log("\nquick table: an ONLINE seat waits for a friend, who takes it");
+	{
+		const octx = await newContext();
+		const h = await octx.newPage();
+		const g = await octx.newPage();
+		for (const p of [h, g]) {
+			p.on("pageerror", (err) => {
+				console.log(`  FAIL page error: ${err.message}`);
+				failures++;
+			});
+		}
+		const pressed = (q) => h.waitForFunction((q) => document.querySelector(q)?.getAttribute("aria-pressed") === "true", q, { timeout: TIMEOUT });
+		await h.goto(url("?game=neon-fission&fresh=1&mode=bots"));
+		await setPlayers(h, 3);
+		await h.locator('.quick-table [data-qt="seat1-person"]').click();
+		await pressed('[data-qt="seat1-person"]');
+		await h.locator('.quick-table [data-qt="seat2-online"]').click();
+		await pressed('[data-qt="seat2-online"]');
+		const o = await h.evaluate(() => ({
+			marks: window.__party.room.getMembers().map((m) => (m.local === true ? "person" : m.online === true ? "online" : "-")).join(),
+			says: document.querySelector(".quick-table .party-bots-count")?.textContent,
+			who: document.querySelectorAll(".quick-who")[2]?.textContent,
+			invite: !!document.querySelector(".quick-friends button"),
+			saved: JSON.parse(localStorage.getItem("neon.table"))["neon-fission"],
+		}));
+		check("ONLINE on seat 3 turns seat 2's PERSON back into a bot; the seat waits for 'A friend'", o.marks === "-,-,online" && o.who === "A friend", JSON.stringify(o));
+		check("…the table says so, offers INVITE A FRIEND, and remembers the ONLINE seat", o.says === "You, 1 seat for friends online and 1 bot" && o.invite && JSON.stringify(o.saved) === JSON.stringify({ n: 3, people: [], online: [2] }), JSON.stringify(o));
+		await h.locator(".quick-friends button", { hasText: "INVITE A FRIEND" }).click();
+		const box = h.locator("textarea.share-code").first();
+		await box.waitFor({ timeout: TIMEOUT });
+		await g.goto(await box.inputValue());
+		const reply = g.locator("textarea.share-code").first();
+		await reply.waitFor({ timeout: TIMEOUT });
+		await h.locator("textarea.share-code").last().fill(await reply.inputValue());
+		await h.locator("button.neon-btn", { hasText: /^CONNECT$/ }).first().click();
+		await h.waitForFunction(() => window.__party.room.getMembers().filter((m) => !m.id.startsWith("bot_")).length === 2, null, { timeout: TIMEOUT });
+		await h.waitForFunction(() => window.__party.room.getMembers().length === 3, null, { timeout: TIMEOUT }).catch(() => {});
+		const j = await h.evaluate(() => ({
+			n: window.__party.room.getMembers().length,
+			open: window.__party.room.getMembers().filter((m) => m.online === true).length,
+			table: !!document.querySelector(".quick-table"),
+			tags: [...document.querySelectorAll(".quick-seat .party-tag")].map((t) => t.textContent).join(),
+		}));
+		check("the friend who joins takes the ONLINE seat: still 3 players, on the table, tagged FRIEND", j.n === 3 && j.open === 0 && j.table && j.tags === "YOU,FRIEND", JSON.stringify(j));
+		await h.locator(".quick-table button", { hasText: "START GAME" }).click();
+		const F = await gameScope(h, TIMEOUT);
+		await F.waitForFunction(() => window.__game.handle.debug().match != null, null, { timeout: TIMEOUT });
+		check("…START GAME seats the three of them: you, the bot, the friend", (await fission(F)).players.length === 3);
+		await octx.close();
 	}
 
 	console.log("\nquick table: fits 390x844 and 354x696, in every theme");
