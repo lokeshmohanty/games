@@ -494,6 +494,13 @@ pub struct InitSeats {
     pub max: i64,
 }
 
+/// The player's sound and vibration switches (lib/theme.js NeonArcade.settings).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    pub sound: bool,
+    pub haptics: bool,
+}
+
 /// `init`, shell to frame. Everything the game starts from, answering `hello`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Init {
@@ -518,6 +525,9 @@ pub struct Init {
     /// Json).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub wasm: Option<Json>,
+    /// Sound and vibration, as the player set them; an older shell sends none (treat both as on).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub settings: Option<Settings>,
 }
 
 /// `roster`, shell to frame. The party changed (someone joined, left, switched team, went away or
@@ -860,6 +870,29 @@ pub struct Address {
     pub reload: Option<bool>,
 }
 
+/// `settings.set`, shell to frame. The player changed sound or vibration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsSet {
+    pub v: V2,
+    pub settings: Settings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsChangeSettings {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub sound: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub haptics: Option<bool>,
+}
+
+/// `settings.change`, frame to shell. Ask the page to change sound or vibration (a game's own
+/// switch). Only booleans are taken.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingsChange {
+    pub v: V2,
+    pub settings: SettingsChangeSettings,
+}
+
 /// Frame to shell.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::large_enum_variant)]
@@ -925,6 +958,8 @@ pub enum ToShell {
     Http(Http),
     #[serde(rename = "address")]
     Address(Address),
+    #[serde(rename = "settings.change")]
+    SettingsChange(SettingsChange),
     /// A `t` this version does not know. The protocol says to ignore it (the other side may be
     /// newer); it cannot be serialised.
     #[serde(other, skip_serializing)]
@@ -968,6 +1003,8 @@ pub enum ToFrame {
     View(View),
     #[serde(rename = "rejected")]
     Rejected(Rejected),
+    #[serde(rename = "settings.set")]
+    SettingsSet(SettingsSet),
     /// A `t` this version does not know. The protocol says to ignore it (the other side may be
     /// newer); it cannot be serialised.
     #[serde(other, skip_serializing)]
@@ -1006,6 +1043,7 @@ pub const TO_SHELL: &[&str] = &[
     "runtime.file",
     "http",
     "address",
+    "settings.change",
 ];
 
 /// Every ToFrame `t`, in schema order.
@@ -1026,4 +1064,5 @@ pub const TO_FRAME: &[&str] = &[
     "rules",
     "view",
     "rejected",
+    "settings.set",
 ];

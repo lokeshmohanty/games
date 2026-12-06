@@ -430,6 +430,15 @@ class InitSeats(TypedDict):
     min: int
     max: int
 
+class Settings(TypedDict):
+    """
+    The player's sound and vibration switches (lib/theme.js
+    NeonArcade.settings).
+    """
+
+    sound: bool
+    haptics: bool
+
 class Init(TypedDict):
     """
     `init`, shell to frame. Everything the game starts from, answering `hello`.
@@ -455,6 +464,9 @@ class Init(TypedDict):
     # fetched while the frame was built (sdk/v2/runtime.js also puts it on
     # `arcade.wasm`). May carry ArrayBuffers (see Json).
     wasm: NotRequired[Json]
+    # Sound and vibration, as the player set them; an older shell sends none
+    # (treat both as on).
+    settings: NotRequired[Settings]
 
 class Roster(TypedDict):
     """
@@ -785,6 +797,29 @@ class Address(TypedDict):
     url: str
     reload: NotRequired[bool]
 
+class SettingsSet(TypedDict):
+    """
+    `settings.set`, shell to frame. The player changed sound or vibration.
+    """
+
+    v: Literal[2]
+    t: Literal["settings.set"]
+    settings: Settings
+
+class SettingsChangeSettings(TypedDict):
+    sound: NotRequired[bool]
+    haptics: NotRequired[bool]
+
+class SettingsChange(TypedDict):
+    """
+    `settings.change`, frame to shell. Ask the page to change sound or
+    vibration (a game's own switch). Only booleans are taken.
+    """
+
+    v: Literal[2]
+    t: Literal["settings.change"]
+    settings: SettingsChangeSettings
+
 # Frame to shell. Each message's t.
 ToShellType = Literal[
     "hello",
@@ -817,6 +852,7 @@ ToShellType = Literal[
     "runtime.file",
     "http",
     "address",
+    "settings.change",
 ]
 
 TO_SHELL: tuple[ToShellType, ...] = (
@@ -850,6 +886,7 @@ TO_SHELL: tuple[ToShellType, ...] = (
     "runtime.file",
     "http",
     "address",
+    "settings.change",
 )
 
 # Frame to shell.
@@ -884,6 +921,7 @@ ToShell = (
     | RuntimeFile
     | Http
     | Address
+    | SettingsChange
 )
 
 # Shell to frame. Each message's t.
@@ -904,6 +942,7 @@ ToFrameType = Literal[
     "rules",
     "view",
     "rejected",
+    "settings.set",
 ]
 
 TO_FRAME: tuple[ToFrameType, ...] = (
@@ -923,6 +962,7 @@ TO_FRAME: tuple[ToFrameType, ...] = (
     "rules",
     "view",
     "rejected",
+    "settings.set",
 )
 
 # Shell to frame.
@@ -943,6 +983,7 @@ ToFrame = (
     | Rules
     | View
     | Rejected
+    | SettingsSet
 )
 
 # Every message's t.

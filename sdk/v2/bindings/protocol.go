@@ -26,51 +26,53 @@ const Version = 2
 
 // Each message's t.
 const (
-	TypeHello       = "hello"
-	TypeReady       = "ready"
-	TypeReply       = "reply"
-	TypeListen      = "listen"
-	TypeSend        = "send"
-	TypeEmitAs      = "emitAs"
-	TypeMeta        = "meta"
-	TypeStoreSet    = "store.set"
-	TypeSessionSet  = "session.set"
-	TypeAsset       = "asset"
-	TypeResult      = "result"
-	TypeEnd         = "end"
-	TypeHostNew     = "hostNew"
-	TypeToast       = "toast"
-	TypeAsk         = "ask"
-	TypeHaptic      = "haptic"
-	TypeTimerOpen   = "timer.open"
-	TypeTimerDo     = "timer.do"
-	TypeWaitTurn    = "wait.turn"
-	TypeWaitPause   = "wait.pause"
-	TypeSealListen  = "seal.listen"
-	TypeSealSend    = "seal.send"
-	TypeCommit      = "commit"
-	TypeVerify      = "verify"
-	TypeAct         = "act"
-	TypeInput       = "input"
-	TypeIdle        = "idle"
-	TypeRuntimeFile = "runtime.file"
-	TypeHttp        = "http"
-	TypeAddress     = "address"
-	TypeInit        = "init"
-	TypeRoster      = "roster"
-	TypeJoin        = "join"
-	TypeLeave       = "leave"
-	TypeMsg         = "msg"
-	TypeThemeSet    = "theme.set"
-	TypeTakeOver    = "takeOver"
-	TypeUnmount     = "unmount"
-	TypeTimer       = "timer"
-	TypeWait        = "wait"
-	TypePaused      = "paused"
-	TypeSealed      = "sealed"
-	TypeRules       = "rules"
-	TypeView        = "view"
-	TypeRejected    = "rejected"
+	TypeHello          = "hello"
+	TypeReady          = "ready"
+	TypeReply          = "reply"
+	TypeListen         = "listen"
+	TypeSend           = "send"
+	TypeEmitAs         = "emitAs"
+	TypeMeta           = "meta"
+	TypeStoreSet       = "store.set"
+	TypeSessionSet     = "session.set"
+	TypeAsset          = "asset"
+	TypeResult         = "result"
+	TypeEnd            = "end"
+	TypeHostNew        = "hostNew"
+	TypeToast          = "toast"
+	TypeAsk            = "ask"
+	TypeHaptic         = "haptic"
+	TypeTimerOpen      = "timer.open"
+	TypeTimerDo        = "timer.do"
+	TypeWaitTurn       = "wait.turn"
+	TypeWaitPause      = "wait.pause"
+	TypeSealListen     = "seal.listen"
+	TypeSealSend       = "seal.send"
+	TypeCommit         = "commit"
+	TypeVerify         = "verify"
+	TypeAct            = "act"
+	TypeInput          = "input"
+	TypeIdle           = "idle"
+	TypeRuntimeFile    = "runtime.file"
+	TypeHttp           = "http"
+	TypeAddress        = "address"
+	TypeSettingsChange = "settings.change"
+	TypeInit           = "init"
+	TypeRoster         = "roster"
+	TypeJoin           = "join"
+	TypeLeave          = "leave"
+	TypeMsg            = "msg"
+	TypeThemeSet       = "theme.set"
+	TypeTakeOver       = "takeOver"
+	TypeUnmount        = "unmount"
+	TypeTimer          = "timer"
+	TypeWait           = "wait"
+	TypePaused         = "paused"
+	TypeSealed         = "sealed"
+	TypeRules          = "rules"
+	TypeView           = "view"
+	TypeRejected       = "rejected"
+	TypeSettingsSet    = "settings.set"
 )
 
 // ToShellTypes lists every t that goes frame to shell, in schema order.
@@ -105,6 +107,7 @@ var ToShellTypes = [...]string{
 	TypeRuntimeFile,
 	TypeHttp,
 	TypeAddress,
+	TypeSettingsChange,
 }
 
 // ToFrameTypes lists every t that goes shell to frame, in schema order.
@@ -125,6 +128,7 @@ var ToFrameTypes = [...]string{
 	TypeRules,
 	TypeView,
 	TypeRejected,
+	TypeSettingsSet,
 }
 
 // ID: A request's number, unique per sender. At least 1.
@@ -708,6 +712,13 @@ type InitSeats struct {
 	Max int `json:"max"`
 }
 
+// Settings: The player's sound and vibration switches (lib/theme.js
+// NeonArcade.settings).
+type Settings struct {
+	Sound   bool `json:"sound"`
+	Haptics bool `json:"haptics"`
+}
+
 // Init: `init`, shell to frame. Everything the game starts from, answering
 // `hello`.
 type Init struct {
@@ -733,6 +744,9 @@ type Init struct {
 	// while the frame was built (sdk/v2/runtime.js also puts it on `arcade.wasm`).
 	// May carry ArrayBuffers (see Json).
 	Wasm JSON `json:"wasm,omitempty"`
+	// Sound and vibration, as the player set them; an older shell sends none
+	// (treat both as on).
+	Settings *Settings `json:"settings,omitempty"`
 }
 
 // Roster: `roster`, shell to frame. The party changed (someone joined, left,
@@ -1090,6 +1104,32 @@ type Address struct {
 	Reload *bool  `json:"reload,omitempty"`
 }
 
+// SettingsSet: `settings.set`, shell to frame. The player changed sound or
+// vibration.
+type SettingsSet struct {
+	// Version.
+	V int `json:"v"`
+	// TypeSettingsSet.
+	T        string   `json:"t"`
+	Settings Settings `json:"settings"`
+}
+
+// SettingsChangeSettings
+type SettingsChangeSettings struct {
+	Sound   *bool `json:"sound,omitempty"`
+	Haptics *bool `json:"haptics,omitempty"`
+}
+
+// SettingsChange: `settings.change`, frame to shell. Ask the page to change
+// sound or vibration (a game's own switch). Only booleans are taken.
+type SettingsChange struct {
+	// Version.
+	V int `json:"v"`
+	// TypeSettingsChange.
+	T        string                 `json:"t"`
+	Settings SettingsChangeSettings `json:"settings"`
+}
+
 // Envelope is what every message shares: decode it to see what a message is.
 type Envelope struct {
 	V int    `json:"v"`
@@ -1171,6 +1211,8 @@ func DecodeToShell(b []byte) (any, error) {
 		m = &Http{}
 	case TypeAddress:
 		m = &Address{}
+	case TypeSettingsChange:
+		m = &SettingsChange{}
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnknownType, e.T)
 	}
@@ -1223,6 +1265,8 @@ func DecodeToFrame(b []byte) (any, error) {
 		m = &View{}
 	case TypeRejected:
 		m = &Rejected{}
+	case TypeSettingsSet:
+		m = &SettingsSet{}
 	default:
 		return nil, fmt.Errorf("%w: %q", ErrUnknownType, e.T)
 	}
