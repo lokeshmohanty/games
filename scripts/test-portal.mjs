@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { PHONE_SIZES, communityHas, passTable, phoneFloors, serve, settled } from "./serve.mjs";
+import { portalFilter } from "./check-game-filter.mjs";
 import { launchFirefox, loadPlaywright } from "./playwright.mjs";
 
 const TIMEOUT = 20_000;
@@ -1797,6 +1798,9 @@ console.log("\nportal: My Games · All Games");
 	// name (default: random two word title case name), with a button to
 	// generate a new random name". Away under automation (lib/rules.js's
 	// rule); localStorage neon.namePrompt = "on" brings it back here.
+	console.log("\nportal: tag chips, search and sort (lib/game-filter.js)");
+	await portalFilter(browser, (x) => site.url(x), check);
+
 	console.log("\nportal: a first visit asks for a name");
 	const TWO_WORDS = /^[A-Z][a-z-]+ [A-Z][a-z-]+$/;
 	for (const [w, h] of PHONE_SIZES) {

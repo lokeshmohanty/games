@@ -165,8 +165,9 @@ on screen, so the home screen plays a handful, not dozens; on a phone each
 section is one row that scrolls sideways inside itself (two cards and the
 edge of a third), and every row (Recently played's too) scrolls to the
 screen's edges while its first card lines up with the column above, with no
-scrollbar. **Search** replaces All Games' sections with one grid of the
-matches, one card per game; the query stays in `?q=`.
+scrollbar. **Search** (or a tag chip) replaces All Games' sections with one
+grid of the matches, one card per game; the query stays in `?q=` (the chips
+in `tags=`, the order in `sort=`; "Tags, chips, search and sort" below).
 
 **Real-device findings (Lokesh's OnePlus, 354x696 at DPR 3.5, 2026-11-15)**,
 fixed and asserted: every home tap target is at least 44px (START A PARTY
@@ -279,12 +280,42 @@ phone that wrapped it onto a second line. The rules are scoped
 `.game-card .game-meta` now, and the test checks the computed size rather than
 trusting the stylesheet.
 
-**Tags and search.** The filter chips are gone (2026-11-15): the sections do
-their job. Each card still carries `data-tags`, and the search reads them
-(`tag:quick`, `type:duel`, `players:4`, `author:`, `from:`; `lib/portal.js`
-`parseQuery`). The tags are `alone` · `duel` · `party` · `one-phone` ·
-`strategy` · `quick`, and a new game should be given whichever apply. A
-search matching nothing says so rather than leaving a blank page.
+**Tags, chips, search and sort** (one filter, `lib/game-filter.js`, used by
+the portal and the party screen's game list; Lokesh, 2026-12-08: "allow the
+host to search a game … and add tags (togglable) below the search bar",
+"Similarly in the All Games page and My Games page", "add a sort option").
+Each card carries `data-tags`, and the search reads them (`tag:quick`,
+`type:duel`, `players:4`, `author:`, `from:`; `parseQuery`/`matches`). The
+tags are `alone` · `duel` · `party` · `one-phone` · `strategy` · `quick`
+(and, in the game repos, `cards`, `dice`, …); a new game should be given
+whichever apply.
+- **The chips** (`CHIPS`): the portal's genres — Arcade, Party, Strategy,
+  Alone (its "Puzzle / Single player": a puzzle, or seats from one) — whose
+  sections take their games from the same tests (`GENRE_CHIPS`), then the
+  tags Cards, Dice, Duel, Quick, One phone. Only chips some game answers to
+  are drawn. A 44px pill each, `aria-pressed`; several on keep the games
+  every one takes; they combine with the search text. On All Games they sit
+  under the search, on My Games at its top (none on a genre's page: the
+  genre is the filter), in one row that scrolls sideways inside itself
+  (wrapped, three rows pushed the games off a phone's first screen).
+- **Where they act.** On All Games a chip or a search replaces the sections
+  with **one grid** of the matches, as a search did — chosen over thinning
+  the sections, where a game sits in two or three sections at once and
+  half-empty rows are left. On My Games they thin its favourites and
+  Recently played in place. Nothing left: "No game matches …" with CLEAR.
+- **The sort** (`SORTS`, a 44px select): Popular (everybody's plays, the
+  summary's counts; the default once there are counts, else A–Z), A–Z,
+  Recently played (this device), Players (fewest seats first, ties by
+  name). No Newest: the catalogs carry no date a game was added. It orders
+  the grids — My Games, a genre's page, All Games' search or chips — never
+  All Games' sectioned rows, which keep their own orders.
+- **In the address** on the portal: `q`, `tags` (comma-separated chip ids)
+  and `sort`, written in place (no history entry), so Back to the page and
+  a shared link find them (docs/spa.md). On the party screen the search and
+  chips last for the party screen's rebuilds, focus and caret kept, and the
+  sort is kept on the device (`neon.party.sort`).
+- Checked by `scripts/check-game-filter.mjs` at 390x844 and 354x696, run
+  by test-portal and test-party.
 
 **The search box says only "Search games"** (Lokesh, 2026-11-21: "don't
 mislead by displaying them in the placeholder"). It used to read "Search —
@@ -1007,7 +1038,7 @@ seat a shape or mark as well (each game's `debug()` reports `shapes`,
   glyphs), **Bubble Rush** (free-for-all only, where a player's colour marks the
   scores beside their name; TEAMS keeps the sides' accent colours). Ludo's
   set-up screen redraws when a colour changes. Draw & Guess
-  (pens) and Sudoku colour no players.
+  (inks) and Sudoku colour no players.
 
 **Tests.** test-plumbing "player colours" (the rule itself, and over real
 rooms: a pick reaching a relayed member, the conflict, a granted wish, bots
@@ -1289,6 +1320,19 @@ games never call it (they speak [sdk-v2.md](sdk-v2.md) from a frame).
 screen in `container`; mounted games build themselves into `stage`. It handles
 joining (`#i=` / `#c=` in the URL), recruiting, teams, switching and
 succession.
+
+**The party screen's game list** has the portal's search, sort and tag
+chips over it (lib/game-filter.js; "Tags, chips, search and sort" above),
+for everyone: a guest may look, the host picks.
+
+**The party screen's way in** sits at the top, under YOU: the party code
+(six digits, SHOW QR for its `#c=` link) when the room server gave one;
+without one — offline, or the server unreachable — INVITE A FRIEND, the
+classic invite, with a line saying why ("No internet: invite by QR — they
+scan it, you scan their reply"; party.js `.party-no-code`; Lokesh,
+2026-12-08: on two phones offline the only invite, ADD PLAYER, sat about
+3,200px down under the games list). ADD PLAYER stays at the bottom too.
+test-pwa checks it offline at 390x844 and 354x696.
 
 **A game's address is a shortcut into it** (2026-11-13): `./?game=<id>&fresh=1`
 ([spa.md](spa.md); a portal card's link adds `&mode=bots` — its table —
@@ -1805,6 +1849,16 @@ declaration. The re-check is gone entirely, because a disposed scheduler fires
 nothing. `timeLeft` also stopped being broadcast — every peer counts down for
 itself from the duration the host sent, and `test-party.mjs` asserts that three
 peers agree on the clock to within a second.
+
+**Its screens** (web-games, overhauled 2026-12-07): the host picks the word
+sets before the first game only (`.dg-start`; PLAY AGAIN keeps them); each
+round the drawer picks one of three words (`.dg-choice`, else one is picked
+after 12 s); the drawing round shows its clock as a timer ring (`#hud
+.timer`, the seconds left); the drawer has a toolbar of inks, sizes, an
+eraser, fill, undo and CLEAR, and the guessers only the guess field and
+SEND; the reveal shows the word and a scoreboard, with nothing to press.
+The suites press START and a word (test-taps, test-party, test-worker,
+`scripts/preview.mjs`).
 
 ## Games played on one device
 

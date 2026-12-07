@@ -1042,7 +1042,8 @@ try {
 		await host.p.locator(".party-quick button", { hasText: "INVITE A FRIEND" }).first().click();
 		const invite = host.p.locator("textarea.share-code").first();
 		const minted = await invite.waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
-		const refused = await host.p.evaluate(() => /full/i.test(document.getElementById("party")?.textContent ?? ""));
+		// The refusal's words, not the game's description (which may say "full").
+		const refused = await host.p.evaluate(() => /party is full/i.test(document.getElementById("party")?.textContent ?? ""));
 		check("from a full eight-seat table, INVITE A FRIEND mints an invite (not \"This party is full\")", eight === 8 && minted && !refused, JSON.stringify({ eight, minted, refused }));
 		// The bot goes when the friend is admitted, not when the invite is
 		// made: an invite that lapses, or a join that fails, costs no bot.
@@ -1071,7 +1072,8 @@ try {
 	// First the choice, and nothing else: no code, no roster (Lokesh, 2026-11-13).
 	await page.locator("button", { hasText: "MULTI-PLAYER" }).first().waitFor({ timeout: TIMEOUT });
 	const choice = await page.evaluate(() => ({
-		buttons: [...document.querySelectorAll("#party button")].map((b) => b.textContent),
+		// The description's MORE (party.js showAbout) is the game's, not a choice.
+		buttons: [...document.querySelectorAll("#party button:not(.lobby-more)")].map((b) => b.textContent),
 		code: !!document.querySelector(".party-code-digits"),
 		roster: !!document.querySelector(".party-member"),
 	}));

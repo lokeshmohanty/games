@@ -190,6 +190,31 @@
   font-size: 0.9rem;
   margin: 0 0 20px;
 }
+/* The tag chips (lib/game-filter.js; the pills themselves are lib/styles.css's). */
+:where(.view-portal) .chip-slot {
+  width: 80%;
+  max-width: 1200px;
+  margin: 0 auto 16px;
+}
+:where(.view-portal) .chip-slot[hidden] {
+  display: none;
+}
+/* One row on the portal, scrolling sideways inside itself (as the sections'
+   rows do): wrapped, the chips took three rows on a phone and pushed the
+   games below the first screen. */
+:where(.view-portal) .chip-slot .filter-chips {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+:where(.view-portal) .chip-slot .filter-chip {
+  flex: none;
+}
+:where(.view-portal) .chip-slot .sort-row {
+  justify-content: flex-end;
+}
 :where(.view-portal) .games-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -458,7 +483,8 @@
   /* One column for everything under the banner, the cards' (94%). */
   :where(.view-portal) .games-grid,
   :where(.view-portal) .recent,
-  :where(.view-portal) .search {
+  :where(.view-portal) .search,
+  :where(.view-portal) .chip-slot {
     width: 94%;
   }
   :where(.view-portal) .search {

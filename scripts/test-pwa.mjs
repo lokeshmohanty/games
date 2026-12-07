@@ -463,6 +463,31 @@ for (const [p, marker, expect, what] of [
 	check(`${what} loads offline`, ok, detail);
 }
 
+// A party with no code (offline: no room server) is joined by the classic
+// invite, so INVITE A FRIEND is at the top, on the first screen, not under
+// the games list (Lokesh, 2026-12-08: ADD PLAYER was ~3,200px down).
+for (const [w, h] of [
+	[390, 844],
+	[354, 696],
+]) {
+	const was = page.viewportSize();
+	await page.setViewportSize({ width: w, height: h });
+	let r = null;
+	try {
+		await page.goto(`${BASE}/?party&fresh=1`, { waitUntil: "domcontentloaded" });
+		await page.locator(".party-invite-top").waitFor({ timeout: 15_000 });
+		r = await page.evaluate(() => {
+			const b = document.querySelector(".party-invite-top").getBoundingClientRect();
+			const hint = document.querySelector(".party-no-code .share-hint");
+			return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height), vh: innerHeight, hint: hint?.textContent ?? "", px: parseFloat(getComputedStyle(hint).fontSize), add: [...document.querySelectorAll("button")].some((x) => x.textContent === "ADD PLAYER"), code: !!document.querySelector(".party-code-digits") };
+		});
+	} catch (err) {
+		r = { error: err.message.split("\n")[0] };
+	}
+	check(`the party offline at ${w}x${h}: INVITE A FRIEND on the first screen, a line saying why, ADD PLAYER kept`, !r.error && r.top >= 0 && r.bottom <= r.vh && r.h >= 44 && r.px >= 12 && /invite by QR/.test(r.hint) && r.add && !r.code, JSON.stringify(r));
+	await page.setViewportSize(was);
+}
+
 // A framed game is fetched and inlined by the shell (lib/bridge.js), through
 // the worker: offline it must still come up and play, not just list itself.
 {

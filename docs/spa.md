@@ -26,7 +26,7 @@ GitHub Pages has no rewrites, and the hash already carries invites (`#i=`,
 | Address | View |
 |---|---|
 | `./` | the portal, on the tab the router picks (below) |
-| `./?page=games&tab=mine`, `./?page=games&tab=all` (with `&q=…`, a search; `&genre=<id>`, a genre's page) | the portal's tabs, My Games and All Games |
+| `./?page=games&tab=mine`, `./?page=games&tab=all` (with `&q=…`, a search; `&tags=party,cards`, the tag chips on; `&sort=az`, the grids' order; `&genre=<id>`, a genre's page) | the portal's tabs, My Games and All Games |
 | `./?page=profile` (or `contribute`, `contributors`, `collections`) | that view; its own query parameters ride along. `./?page=leaderboard` (gone 2026-11-25) is replaced by `./?page=profile` as it is entered (`legacyAddress`) |
 | `./?game=connect4`, `?mode`, `?fresh`, `?dev`, `?party`, or an invite or code hash (`./?party#i=…`) | the party |
 
@@ -152,6 +152,13 @@ stage.
   it and a one-device game's START (party.js `showAbout`), three lines and
   then MORE. The card keeps the name, the preview, the players and its
   tags; the portal's search still reads the description.
+- **The portal's filter is in its address** (2026-12-08): `q`, `tags` and
+  `sort`, written in place by lib/portal.js (`writeFilter`, replaceState:
+  no history entry per keystroke or chip), so Back to the page, a reload
+  and a shared link find the same filter; `show` reads them again when the
+  router brings the address back. The party screen's game list keeps its
+  own (not in the address: the party's address is the party's), the sort on
+  the device (`neon.party.sort`).
 - **A first visit's name** (`src/NamePrompt.tsx`) is an in-page dialog on
   document.body, opened by the portal's view once per device, like JOIN
   WITH A CODE's (`src/JoinCode.tsx`). docs/index.md "First visit: a name".
