@@ -57,22 +57,11 @@ const EXEMPT = {
 		{ sel: ".su-cell", tap: 39, upTo: 399, why: "the same board on a 390px phone: 40px cells (39px for the last row); from a 400px window they are 40px and more" },
 		{ sel: ".su-notes", text: 11, upTo: 374, why: "pencil notes are a 3 x 3 grid inside one cell: a third of a 36px cell holds an 11px digit (12px from 390); the digits placed are 21px" },
 	],
-	battleship: [
-		{
-			sel: ".bs-grid",
-			tap: 39,
-			upTo: 389,
-			why: "8 squares of 44px need 374px of board: under 390px wide a square is 39.6px (354x696) or 40.4px (360x640); 44px from 390. The 2px between squares is the board, not a neighbour, so a tap a little wide does nothing rather than firing at the next square",
-		},
-	],
-	"liars-dice": [],
-	"light-cycles": [],
 	"bubble-rush": [],
 	"draw-guess": [],
 	"five-in-a-row": [],
 	"snakes-and-ladders": [],
 	ludo: [],
-	glowdown: [],
 	"twenty-nine": [],
 	"guess-what": [],
 	"neon-fission": [],
@@ -459,114 +448,6 @@ const GAMES = {
 		await audit(page, G, "sudoku", "solved", { min: 0, under: ".su-grid, .su-pad" });
 	},
 
-	/** Placing the fleet, firing, the reveal. */
-	async battleship(page) {
-		const G = await solo(page, "battleship", 2);
-		await until(G, () => window.__game.handle.debug().phase === "place");
-		await audit(page, G, "battleship", "placing the fleet", { min: 71, fit: [".bs-grid, .bs-ships, .bs-actions", 3] });
-		// A shorter phone, 360x640: the ship rack and the buttons one row each,
-		// so the squares keep the 40.4px they had (two rows took them to 34px).
-		await page.setViewportSize({ width: 360, height: 640 });
-		await G.waitForFunction(() => innerWidth === 360 && innerHeight === 640, null, { timeout: TIMEOUT });
-		await G.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-		const short = await G.evaluate(() => ({
-			square: Math.round(document.querySelector('[data-board="mine"] .bs-cell').getBoundingClientRect().width * 10) / 10,
-			rows: ["bs-ships", "bs-actions"].map((c) => new Set([...document.querySelectorAll(`.${c} > button`)].map((b) => Math.round(b.getBoundingClientRect().top))).size),
-		}));
-		const shortFit = await onScreen(G, ".bs-grid, .bs-ships, .bs-actions");
-		check("battleship · placing the fleet at 360x640: squares at least 40.4px, the rack and the buttons one row each, all on screen", short.square >= 40.4 && short.rows.join() === "1,1" && shortFit.ok && shortFit.n === 3, { ...short, ...shortFit });
-		await page.setViewportSize({ width: 390, height: 844 });
-		await G.locator("button", { hasText: "DOWN" }).or(G.locator("button", { hasText: "ACROSS" })).first().click();
-		await G.locator("button", { hasText: "COMMIT FLEET" }).click();
-		await until(G, () => window.__game.handle.debug().phase === "fire");
-		await audit(page, G, "battleship", "firing", { min: 64, fit: [".bs-grid", 2] });
-		for (let last = { n: -1, at: Date.now() }; ; await sleep(130)) {
-			const d = await debug(G);
-			if (d.over) break;
-			const n = Math.max(d.shotsAtMe, d.shotsAtThem);
-			if (n !== last.n) last = { n, at: Date.now() };
-			else if (Date.now() - last.at > 20_000) break;
-			if (d.phase === "fire")
-				await G.evaluate(() => {
-					const at = window.battleshipRules.botTarget(window.__game.handle.debug().theirBoard);
-					const cell = at && document.querySelector(`[data-board="theirs"] .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]`);
-					if (cell && !cell.disabled) cell.click();
-				});
-		}
-		await until(G, () => {
-			const d = window.__game.handle.debug();
-			return d.over && Object.keys(d.audits).length === 2;
-		});
-		await audit(page, G, "battleship", "the fleets revealed", { min: 1, fit: [".bs-grid, .bs-actions, .bs-verdict", 4] });
-	},
-
-	/** Bidding, a call (every cup opened), and the end. */
-	async "liars-dice"(page) {
-		const G = await solo(page, "liars-dice", 2);
-		await until(G, () => {
-			const b = [...document.querySelectorAll(".ld-actions button")].find((b) => b.textContent.startsWith("BID"));
-			return b && !b.disabled;
-		});
-		await audit(page, G, "liars-dice", "bidding", { min: 8 }); // five faces, − and +, BID
-		let seenCall = false;
-		const end = Date.now() + 240_000;
-		for (let bids = 0; Date.now() < end; await sleep(200)) {
-			const d = await debug(G);
-			if (d.over) break;
-			if (d.lastCall && !seenCall) {
-				seenCall = true;
-				await audit(page, G, "liars-dice", "a call: every cup opened", { min: 0 }); // nothing to press while the cups are up
-			}
-			if (d.phase === "bid" && !d.lastCall) seenCall = false;
-			// Two bids, then LIAR: a call every round, so a game ends.
-			bids += await G.evaluate((bids) => {
-				const btns = [...document.querySelectorAll(".ld-actions button")];
-				const bid = btns.find((b) => b.textContent.startsWith("BID") && !b.disabled);
-				const liar = btns.find((b) => b.textContent.includes("LIAR") && !b.disabled);
-				if (liar && bids % 3 === 2) return liar.click(), 1;
-				if (bid) return bid.click(), 1;
-				if (liar) return liar.click(), 1;
-				return 0;
-			}, bids);
-		}
-		check("liar's dice reached its end", !!(await debug(G)).over);
-		await audit(page, G, "liars-dice", "the end", { min: 1 });
-	},
-
-	/**
-	 * Friends' first round: the setup (open arena or OBSTACLES, START). One
-	 * person with bots: straight in — the countdown, the race (steering
-	 * halves, canvas), the round's end, and "Next game: open arena · CHANGE";
-	 * OBSTACLES picked there, PLAY AGAIN races among the blocks.
-	 */
-	async "light-cycles"(page) {
-		// The setup and the next-game line came with the randomness branch (web-games, 2026-11-24).
-		const hasSetup = await (async () => {
-			const G = await solo(page, "light-cycles", 2);
-			await until(G, () => window.__game.handle.debug().riders.length === 2);
-			return "phase" in (await debug(G));
-		})();
-		if (hasSetup) await friendsSetup(page, "light-cycles", { min: 3 });
-		else check("light-cycles · the setup and the next-game line: not in the pinned commit yet (skipped)", true);
-		const G = await solo(page, "light-cycles", 2);
-		await until(G, () => window.__game.handle.debug().riders.length === 2);
-		if (hasSetup) check("light-cycles · one person with bots: no setup, straight into the countdown", (await debug(G)).phase === "play", (await debug(G)).phase);
-		// No controls in the frame: each half of the arena is a steering zone, 150px+ wide.
-		await audit(page, G, "light-cycles", "the countdown", { min: 0, canvas: true });
-		await until(G, () => window.__game.handle.debug().racing);
-		await audit(page, G, "light-cycles", "racing", { min: 0, canvas: true });
-		await until(G, () => window.__game.handle.debug().racing === false, null, 90_000);
-		await audit(page, G, "light-cycles", "the round over", { min: 0, canvas: true });
-		if (!hasSetup) return;
-		await nextGameLine(page, G, "light-cycles", { line: ".lc-next", change: ".lc-next-change", picks: ".lc-next button[data-obstacles]", says: "Next game: open arena", min: 3, pick: '.lc-next button[data-obstacles="true"]', after: "Next game: obstacles" });
-		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
-		await until(G, () => window.__game.handle.debug().obstacles && window.__game.handle.debug().countdown > 0);
-		const d = await debug(G);
-		check("light-cycles · PLAY AGAIN: straight in, obstacles on the arena", d.phase === "play" && d.blocks >= 12, { phase: d.phase, blocks: d.blocks });
-		await until(G, () => window.__game.handle.debug().racing);
-		await audit(page, G, "light-cycles", "racing among obstacles", { min: 0, canvas: true });
-	},
-
 	/** The mode pick, the round (canvas), the end. */
 	async "bubble-rush"(page) {
 		const G = await solo(page, "bubble-rush", 2);
@@ -757,70 +638,6 @@ const GAMES = {
 		} finally {
 			await six.close();
 		}
-	},
-
-	/** Two phones (friends' first game): the house rules; one with bots: straight in, your turn, a pick, a long hand fanned in rows, the end, the next game's rules. */
-	async glowdown(page) {
-		await friendsSetup(page, "glowdown", { host: ".gd-rule, .gd-btn.go", min: 5 });
-		const G = await solo(page, "glowdown", 4);
-		await until(G, () => window.__game.handle.debug().phase !== "setup" && window.__game.handle.debug().phase != null);
-		check("glowdown · one person with bots: no setup, straight into the deal (the setup only the first time, and only for friends)", (await debug(G)).phase === "play");
-		await until(G, () => window.__game.handle.debug().myTurn);
-		const fit = [".gd-status, .gd-others, .gd-table, .gd-hand", 4];
-		await audit(page, G, "glowdown", "your turn", { min: 1, fit });
-		// Draw on every turn for a while: the hand grows past one row (7 cards on a
-		// 354px phone; a five-card deal from 60 ends too soon for more, and the
-		// hand of 30 below is set by hand).
-		const end = Date.now() + 420_000;
-		let picked = false;
-		let long = false;
-		for (let d = await debug(G); d.phase !== "over" && Date.now() < end; d = await debug(G)) {
-			if (!d.myTurn) {
-				await sleep(150);
-				continue;
-			}
-			if (!long && d.hand.length < 9) {
-				if (d.drawn != null) await press(G, ".gd-btn:not(.go)");
-				else await press(G, ".gd-draw");
-			} else if (!long) {
-				long = true;
-				await audit(page, G, "glowdown", `a long hand (${d.hand.length} cards)`, { min: 1, fit });
-				continue;
-			} else if (d.legal.length) {
-				const wild = d.legal.find((id) => id >= 55); // the PRISMs (ids 55–59)
-				const id = !picked && wild != null ? wild : d.legal[0];
-				await press(G, `.gd-card[data-card="${id}"]`);
-				await sleep(150);
-				const p = (await debug(G)).picking;
-				if (p) {
-					if (!picked) {
-						picked = true;
-						await audit(page, G, "glowdown", p.kind === "suit" ? "pick a suit" : "pick who to swap with", { min: 3 });
-					}
-					await press(G, ".gd-pick");
-				}
-			} else if (d.drawn != null) await press(G, ".gd-btn:not(.go)");
-			else await press(G, ".gd-draw");
-			await until(G, (n) => window.__game.handle.debug().last?.n !== n || !window.__game.handle.debug().myTurn, d.last?.n).catch(() => {});
-		}
-		const last = await debug(G);
-		check("glowdown reached its end", last.phase === "over", { counts: last.counts });
-		// A five-card game against bots may end before the hand grows that far:
-		// then only the hand of 30 below (set by hand, every run) covers the rows.
-		if (!long) console.log("  (the game ended before the hand reached 9 cards: the hand of 30 below covers the rows)");
-		await audit(page, G, "glowdown", "the end", { min: 0 });
-		await nextGameLine(page, G, "glowdown", { line: ".gd-next", change: ".gd-next-change", picks: ".gd-next button[data-rule]", says: "Next game: no house rules", min: 5, pick: '.gd-next button[data-rule="stack"]', after: "Next game: Stack sparks" });
-		// Eight at the table and a hand of 30 (review, 2026-11-24): every card a
-		// whole target on a 354x696 phone, the rows stacked over each other.
-		const E = await solo(page, "glowdown", 8);
-		await until(E, () => window.__game.handle.debug().myTurn);
-		await E.evaluate(() => {
-			// On this phone's turn nothing else arrives: draw a hand of 30, all playable.
-			const d = window.__game.handle.debug();
-			const hand = Array.from({ length: 30 }, (_, k) => k);
-			onView({ state: { ...d, hand, legal: hand, counts: d.counts.map((n, i) => (i === d.you ? 30 : n)) } });
-		});
-		await audit(page, E, "glowdown", "eight players, a hand of 30", { min: 31, fit: [".gd-status, .gd-others, .gd-table, .gd-hand", 4] });
 	},
 
 	/** Two phones and bots (friends' first game): the rules; one with bots: straight in on the rules kept on the phone, your bid, the trump pick, asking for the trump, your turn, the end, the next game's rules. */
@@ -1021,7 +838,7 @@ async function floorsItself() {
 // Games a web-games branch adds before the registry's pin has them: with the
 // pin's build they are not in community/catalog.js, and their blocks skip
 // (said, not silent) so main stays green until the pin moves.
-const AWAITING_PIN = new Set(["five-in-a-row", "snakes-and-ladders", "ludo", "glowdown", "twenty-nine", "guess-what"]);
+const AWAITING_PIN = new Set(["five-in-a-row", "snakes-and-ladders", "ludo", "twenty-nine", "guess-what"]);
 
 const only = process.argv.slice(2);
 try {

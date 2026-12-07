@@ -18,8 +18,10 @@ From this repository:
   neighbours. The last player with cells wins. 2–8 players.
 - **Undercover**: one word, one impostor, one phone passed round the table.
 
-Also listed: Battleship, Draw & Guess, Liar's Dice, Light Cycles and Sudoku,
-from [lokeshmohanty/web-games](https://github.com/lokeshmohanty/web-games), and
+Also listed: Bubble Rush, Draw & Guess, Five in a Row, Ludo, Snakes & Ladders
+and Sudoku from [lokeshmohanty/web-games](https://github.com/lokeshmohanty/web-games);
+Guess What, 29, Bridge and Rummy from
+[lokeshmohanty/card-games](https://github.com/lokeshmohanty/card-games); and
 any game a contributor adds (see below).
 
 ## How to play

@@ -187,13 +187,17 @@ try {
 	check("…and the theme is announced again, so a canvas redraws in them", (await cf.evaluate(() => window.__themeSets)) >= 1);
 	check("…with nothing the frame's CSP refuses", !refused.length, refused.slice(0, 2).join(" | "));
 	// A game that measured its layout in the fallback font measures again
-	// (the runtime dispatches `resize` once the fonts are in): Light Cycles
-	// sizes its board from the heights of its text.
+	// (the runtime dispatches `resize` once the fonts are in): Connect 4
+	// sizes its board from the room its text leaves.
 	const lightFontsGo = holdFonts();
 	const lp = await cold.newPage();
-	await lp.goto(site.url("?game=lokeshmohanty/light-cycles&fresh=1&mode=bots&start=1"), { waitUntil: "commit" });
+	await lp.goto(site.url("?game=connect4&fresh=1&mode=bots&start=1"), { waitUntil: "commit" });
 	const lf = await gameFrame(lp, TIMEOUT);
-	const board = () => lf.evaluate(() => arena.style.height);
+	const board = () =>
+		lf.evaluate(() => {
+			const r = document.querySelector("#board")?.getBoundingClientRect();
+			return r ? `${Math.round(r.width)}x${Math.round(r.height)}` : null;
+		});
 	const atMount = await board();
 	await lf.evaluate(() => {
 		window.__seen = [];
@@ -204,17 +208,16 @@ try {
 	await lf.waitForFunction(() => [...document.fonts].filter((x) => x.status === "loaded").length >= 4, null, { timeout: 15_000 }).catch(() => {});
 	await lp.waitForTimeout(300);
 	const afterFonts = await board();
-	const fresh = await lf.evaluate(() => {
-		dispatchEvent(new Event("resize"));
-		return arena.style.height;
-	});
+	await lf.evaluate(() => dispatchEvent(new Event("resize")));
+	await lp.waitForTimeout(100);
+	const fresh = await board();
 	// The runtime's own resize, apart from the ones the shell's layout causes
 	// as its fonts arrive too: fonts posted again, nothing else changing.
 	await lf.evaluate(() => (window.__seen = []));
 	await lp.evaluate(() => document.querySelector(".game-frame").contentWindow.postMessage({ t: "neon:fonts", css: "" }, "*"));
 	await lp.waitForTimeout(300);
 	const resized = await lf.evaluate(() => window.__seen.filter(([e]) => e === "resize").length);
-	check("Light Cycles' board is laid out again once the fonts arrive (a resize), in the real fonts", resized >= 1 && afterFonts === fresh, { atMount, afterFonts, fresh, resized });
+	check("Connect 4's board is laid out again once the fonts arrive (a resize), in the real fonts", resized >= 1 && afterFonts === fresh, { atMount, afterFonts, fresh, resized });
 	await cold.close();
 	const warmCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 	await warmCtx.addInitScript(() => {

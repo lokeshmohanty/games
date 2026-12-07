@@ -441,12 +441,12 @@ try {
 		await kitCard.locator(`[data-add-friend="${anaId}"]`, { hasText: "ASKED" }).waitFor({ timeout: TIMEOUT });
 		check("…which asks", true);
 		check("the asked one sees the request at once, even mid-game", await ana.p.locator(".neon-request", { hasText: "Kit wants to be friends" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
-		// A Battleship both report, through the API: one more recent match
+		// A Tic Tac Toe both report, through the API: one more recent match
 		// (the profile's "recent players").
-		const bs = { game: "lokeshmohanty/battleship", run: "kit-ana-1", match: 1, kind: "duel", ranking: [["pa"], ["pk"]], roster: { pa: anaId, pk: kitId }, seats: 2 };
+		const bs = { game: "tic-tac-toe-ts", run: "kit-ana-1", match: 1, kind: "duel", ranking: [["pa"], ["pk"]], roster: { pa: anaId, pk: kitId }, seats: 2 };
 		await ana.p.evaluate((b) => NeonArcade.account.api("/api/match/report", { method: "POST", body: b }), bs);
 		const kitCounted = await kit.p.evaluate((b) => NeonArcade.account.api("/api/match/report", { method: "POST", body: b }), bs);
-		check("(Ana and Kit's Battleship counts)", kitCounted.counted === true, kitCounted);
+		check("(Ana and Kit's Tic Tac Toe counts)", kitCounted.counted === true, kitCounted);
 
 		// The badge: on ☰ and on your entry in it.
 		await ana.p.evaluate(() => localStorage.removeItem("neon.room"));

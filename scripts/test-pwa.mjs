@@ -205,7 +205,7 @@ for (const p of [
 	"./?page=contributors",
 	"./?page=contribute",
 	"./?game=connect4&fresh=1",
-	"./?game=lokeshmohanty%2Flight-cycles&fresh=1",
+	"./?game=lokeshmohanty%2Fsudoku&fresh=1",
 	"./?game=lokeshmohanty%2Fdraw-guess&fresh=1",
 	"./?game=neon-survival-mp&fresh=1",
 ]) {
@@ -575,30 +575,6 @@ console.log("\npwa: every game offline in single player");
 			return first && until(G, (d) => d.simMs > first.simMs + 500); // the run ticks
 		},
 		undercover: (G) => until(G, (d) => !!d.phase), // one phone: it starts
-		"lokeshmohanty/battleship": async (G) => {
-			if (!(await until(G, (d) => d.phase === "place"))) return null;
-			await press(G, /COMMIT FLEET/);
-			return until(G, async (d) => {
-				if (d.shotsAtMe > 0) return true; // the bot fired back
-				if (d.phase === "fire")
-					await G.evaluate(() => {
-						const at = window.battleshipRules.botTarget(window.__game.handle.debug().theirBoard);
-						if (at) document.querySelector(`.bs-grid .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]`)?.click();
-					});
-				return false;
-			});
-		},
-		"lokeshmohanty/liars-dice": (G) =>
-			until(G, async (d) => {
-				if (d.phase !== "bid" || d.digests < 2) return false; // both cups committed
-				if (d.lastCall || d.bid?.by?.startsWith("bot_")) return true; // the bot bid or called
-				await G.evaluate(() => [...document.querySelectorAll(".ld-actions button")].find((b) => b.textContent.startsWith("BID") && !b.disabled)?.click());
-				return false;
-			}),
-		"lokeshmohanty/light-cycles": async (G) => {
-			const start = await until(G, (d) => d.racing);
-			return start && until(G, (d) => d.walls > start.walls + 4); // riders lay walls
-		},
 		"lokeshmohanty/bubble-rush": async (G) => {
 			// START, then the round ticks and a tap on a bubble scores (the host
 			// judges where it landed). Alone from the portal: no bots to watch.

@@ -281,19 +281,6 @@ const press = (G, sel) =>
 	}, sel).catch(() => false);
 const view = (G) => G.evaluate(() => window.__game.handle.debug()).catch(() => null);
 
-/** Glowdown as a person plays it: the first card that plays (a PRISM names the suit it is asked), else draw, else pass. */
-async function glowdownMove(G) {
-	const v = await view(G);
-	if (!v || v.phase !== "play" || !v.myTurn) return v;
-	await sleep(450);
-	if (v.legal.length) {
-		await press(G, `.gd-card[data-card="${v.legal[0]}"]`);
-		await sleep(450);
-		if ((await view(G))?.picking) await press(G, ".gd-pick");
-	} else if (v.drawn != null) await press(G, ".gd-btn:not(.go)");
-	else await press(G, ".gd-draw");
-	return v;
-}
 /** 29 as a person plays it: the lowest bid, the first card offered for the trump, the first card that may be played. */
 async function twentyNineMove(G) {
 	const v = await view(G);
@@ -469,68 +456,6 @@ const GAMES = {
 		},
 	},
 
-	"liars-dice": {
-		file: "?game=lokeshmohanty%2Fliars-dice&fresh=1",
-		peers: 2,
-		seconds: 16,
-		async beforeStart([host]) {
-			// Four at the table: bluffing reads as bluffing with a crowd, and with
-			// two players every call is a coin flip between the same two people.
-			for (let i = 0; i < 2; i++) {
-				await host.locator("button", { hasText: "ADD BOT" }).first().click().catch(() => {});
-				await sleep(150);
-			}
-		},
-		async play([a, b], seconds) {
-			// Both people raise while the raise is believable and call once it is
-			// not, through the buttons a person would press. The game is framed
-			// (SDK v2): its buttons and __game.handle live in the frame, not the
-			// page — evaluated on the page, every turn was a silent no-op and the
-			// clip sat on the host's first turn.
-			const [A, B] = await Promise.all([a, b].map((p) => gameScope(p, 20_000)));
-			const act = (G) =>
-				G.evaluate(() => {
-					const btns = [...document.querySelectorAll(".ld-actions button")];
-					if (!btns.length) return;
-					const d = window.__game.handle.debug();
-					const liar = btns.find((x) => x.textContent.includes("LIAR"));
-					const bid = btns.find((x) => x.textContent.startsWith("BID"));
-					const expected = d.totalDice * (2 / 6);
-					if (liar && d.bid && d.bid.count > expected + 1) return void liar.click();
-					if (bid && !bid.disabled) return void bid.click();
-					if (liar) liar.click();
-				}).catch(() => {});
-
-			// Each round both shake their cup and let go, as a person does (a
-			// cup left alone rolls itself after 6 s: dead air in a 16 s clip).
-			const shake = (G) =>
-				G.evaluate(async () => {
-					const cup = document.querySelector(".ld-cup:not(.lift)");
-					if (!cup) return;
-					const r = cup.getBoundingClientRect();
-					const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
-					const ev = (t, dx, dy) => cup.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, button: 0, clientX: x + dx, clientY: y + dy }));
-					ev("pointerdown", 0, 0);
-					for (let i = 0; i < 10; i++) {
-						await new Promise((ok) => setTimeout(ok, 70));
-						ev("pointermove", (i % 2 ? 1 : -1) * (10 + i * 2), (i % 3) * 3);
-					}
-					ev("pointerup", 0, 0);
-				}).catch(() => {});
-
-			const deadline = Date.now() + seconds * 1000;
-			while (Date.now() < deadline) {
-				await Promise.all([shake(A), shake(B)]);
-				await act(A);
-				await act(B);
-				await sleep(420);
-				const done = await A.evaluate(() => !!window.__game.handle.debug().over).catch(() => false);
-				if (done) break;
-			}
-			await sleep(1400);
-		},
-	},
-
 	"neon-bid": {
 		file: "?game=neon-bid&fresh=1",
 		peers: 2,
@@ -577,91 +502,6 @@ const GAMES = {
 				if (done) break;
 			}
 			await sleep(800);
-		},
-	},
-
-	battleship: {
-		file: "?game=lokeshmohanty%2Fbattleship&fresh=1",
-		peers: 2,
-		seconds: 14,
-		async play([a, b], seconds) {
-			// Commit both fleets, then fire. Targets come from the game's own
-			// hunt-and-target so the clip shows ships being found and sunk rather
-			// than a grid slowly filling with misses.
-			for (const page of [a, b]) {
-				await page.locator("button", { hasText: "COMMIT FLEET" }).click().catch(() => {});
-				await sleep(200);
-			}
-			await a.waitForFunction(() => window.__game.handle.debug().phase === "fire", null, { timeout: 20_000 }).catch(() => {});
-
-			const deadline = Date.now() + seconds * 1000;
-			while (Date.now() < deadline) {
-				for (const page of [a, b]) {
-					await page.evaluate(() => {
-						const g = window.__game.handle.debug();
-						if (g.phase !== "fire" || g.over) return;
-						const at = (window.battleshipRules ?? window.NeonArcade.battleshipRules).botTarget(g.theirBoard);
-						if (!at) return;
-						const cell = document.querySelector(`.bs-grid .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]`);
-						if (cell && !cell.disabled) cell.click();
-					}).catch(() => {});
-				}
-				await sleep(320);
-				const over = await a.evaluate(() => !!window.__game.handle.debug().over).catch(() => false);
-				if (over) break;
-			}
-			await sleep(1600);
-		},
-	},
-
-	"light-cycles": {
-		file: "?game=lokeshmohanty%2Flight-cycles&fresh=1",
-		peers: 2,
-		seconds: 12,
-		async beforeStart([host]) {
-			// Two riders drawing two lines does not show what the game is; four
-			// fills the arena and shows the bots cutting each other off.
-			for (let i = 0; i < 2; i++) {
-				await host.locator("button", { hasText: "ADD BOT" }).first().click().catch(() => {});
-				await sleep(150);
-			}
-		},
-		async play([a, b], seconds) {
-			// Steering is a tap on one half of the arena, which is exactly what a
-			// player does — no special hook. The bots were seated in beforeStart.
-			const turn = async (page, side) => {
-				const box = await page.locator(".lc-arena").boundingBox();
-				if (!box) return;
-				await page.mouse.click(box.x + box.width * (side === "left" ? 0.25 : 0.75), box.y + box.height * 0.5);
-			};
-			const alive = (page) =>
-				page.evaluate(() => {
-					const d = window.__game.handle.debug();
-					const mine = d.riders.find((r) => r.id === d.mine);
-					return { racing: d.racing, mine: !!mine?.alive };
-				});
-
-			// `racing` is false during the opening countdown as well as after the
-			// round, so a loop that stops on `!racing` stops instantly and records
-			// two seconds of nothing. Latch on having seen it true — the same trap
-			// `gameActive` sets in Neon Survival.
-			await a.waitForFunction(() => window.__game.handle.debug().racing, null, { timeout: 20_000 }).catch(() => {});
-
-			const deadline = Date.now() + seconds * 1000;
-			while (Date.now() < deadline) {
-				for (const page of [a, b]) {
-					const s = await alive(page).catch(() => null);
-					if (!s?.racing || !s.mine) continue;
-					// Turn often enough to draw a shape rather than a straight line,
-					// and alternate, so the rider boxes itself in slowly instead of
-					// spiralling into an immediate crash.
-					await turn(page, Math.random() < 0.5 ? "left" : "right");
-				}
-				await sleep(420);
-				const over = await a.evaluate(() => window.__game.handle.debug().racing === false).catch(() => false);
-				if (over) break;
-			}
-			await sleep(1200);
 		},
 	},
 
@@ -964,35 +804,6 @@ const GAMES = {
 
 	// The card games (lokeshmohanty/card-games): record with --gif into that
 	// repo's folder. Upright, like the phones they are made for.
-	glowdown: {
-		file: "?game=lokeshmohanty%2Fglowdown&fresh=1",
-		peers: 1,
-		seconds: 14,
-		width: 420,
-		height: 760,
-		async beforeStart([page]) {
-			// One person with bots: dealt at once (the settings only the first time, and only for friends).
-			await soloTable(page, 4);
-			const G = await gameScope(page, 20_000);
-			await G.waitForFunction(() => window.__game.handle.debug().phase === "play", null, { timeout: 20_000 });
-			// A few turns off camera: the clip opens on a game under way.
-			for (let i = 0, end = Date.now() + 20_000; i < 2 && Date.now() < end; ) {
-				const v = await glowdownMove(G);
-				if (v?.myTurn) i++;
-				await sleep(200);
-			}
-		},
-		async play([page], seconds) {
-			const G = await gameScope(page, 20_000);
-			for (const end = Date.now() + seconds * 1000; Date.now() < end; ) {
-				const v = await glowdownMove(G);
-				if (!v || v.phase === "over") break;
-				await sleep(200);
-			}
-			await sleep(1200);
-		},
-	},
-
 	"twenty-nine": {
 		file: "?game=lokeshmohanty%2Ftwenty-nine&fresh=1",
 		peers: 1,
@@ -1217,7 +1028,7 @@ if (spec.peers > 1) {
 	// for only the old selector meant a silent 20-second stall per recording.
 	// A framed game (SDK v2) has neither on the page — only its `.game-frame` —
 	// so that wait was the same 20-second stall again, for every framed game,
-	// and it trimmed away their opening (Liar's Dice's tumbling hand). Wait for
+	// and it trimmed away their opening (a die's tumble). Wait for
 	// the frame, then for the game's own mount inside it.
 	await pages[0]
 		.locator("#game, .g-stage, .game-frame")

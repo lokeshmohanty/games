@@ -14,19 +14,28 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
-## Now (2026-12-04)
+## Now (2026-12-07)
 
-**3D dice: live since 2026-12-04.** Ludo, Snakes & Ladders and Liar's Dice
+**Four games removed (2026-12-07, branch `remove-games`, not merged).**
+Lokesh: "remove the games: Liar's dice, glowdown, battleship, light cycles"
+("delete entirely"). web-games `remove-games` and card-games
+`remove-glowdown` delete them; here the registry lists drop them, the
+Worker's table is regenerated, and every suite, script and current doc that
+named them is retargeted (Neon Bid for commit and reveal, Neon Survival for
+a ticking game reloaded, Tic Tac Toe for SKIP TURN, Neon Bid at its setup
+for a game that cannot be carried on). The registry pins move after the
+game-repo PRs merge. Same branch: a game's description moves from its
+portal card to its table, lobby and START screen.
+
+**3D dice: live since 2026-12-04.** Ludo and Snakes & Ladders
 roll a CSS 3D cube (lokeshmohanty/web-games#5, merged as `5e22b94`; pin moved
 by PR #42). The die is written once in web-games `shared/die.js`; the arcade
 ships only game folders, so `node shared/sync.mjs` copies it into each game
 and `--check` fails on drift (first in the README's test command). Landing
 takes `ROLL_MS` 800 (was 360/420); Snakes & Ladders' `BOT_PACE_MS` 900 → 1280,
-and it no longer rolls while a move still plays (as Ludo). Liar's Dice
-tumbles your own hand at the start of each round. Previews re-recorded
-(Liar's Dice gif 426 → 795 KB, poster mid-tumble, kept on purpose). PR #43:
-test-bots counts `.ld-mine > span`; preview.mjs drives framed games through
-`gameScope` (Liar's Dice had been recording a stalled table). Merging needed
+and it no longer rolls while a move still plays (as Ludo). Previews
+re-recorded. PR #43: preview.mjs drives framed games through `gameScope`
+(a framed game had been recording a stalled table). Merging needed
 reruns of unrelated flaky checks (listed in the CI memory) — both main deploys
 were skipped until a rerun.
 
@@ -44,9 +53,9 @@ iOS remain **VERIFY**.
 web-games #6 and #7, card-games #3 and #4; previews re-recorded).** Lokesh: "make all interactions feel real … as real as
 possible"; plus Bridge and Rummy. games `feel-real`: the sound and vibration
 settings, SDK `settings`, Connect 4's disc, Neon Fission/Bid/Survival and
-Undercover, the pins. web-games: thrown die, Liar's Dice cup, Ludo token
-carry, Battleship, Sudoku, Five in a Row, sounds. card-games: the shared
-drag layer, 29, Glowdown, Guess What, and the new Bridge and Rummy.
+Undercover, the pins. web-games: thrown die, Ludo token carry, Sudoku,
+Five in a Row, sounds. card-games: the shared drag layer, 29, Guess What,
+and the new Bridge and Rummy.
 docs/feel-real.md has what was built and what is open (VERIFY on a real
 phone: sound and vibration only counted, touch emulated).
 
@@ -106,7 +115,6 @@ user, iOS) are in docs/index.md "Honest gaps", not here.
 - [ ] `lib/rounds.js` (the `timer.*` service, Neon Bid's clock) does not
       survive host succession; managed games are handed over (docs/sdk-v2.md
       "Handover"), this clock is not.
-- [ ] Light Cycles' bot may be too strong to be fun (30/30 against a
-      never-crash baseline), and there is no bot-difficulty concept; if one is
-      wanted, decide it once for every game (Bubble Rush's bots are being
+- [ ] There is no bot-difficulty concept (Neon Bid's bot wins every
+      measured game); if one is wanted, decide it once for every game (Bubble Rush's bots are being
       softened now).

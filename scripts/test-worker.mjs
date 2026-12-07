@@ -30,9 +30,8 @@
  *      seats — members re-dial on their passes — and that address still
  *      hosts party after party (`/room/new`, capped only at HOST_ROOMS).
  *  10. a guest who reloads mid-game comes back to the same game — the
- *      position, the canvas, and its own committed fleet, cup or bid, so
- *      the audit at the end does not call it a cheat (Battleship, Liar's
- *      Dice, Neon Bid, Light Cycles, Draw & Guess).
+ *      position, the canvas, and its own sealed bid, so the audit at the
+ *      end does not call it a cheat (Neon Bid, Neon Survival, Draw & Guess).
  *  11. a turn game whose player to move lost connection says so, then
  *      the host decides (WAIT / SKIP TURN / END GAME).
  *  12. moving on (the portal's START A PARTY, a code link) hands the old
@@ -41,7 +40,7 @@
  *  13. a game page opens a party (code, quick start, START GAME), and a
  *      reload mid-game rejoins it; another game page moves on.
  *  14. the host goes mid-game: in each game the heir carries it on from
- *      what everyone was sent (Battleship ends with a word).
+ *      what everyone was sent (a game that cannot ends with a word).
  *  15. a page in Chrome's back/forward cache never strands its seat: the
  *      SINGLE PLAYER after it starts at once, the seat is given back, and
  *      Back into the cached page starts over (bfcache on, as on a phone).
@@ -73,7 +72,7 @@ const SITE = await serve(8738);
 const PARTY = SITE.url("?party");
 // The games that come from lokeshmohanty/web-games (registry/) carry
 // their owner in their id.
-const COMMUNITY = ["battleship", "draw-guess", "liars-dice", "light-cycles"];
+const COMMUNITY = ["draw-guess", "sudoku"];
 const gid = (g) => (COMMUNITY.includes(g) ? `lokeshmohanty/${g}` : g);
 /** The page's game frame, once its game is up (scripts/serve.mjs). */
 const inGame = (page) => gameFrame(page, TIMEOUT);
@@ -105,8 +104,8 @@ const gameMounted = (page, game) =>
  */
 const tap = (locator) => locator.evaluate((b) => b.click());
 /**
- * Past a game's setup on friends' first match (Light Cycles, Neon Fission and
- * Neon Bid ask their options then; Lokesh, 2026-11-24): the host STARTs on
+ * Past a game's setup on friends' first match (Neon Fission and Neon Bid ask
+ * their options then; Lokesh, 2026-11-24): the host STARTs on
  * the defaults. A game, or a pinned version of one, with no setup: nothing.
  */
 async function pastSetup(page, ...others) {
@@ -120,7 +119,7 @@ async function pastSetup(page, ...others) {
 		return d.phase == null || d.phase === "waiting" ? null : d.phase;
 	}, null, { timeout: 15_000 }).then((h) => h.jsonValue(), () => null);
 	if (phase !== "setup") return;
-	const start = F.locator(".lc-start, .nf-start, .nb-start").first();
+	const start = F.locator(".nf-start, .nb-start").first();
 	await start.waitFor({ timeout: TIMEOUT });
 	await tap(start);
 	// Started on every phone named (an heir's copy too) before anything else happens.
@@ -931,71 +930,7 @@ try {
 			await sleep(400);
 		};
 
-		// Battleship: both fleets committed, the guest fires and reloads at
-		// once, so the host's shot lands while the guest is away.
-		check("battleship: both mount it", await play("battleship"));
-		for (const p of [h, g]) await tap((await inGame(p)).locator("button", { hasText: "COMMIT FLEET" }));
-		let r = await until((a, b) => a.phase === "fire" && b.phase === "fire");
-		check("battleship: both fleets committed", r.ok, show(r));
-		const fire = async (page) =>
-			(await inGame(page)).evaluate(() => {
-				const d = window.__game.handle.debug();
-				const at = (window.battleshipRules ?? window.NeonArcade.battleshipRules).botTarget(d.theirBoard);
-				document.querySelector(`.bs-grid .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]:not([disabled])`)?.click();
-			});
-		await fire(g);
-		await sleep(300);
-		const reloading = g.reload();
-		await sleep(200);
-		await fire(h);
-		await reloading;
-		check("battleship: the reload rejoins the party", await waitInParty(g));
-		check("battleship: and mounts the game again", await mountedOn(g, "battleship"));
-		r = await until((a, b) => b.committed && a.shotsAtThem === 1 && b.shotsAtMe === 1 && a.shotsAtMe === 1);
-		check("battleship: the guest has its committed fleet back", r.ok && r.last[1].myFleetCells === 12, show(r));
-		check("battleship: and answered the shot fired while it was away", r.ok, show(r));
-		// A whole game is ~35 volleys of ~1.2 s each.
-		for (const end = Date.now() + 90_000; Date.now() < end; ) {
-			const d = await dbg(h);
-			if (!d || d.over) break;
-			if (d.phase === "fire") {
-				await fire(h);
-				await fire(g);
-			}
-			await sleep(150);
-		}
-		r = await until((a) => !!a.over && a.fleetsRevealed === 2, 20_000);
-		check("battleship: the game reaches a result with both fleets opened", r.ok, show(r));
-		check("battleship: and nobody is called a cheat", r.ok && Object.values(r.last[0].audits).every((v) => v === null), show(r));
-		await stop();
-
-		// Liar's dice: the cup is rolled and committed, then the guest reloads.
-		check("liar's dice: both mount it", await play("liars-dice"));
-		r = await until((a, b) => a.phase === "bid" && b.committed);
-		check("liar's dice: both cups committed", r.ok, show(r));
-		await reloadGuest("liar's dice", "liars-dice");
-		r = await until((a, b) => b.phase === "bid" && b.committed && b.myDice === 5);
-		check("liar's dice: the guest has its five dice back", r.ok, show(r));
-		let bids = 0;
-		for (let i = 0; i < 60; i++) {
-			const d = await dbg(h);
-			if (!d || d.lastCall) break;
-			const page = d.turn === ids.host ? h : g;
-			bids += await (await inGame(page)).evaluate((n) => {
-				const btns = [...document.querySelectorAll(".ld-actions button")];
-				const liar = btns.find((b) => b.textContent.includes("LIAR"));
-				const bid = btns.find((b) => b.textContent.startsWith("BID"));
-				if (liar && n >= 2) return liar.click(), 0;
-				if (bid && !bid.disabled) return bid.click(), 1;
-				return 0;
-			}, bids);
-			await sleep(300);
-		}
-		r = await until((a) => !!a.lastCall && a.revealed === 2, 10_000);
-		check("liar's dice: a call opens both cups", r.ok, show(r));
-		check("liar's dice: and nobody is called a cheat", r.ok && !r.last[0].lastCall.cheat && Object.values(r.last[0].verdicts).every((v) => v === null), show(r));
-		await stop();
-
+		let r;
 		// Neon bid: the guest seals a bid, reloads, and the lot settles after.
 		check("neon bid: both mount it", await play("neon-bid"));
 		await pastSetup(h, g);
@@ -1015,16 +950,15 @@ try {
 		check("neon bid: the guest's bid was opened and counted, not a cheat", r.ok && !lot.problems?.[ids.guest], JSON.stringify(lot));
 		await stop();
 
-		// Light cycles: mid-race, the walls so far must come back with the guest.
-		check("light cycles: both mount it", await play("light-cycles"));
-		await pastSetup(h, g);
-		r = await until((a) => a.racing && a.walls > 12);
-		check("light cycles: the race is on", r.ok, show(r));
-		await reloadGuest("light cycles", "light-cycles");
-		// Mid-race on both: after a round the whole grid is sent anew, which
-		// would match the walls without any catch-up having worked.
-		r = await until((a, b) => a.racing && b.racing && b.riders.length === a.riders.length && Math.abs(a.walls - b.walls) <= 4 && b.mine === ids.guest);
-		check("light cycles: the guest sees the riders and the walls so far", r.ok, show(r));
+		// Neon survival, a managed game that ticks: mid-run, the guest comes
+		// back to the same match, its own ship and the swarm under way.
+		check("neon survival: both mount it", await play("neon-survival-mp", { host: "A", guest: "A" }));
+		r = await until((a) => a.active && a.enemies > 0, 20_000);
+		check("neon survival: the swarm is coming", r.ok, show(r));
+		const match = r.last?.[0].match;
+		await reloadGuest("neon survival", "neon-survival-mp");
+		r = await until((a, b) => b.match === match && a.match === match && b.you != null && b.enemies > 0 && b.alive === a.alive);
+		check("neon survival: the guest is back in the same run, with its ship and the swarm", r.ok, show(r));
 		await stop();
 
 		// Draw & guess: lines on the canvas, then whoever is not drawing reloads.
@@ -1138,24 +1072,24 @@ try {
 		// SKIP TURN in the other turn game, against the seat still held.
 		const skipOnce = async (label) => {
 			check(`${label}: the host is asked about the lost player`, await barText(h, /hasn't come back\.$/));
-			// Liar's dice is SDK v2 too: the banner is the shell's, on the page.
+			// The banner is the shell's (SDK v2), on the page.
 			await tap(h.locator(".turn-wait button", { hasText: "SKIP TURN" }));
 		};
 		let d;
-		await setUp("liars-dice", { [ids.host]: "A", [ids.guest]: "B", [ids.watch]: "spectator" });
-		check("liar's dice: the host mounts it", await mountedOn(h, "liars-dice"));
-		// The roll waits out its 12 s deadline for the cup that never comes.
-		await (await inGame(h)).waitForFunction(() => window.__game.handle.debug().phase === "bid", null, { timeout: TIMEOUT });
+		await setUp("tic-tac-toe-js", { [ids.host]: "A", [ids.guest]: "B", [ids.watch]: "spectator" });
+		check("tic tac toe: the host mounts it", await mountedOn(h, "tic-tac-toe-js"));
+		await (await inGame(h)).waitForFunction(() => window.__game.handle.debug()?.turn != null, null, { timeout: TIMEOUT });
 		d = await dbg(h);
-		if (d.turn === ids.host) {
-			await tap((await inGame(h)).locator(".ld-actions button", { hasText: /^BID/ }));
-			await (await inGame(h)).waitForFunction((g) => window.__game.handle.debug().turn === g, ids.guest, { timeout: TIMEOUT });
+		const mark = d.x === ids.host ? 1 : 2; // the host's mark: X 1, O 2
+		if (d.turn === mark) {
+			await tap((await inGame(h)).locator("#ttt button").nth(4));
+			await (await inGame(h)).waitForFunction((m) => window.__game.handle.debug().turn !== m, mark, { timeout: TIMEOUT });
 		}
-		await skipOnce("liar's dice");
+		await skipOnce("tic tac toe");
 		const back = await (await inGame(h))
-			.waitForFunction((me) => window.__game.handle.debug().turn === me, ids.host, { timeout: TIMEOUT })
+			.waitForFunction((m) => window.__game.handle.debug().turn === m, mark, { timeout: TIMEOUT })
 			.then(() => true, () => false);
-		check("liar's dice: SKIP TURN passes the bidding on", back);
+		check("tic tac toe: SKIP TURN passes the move on", back);
 		await h.evaluate(() => window.__party.room.setGame(null));
 
 		for (const p of [h, w]) await p.context().close();
@@ -1245,18 +1179,18 @@ try {
 		check("…and the game, in the same seat", (await mounted(g)) && (await gameDebug(g))?.yellow === gId);
 
 		// A fresh visit to another game's address moves on: the old seat goes at once.
-		await g.goto(PAGES + "?game=lokeshmohanty%2Fbattleship&fresh=1");
+		await g.goto(PAGES + "?game=lokeshmohanty%2Fsudoku&fresh=1");
 		const gone = await h.waitForFunction((id) => !window.__party.room.getMember(id), gId, { timeout: 10_000 }).then(() => true, () => false);
 		check("opening another game's address gives the old seat back", gone);
-		const title = await g.locator(".lobby-title", { hasText: "BATTLESHIP" }).first().waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+		const title = await g.locator(".lobby-title", { hasText: "SUDOKU" }).first().waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
 		check("…and opens a new party for that game", title);
 		for (const p of [h, g]) await p.context().close();
 	}
 	// ----------------- 14. the host goes mid-game: the heir carries it on
 	// Every game keeps its state on the host, and each was sent to everyone.
 	// When the host's tab closes, the heir takes the game over from that —
-	// the old host's seat held like any lost player's — or, for Battleship,
-	// whose bots' fleets left with the host, ends it with a word.
+	// the old host's seat held like any lost player's — or, for a game with
+	// nothing to carry on from (Neon Bid still at its setup), ends it with a word.
 	console.log("\nworker: the host goes mid-game and the heir carries it on");
 	{
 		const dbgOf = gameDebug;
@@ -1321,19 +1255,6 @@ try {
 		check("connect 4: …and the departed host's turn waits for them, as for anyone lost", await t.a.locator(".turn-wait:not([hidden])").first().waitFor({ timeout: 15_000 }) /* the shell's banner, on the page (SDK v2) */.then(() => true, () => false));
 		await done(t);
 
-		// Light cycles: the round restarts under the heir, wins carried.
-		t = await trio("light-cycles", everyone);
-		check("light cycles: (three in, the game up)", t.up);
-		await pastSetup(t.h, t.a, t.b);
-		// The heir's copy of a ticking game is up to a second old
-		// (lib/sdk-managed.js SNAP_EVERY_MS): the host goes once the countdown
-		// has run past it, or the heir would get the setup back.
-		await (await inGame(t.b)).waitForFunction(() => window.__game.handle.debug().countdown <= 2, null, { timeout: TIMEOUT });
-		await goes(t, "light-cycles", "light cycles");
-		const racing = await (await inGame(t.b)).waitForFunction(() => window.__game.handle.debug().racing, null, { timeout: 20_000 }).then(() => true, () => false);
-		check("light cycles: a new round races under the heir", racing, racing ? "" : JSON.stringify(await dbgOf(t.b)).slice(0, 300));
-		await done(t);
-
 		// Neon survival: the swarm keeps coming.
 		t = await trio("neon-survival-mp", everyone);
 		check("neon survival: (three in, the game up)", t.up);
@@ -1382,20 +1303,6 @@ try {
 		check("draw & guess: the heir runs a round it knows the word of", drawing);
 		await done(t);
 
-		// Liar's dice: the round is rolled again, everyone keeping their dice.
-		t = await trio("liars-dice", everyone);
-		check("liar's dice: (three in, the game up)", t.up);
-		await (await inGame(t.b)).waitForFunction(() => window.__game.handle.debug().phase === "bid", null, { timeout: TIMEOUT });
-		await goes(t, "liars-dice", "liar's dice");
-		const rerolled = await (await inGame(t.b))
-			.waitForFunction(() => {
-				const d = window.__game.handle.debug();
-				return d.phase === "bid" && d.committed && d.myDice === 5;
-			}, null, { timeout: 25_000 })
-			.then(() => true, () => false);
-		check("liar's dice: a fresh roll, committed, five dice still", rerolled, JSON.stringify(await dbgOf(t.b)).slice(0, 200));
-		await done(t);
-
 		// Neon bid: the lot under way opens again; nothing settled is lost.
 		t = await trio("neon-bid", everyone);
 		check("neon bid: (three in, the game up)", t.up);
@@ -1412,14 +1319,16 @@ try {
 		check("neon bid: the first lot is open again, bids unsealed, credits whole", reopened, JSON.stringify(await dbgOf(t.b)).slice(0, 200));
 		await done(t);
 
-		// Battleship: the host's fleet went with it; the game ends with a word.
-		t = await trio("battleship", oneVsOne);
-		check("battleship: (three in, the game up)", t.up);
+		// Neon bid still at its setup: the options lived on the host and no
+		// lot is under way (its takeOver answers false), so the game ends with a word.
+		t = await trio("neon-bid", everyone);
+		check("neon bid at its setup: (three in, the game up)", t.up);
+		await (await inGame(t.b)).waitForFunction(() => window.__game.handle.debug().phase === "setup", null, { timeout: TIMEOUT });
 		// "The host changed…" while the old host's seat is held, "…left" once not.
 		const ended = toastWait(t.b, /so the game ended/);
 		await t.h.close();
-		check("battleship: cannot be carried on, so it ends and says so", await ended);
-		check("battleship: …everyone back on the party screen", await t.b.waitForFunction(() => window.__party.game === null, null, { timeout: TIMEOUT }).then(() => true, () => false));
+		check("neon bid at its setup: cannot be carried on, so it ends and says so", await ended);
+		check("neon bid at its setup: …everyone back on the party screen", await t.b.waitForFunction(() => window.__party.game === null, null, { timeout: TIMEOUT }).then(() => true, () => false));
 		await done(t);
 	}
 	// ------- 15. a page in the back/forward cache never strands its seat

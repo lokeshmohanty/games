@@ -398,100 +398,6 @@ try {
 		reloaded.phase === uc.phase && reloaded.alive === 5 && reloaded.order.join() === uc.order.join(),
 		`${reloaded.phase}/${reloaded.alive}`);
 
-	// ----------------------------------------------------------- liar's dice
-	//
-	// The other unrefereed game, and the one where the wrong build is the
-	// tempting one: have the host roll everybody's dice and mail each player
-	// their hand. Nobody deals here — each player rolls their own and commits
-	// before a bid is made — so what is checked is that every cup was committed
-	// to *before* the bidding, and that lifting them audits clean.
-
-	console.log("\nbots: liar's dice commits every cup before a bid");
-	await startSolo(page, "?game=lokeshmohanty%2Fliars-dice&fresh=1", "SINGLE PLAYER");
-	G = await gameScope(page, TIMEOUT);
-	await readyToClick(page);
-	// Rolled, both cups committed and collected, the clock on to "bid": a few
-	// round trips through the shell, not a fixed time. The clock collects
-	// before it moves on (lib/rounds.js), so digests read at "bid" still prove
-	// every cup was committed first. Who opens is drawn for the first game
-	// (docs/sdk-v2.md "Who starts"): when the bot opens, its bid comes first,
-	// so this waits for our turn.
-	await G.waitForFunction(() => {
-		const d = window.__game.handle.debug();
-		return (d.phase === "bid" && d.turn === window.arcade.party.self) || !!d.over;
-	}, null, { timeout: TIMEOUT }).catch(() => {});
-
-	let ld = await debug(page);
-	check("two seats, five dice each", ld.seats.length === 2 && ld.seats.every((s) => s.dice === 5), JSON.stringify(ld.seats));
-	check("both cups are committed before any bidding", ld.digests === 2, `${ld.digests}`);
-	check("we can see our own five dice", ld.myDice === 5, `${ld.myDice}`);
-	check("and nobody else's", ld.revealed === 0, `${ld.revealed}`);
-	check("the bidding is open", ld.phase === "bid", ld.phase);
-	check("ten dice on the table", ld.totalDice === 10, `${ld.totalDice}`);
-
-	const dice = await G.evaluate(() => {
-		const btns = [...document.querySelectorAll(".ld-faces button")];
-		const acts = [...document.querySelectorAll(".ld-actions button")];
-		const steps = [...document.querySelectorAll(".ld-count button")];
-		const all = [...btns, ...acts, ...steps];
-		return {
-			docWidth: document.documentElement.scrollWidth,
-			winWidth: window.innerWidth,
-			faces: btns.length,
-			minTap: all.length ? Math.min(...all.map((b) => Math.round(b.getBoundingClientRect().height))) : 0,
-			bottom: Math.round(Math.max(...[...document.querySelectorAll(".ld-actions, .ld-mine")]
-				.map((e) => e.getBoundingClientRect().bottom))),
-			ownDiceShown: document.querySelectorAll(".ld-mine > span").length,
-		};
-	});
-	check("you can bid on every face but ones", dice.faces === 5, `${dice.faces}`);
-	check("liar's dice does not scroll sideways", dice.docWidth <= dice.winWidth, `${dice.docWidth} > ${dice.winWidth}`);
-	check("every control clears 44px", dice.minTap >= 44, `${dice.minTap}px`);
-	check("nothing runs off the bottom", dice.bottom <= 844, `${dice.bottom}px`);
-	check("your own five dice are on screen", dice.ownDiceShown === 5, `${dice.ownDiceShown}`);
-
-	// Bid the minimum, then let the bot answer, until a call settles a round.
-	// The chain being tested is commit → bid → call → every cup opened →
-	// verified → somebody loses a die.
-	//
-	// Two of our own bids, then call — deliberately, rather than by any
-	// judgement of the odds. Bidding "well" here deadlocks: the minimum legal
-	// raise is always plausible, so neither side ever has a reason to call and
-	// the round runs until the phase deadline. The test wants the chain, not a
-	// good game of dice.
-	// Bounded by a deadline (two bot answers and a settle take seconds), and
-	// read where the call is first seen: a new roll clears lastCall.
-	let myBids = 0;
-	ld = await debug(page);
-	for (const end = Date.now() + 60_000; !(ld.lastCall || ld.over) && Date.now() < end; ld = await debug(page)) {
-		myBids += await G.evaluate((bidsSoFar) => {
-			const btns = [...document.querySelectorAll(".ld-actions button")];
-			const bid = btns.find((b) => b.textContent.startsWith("BID"));
-			const liar = btns.find((b) => b.textContent.includes("LIAR"));
-			if (liar && bidsSoFar >= 2) {
-				liar.click();
-				return 0;
-			}
-			if (bid && !bid.disabled) {
-				bid.click();
-				return 1;
-			}
-			if (liar) liar.click();
-			return 0;
-		}, myBids);
-		await sleep(300);
-	}
-
-	check("a call settled a round", !!ld.lastCall, JSON.stringify({ phase: ld.phase, bid: ld.bid }));
-	check("every cup was opened", ld.revealed === 2, `${ld.revealed}`);
-	check("and every one audited clean", Object.values(ld.verdicts).every((v) => v === null), JSON.stringify(ld.verdicts));
-	check("somebody lost a die", ld.seats.some((s) => s.dice === 4), JSON.stringify(ld.seats.map((s) => s.dice)));
-	check("the count that settled it was recorded", Number.isInteger(ld.lastCall?.actual), JSON.stringify(ld.lastCall));
-	// "At least", not "exactly" — the rule the whole game turns on.
-	check("the call was settled by the at-least rule",
-		!!ld.lastCall && ld.lastCall.bidderWasRight === (ld.lastCall.actual >= ld.lastCall.bid.count),
-		JSON.stringify(ld.lastCall));
-
 	// ------------------------------------------------------------- neon bid
 	//
 	// A full table — you and seven bots, the most a phone has to hold — played
@@ -574,7 +480,7 @@ try {
 	const placed = { 0: 6 };
 	const drift = [];
 	const nbSeen = {};
-	// Bounded by progress, as Battleship's volleys are: a lot takes a 3.2 s
+	// Bounded by progress: a lot takes a 3.2 s
 	// show and the test's own 1.2 s pause, more on a slow runner, so a count
 	// of polls ran short there. The fault would be a lot that never settles,
 	// so progress is a lot settled or a new one opened (not a phase change: a
@@ -703,241 +609,9 @@ try {
 		check("neon bid · a hot game's end table marks the hot colour's column, and says why", table.over && table.hot === table.want && /hot colour/.test(table.label), JSON.stringify(table));
 	}
 
-	// ------------------------------------------------------------ battleship
-	//
-	// The game the plumbing exists for. What is checked here is the whole chain
-	// end to end — both fleets committed before a shot, both firing in the same
-	// round, each player answering for its own board, both fleets opened at the
-	// end and every answer re-checked. The last check is the one that matters:
-	// a game rigged to answer dishonestly must be *caught*, or the commitment is
-	// decoration.
-
-	console.log("\nbots: battleship commits, fires and audits");
-	await startSolo(page, "?game=lokeshmohanty%2Fbattleship&fresh=1", "SINGLE PLAYER");
-	G = await gameScope(page, TIMEOUT);
-	await readyToClick(page);
-	// The game says ready before its first round is dealt: wait for the round,
-	// not one look (a loaded runner caught it still "waiting").
-	await G.waitForFunction(() => window.__game?.handle?.debug?.()?.phase !== "waiting", null, { timeout: 10_000 }).catch(() => {});
-
-	let bs = await debug(page);
-	check("it opens on placement", bs.phase === "place", bs.phase);
-	check("a fleet is already laid out to commit", bs.myFleetCells === 12, `${bs.myFleetCells}`);
-	check("nothing is committed yet", !bs.committed && bs.digests === 0);
-
-	// Mobile-first, asserted: placement is one board and it should own the screen.
-	const place = await G.evaluate(() => {
-		const grids = [...document.querySelectorAll(".bs-grid")].filter((g) => g.offsetParent);
-		const box = grids[0]?.getBoundingClientRect();
-		const cell = grids[0]?.querySelector(".bs-cell")?.getBoundingClientRect();
-		const btns = [...document.querySelectorAll(".bs-ship, .bs-actions .neon-btn")]
-			.map((b) => Math.round(b.getBoundingClientRect().height));
-		return {
-			docWidth: document.documentElement.scrollWidth,
-			winWidth: window.innerWidth,
-			visibleGrids: grids.length,
-			w: Math.round(box?.width ?? 0),
-			bottom: Math.round(box?.bottom ?? 0),
-			cell: Math.round(cell?.width ?? 0),
-			minBtn: btns.length ? Math.min(...btns) : 0,
-		};
-	});
-	check("only your own board is shown while placing", place.visibleGrids === 1, `${place.visibleGrids}`);
-	check("placing does not scroll the page sideways", place.docWidth <= place.winWidth, `${place.docWidth} > ${place.winWidth}`);
-	check("the placement board fits the phone", place.w > 200 && place.w <= 390, `${place.w}px`);
-	check("its squares are big enough to tap", place.cell >= 30, `${place.cell}px`);
-	check("every control clears 44px", place.minBtn >= 44, `${place.minBtn}px`);
-
-	await G.locator("button", { hasText: "COMMIT FLEET" }).click();
-	await G.waitForFunction(() => window.__game.handle.debug().phase === "fire", null, { timeout: TIMEOUT });
-	bs = await debug(page);
-	check("both fleets are committed before a shot is fired", bs.digests === 2, `${bs.digests}`);
-	check("no shot has been fired yet", bs.shotsAtMe === 0 && bs.shotsAtThem === 0);
-
-	const battle = await G.evaluate(() => ({
-		visibleGrids: [...document.querySelectorAll(".bs-grid")].filter((g) => g.offsetParent).length,
-		bottom: Math.round(Math.max(...[...document.querySelectorAll(".bs-grid")]
-			.filter((g) => g.offsetParent).map((g) => g.getBoundingClientRect().bottom))),
-		docWidth: document.documentElement.scrollWidth,
-		winWidth: window.innerWidth,
-	}));
-	check("both boards are on screen once the shooting starts", battle.visibleGrids === 2, `${battle.visibleGrids}`);
-	check("both boards fit the phone", battle.bottom <= 844 && battle.docWidth <= battle.winWidth, JSON.stringify(battle));
-
-	// The last shot on each board is marked: two volleys by hand, each square
-	// we fire at checked against the mark on their board, and the bot's
-	// latest shot against the mark on ours. One mark a board, never two.
-	/** The squares marked as the last shot: { theirs: [[r, c]…], mine: […] }. */
-	const lastMarks = () => G.evaluate(() => Object.fromEntries(["theirs", "mine"].map((b) => [b, [...document.querySelectorAll(`[data-board="${b}"] .bs-cell.last`)].map((c) => [+c.dataset.r, +c.dataset.c])])));
-	let marksOk = true;
-	let marksSeen = "";
-	for (let v = 1; v <= 2; v++) {
-		await G.waitForFunction(() => window.__game.handle.debug().phase === "fire", null, { timeout: TIMEOUT });
-		const at = await G.evaluate(() => {
-			const at = window.battleshipRules.botTarget(window.__game.handle.debug().theirBoard);
-			document.querySelector(`[data-board="theirs"] .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]`).click();
-			return at;
-		});
-		await G.waitForFunction((v) => {
-			const d = window.__game.handle.debug();
-			return d.shotsAtThem === v && d.shotsAtMe === v;
-		}, v, { timeout: TIMEOUT });
-		const d = await debug(page);
-		const marks = await lastMarks();
-		marksSeen += ` volley ${v}: fired ${at}, marks ${JSON.stringify(marks)}, at us ${JSON.stringify(d.myBoard.map((s) => s.at))};`;
-		marksOk &&= JSON.stringify(marks.theirs) === JSON.stringify([at]) && JSON.stringify(marks.mine) === JSON.stringify([d.myBoard.at(-1).at]);
-	}
-	check("the last shot is marked on each board: ours where we fired, theirs where the bot did", marksOk, marksSeen);
-
-	// Play it out, using the game's own targeting so a game actually ends.
-	//
-	// Bounded by progress, not by a count of polls. A volley takes the game's
-	// 900ms resolve phase however fast we click, and a game runs from ~15
-	// volleys to all 64 squares: 33 typically, 43 or more about one game in
-	// eighty. A budget of 300 polls was ~44 volleys, so that tail failed with
-	// both fleets one square from sunk (CI run 43898412610: 43 volleys, 11/11).
-	// The real fault would be a volley that never comes, and that is what the
-	// stall bounds: the bot answers at once, and we click on every poll.
-	const STALL = 20_000;
-	const fireStart = Date.now();
-	let last = { volleys: -1, at: Date.now() };
-	for (;;) {
-		const d = await debug(page);
-		if (d.over) break;
-		const volleys = Math.max(d.shotsAtMe, d.shotsAtThem);
-		if (volleys !== last.volleys) last = { volleys, at: Date.now() };
-		else if (Date.now() - last.at > STALL) break;
-		if (d.phase === "fire") {
-			await G.evaluate(() => {
-				const d = window.__game.handle.debug();
-				// SDK v2 (no NeonArcade in the frame): the rules are window.battleshipRules.
-				const at = (window.battleshipRules ?? window.NeonArcade.battleshipRules).botTarget(d.theirBoard);
-				if (!at) return;
-				const cell = document.querySelector(`.bs-grid .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]`);
-				if (cell && !cell.disabled) cell.click();
-			});
-		}
-		await sleep(130);
-	}
-	// Then both fleets are opened and each digest verified (a round trip to
-	// the shell), so wait for the audits rather than for a fixed time.
-	await G.waitForFunction(() => {
-		const d = window.__game.handle.debug();
-		return d.over && d.fleetsRevealed === 2 && Object.keys(d.audits).length === 2;
-	}, null, { timeout: 10_000 }).catch(() => {});
-	bs = await debug(page);
-	// Everything a failure here needs to tell a slow game from a stuck one.
-	const fought = JSON.stringify({
-		phase: bs.phase, over: bs.over, volleys: `${bs.shotsAtThem} by us, ${bs.shotsAtMe} at us`,
-		hits: `${bs.hitsOnThem} on them, ${bs.hitsOnMe} on us (of 12)`,
-		seconds: Math.round((Date.now() - fireStart) / 1000), sinceLastVolley: Math.round((Date.now() - last.at) / 1000),
-		revealed: bs.fleetsRevealed, audits: bs.audits,
-	});
-	check("the game reaches a result", !!bs.over, fought);
-	check("both sides fired the same number of volleys", bs.shotsAtMe === bs.shotsAtThem, fought);
-	check("the loser's fleet is fully sunk", bs.hitsOnThem === 12 || bs.hitsOnMe === 12, fought);
-	check("both fleets were revealed", bs.fleetsRevealed === 2, fought);
-	check("and both audited clean", Object.keys(bs.audits).length === 2 && Object.values(bs.audits).every((a) => a === null), fought);
-	check("the phase leaves the firing state", bs.phase === "over", fought);
-	if (bs.over?.winner !== undefined) await resultReached(page, "lokeshmohanty/battleship", bs.over.winner === (await selfOf(page)));
-	const endMarks = await lastMarks();
-	check("…the final volley still marked, one a board", endMarks.theirs.length === 1 && endMarks.mine.length === 1, endMarks);
-	// NEW GAME: fresh boards and no mark left over from the last one.
-	await G.evaluate(() => [...document.querySelectorAll(".bs-actions button")].find((b) => b.textContent === "NEW GAME").click());
-	await G.waitForFunction(() => window.__game.handle.debug().phase === "place", null, { timeout: TIMEOUT });
-	const newMarks = await lastMarks();
-	check("…and NEW GAME clears them", !newMarks.theirs.length && !newMarks.mine.length, newMarks);
-
-	// The claim, tested by breaking it: a fleet that does not match the answers
-	// given must fail the audit. This is done against the real helper rather
-	// than a mock, because the digest and the answer-replay are two separate
-	// checks and only both together make the game honest.
-	const caught = await G.evaluate(async () => {
-		const R = window.battleshipRules ?? window.NeonArcade.battleshipRules;
-		const honestFleet = R.randomFleet();
-		const hits = new Set();
-		const answers = [];
-		for (let r = 0; r < 8; r++) {
-			for (let c = 0; c < 8; c++) {
-				const a = R.answerShot(honestFleet, hits, r, c);
-				if (a.hit) hits.add(R.key(r, c));
-				answers.push({ at: [r, c], hit: a.hit, sunk: a.sunk });
-			}
-		}
-		// Deny one real hit — the cheat a player would actually try.
-		const lied = answers.map((a) => (a.hit && !a.sunk ? { ...a, hit: false, sunk: null } : a));
-		return {
-			honest: R.auditAnswers(honestFleet, answers) === null,
-			lieCaught: R.auditAnswers(honestFleet, lied) !== null,
-		};
-	});
-	check("an honest board passes the audit in the page", caught.honest);
-	check("denying a hit is caught by the audit in the page", caught.lieCaught);
-
-	// -------------------------------------------------------- light cycles
-	//
-	// The busiest thing here: eight riders, a tick every 100ms, and the host
-	// simulating every bot. What is checked is that a round actually *ends* —
-	// a space-filling bot that never crashes and never gets cornered would
-	// leave a round running forever, and on a phone that is a hot battery
-	// rather than a game.
-
-	console.log("\nbots: light cycles runs a whole round on a phone");
-	await page.goto(url("?game=lokeshmohanty%2Flight-cycles&fresh=1"));
-	await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click();
-	await setPlayers(page, 4);
-	await page.locator("button", { hasText: "START GAME" }).first().click();
-	await page.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
-	G = await gameScope(page, TIMEOUT);
-	await readyToClick(page);
-	// The frame is up before the host's first view reaches it (riders: none).
-	await G.waitForFunction(() => window.__game.handle.debug().riders.length === 4, null, { timeout: TIMEOUT }).catch(() => {});
-
-	let lc = await debug(page);
-	check("four riders took the arena", lc.riders.length === 4, `${lc.riders.length}`);
-	check("three of them are bots", lc.riders.filter((r) => r.id.startsWith("bot_")).length === 3);
-	check("nobody starts on top of anybody", new Set(lc.riders.map((r) => `${r.c},${r.r}`)).size === 4);
-
-	// It opens on a countdown rather than throwing everyone straight into a
-	// wall before they have found their thumbs.
-	check("a round opens with a countdown, not a race", lc.countdown > 0 && !lc.racing, JSON.stringify({ c: lc.countdown, r: lc.racing }));
-
-	await G.waitForFunction(() => window.__game.handle.debug().racing, null, { timeout: TIMEOUT });
-	const wallsAtStart = (await debug(page)).walls;
-	await G.waitForFunction((w) => window.__game.handle.debug().walls > w, wallsAtStart, { timeout: 10_000 }).catch(() => {});
-	lc = await debug(page);
-	check("walls are being laid down", lc.walls > wallsAtStart, `${wallsAtStart} -> ${lc.walls}`);
-
-	const arena = await G.evaluate(() => {
-		const box = document.querySelector(".lc-arena").getBoundingClientRect();
-		const zones = [...document.querySelectorAll(".lc-zone")].map((z) => Math.round(z.getBoundingClientRect().width));
-		return {
-			docWidth: document.documentElement.scrollWidth,
-			winWidth: window.innerWidth,
-			w: Math.round(box.width),
-			h: Math.round(box.height),
-			bottom: Math.round(box.bottom),
-			zones,
-		};
-	});
-	check("the arena does not scroll the page sideways", arena.docWidth <= arena.winWidth, `${arena.docWidth} > ${arena.winWidth}`);
-	check("the arena fits the phone", arena.w <= 390 && arena.bottom <= 844, JSON.stringify(arena));
-	// Steering is the whole interface, so each half has to be a real target.
-	check("both steering halves are wide enough to hit", arena.zones.length === 2 && Math.min(...arena.zones) >= 100, JSON.stringify(arena.zones));
-
-	// The round must reach a result on its own.
-	await G.waitForFunction(() => window.__game.handle.debug().racing === false, null, { timeout: 60_000 });
-	lc = await debug(page);
-	check("the round ends by itself", lc.racing === false);
-	check("at most one rider is left standing", lc.riders.filter((r) => r.alive).length <= 1, `${lc.riders.filter((r) => r.alive).length}`);
-	check("somebody scored, or everybody crashed",
-		lc.winner === null || lc.riders.some((r) => r.wins === 1),
-		JSON.stringify({ winner: lc.winner, wins: lc.riders.map((r) => r.wins) }));
-	await resultReached(page, "lokeshmohanty/light-cycles", lc.winner === (await selfOf(page)));
-
 	// -------------------------------------------------------- bubble rush
 	//
-	// The other ticking game, and the one where a tap is judged on the phone
+	// A ticking game, and the one where a tap is judged on the phone
 	// that made it (Lokesh, 2026-11-21): the phone pops the bubble and scores
 	// it at once, then tells the host which bubble and when, and the host
 	// scores it the same way. Checked here as a person plays it — a real
@@ -2083,10 +1757,10 @@ try {
 		check("…START GAME plays it against one bot", (await q.evaluate(() => window.__party.room.getMembers().length)) === 2);
 
 		// A one-seat game alone: Players 1, no bots.
-		await q.goto(url("?game=lokeshmohanty%2Flight-cycles&fresh=1&mode=bots"));
+		await q.goto(url("?game=neon-survival-mp&fresh=1&mode=bots"));
 		await q.locator(".quick-table").waitFor({ timeout: TIMEOUT });
 		t = await tableNow();
-		check("Light Cycles: Players 1 is just you (playing alone stays possible), − off", t.n === 1 && t.minus === true && t.says === "Just you" && t.members.length === 1, JSON.stringify({ n: t.n, says: t.says }));
+		check("Neon Survival: Players 1 is just you (playing alone stays possible), − off", t.n === 1 && t.minus === true && t.says === "Just you" && t.members.length === 1, JSON.stringify({ n: t.n, says: t.says }));
 		check("…its bot seats are BOT or ONLINE: no PERSON (not a same-device game)", (await (async () => {
 			await setPlayers(q, 2);
 			const s = (await tableNow()).seats[1];
@@ -2942,7 +2616,7 @@ try {
 		check("the same table again (a card's tap): straight into play, 6-player board, two teams of three", v.phase === "play" && v.board === 6 && v.mode === "trios" && v.teams.join() === "0,1,0,1,0,1", JSON.stringify({ phase: v.phase, board: v.board, mode: v.mode }));
 	}
 
-	// --------------------------------------------- card games: glowdown
+	// --------------------------------------------------------- card games
 	//
 	// lokeshmohanty/card-games, a repository of its own. Until the registry
 	// lists a game, its block skips, saying so (`pinned`, above).
@@ -2976,29 +2650,6 @@ try {
 	const press = (F, sel) => F.evaluate((sel) => document.querySelector(sel).click(), sel);
 	const cardView = (F) => F.evaluate(() => window.__game.handle.debug());
 
-	/** Play Glowdown on this phone as a careless person would, to the end; every event seen is kept in `v.seen` (a view keeps only the last 12). */
-	async function glowdownToEnd(F, ms = 300_000) {
-		let v = await cardView(F);
-		const seen = new Map();
-		for (const end = Date.now() + ms; v.phase !== "over" && Date.now() < end; v = await cardView(F)) {
-			for (const e of v.log) seen.set(e.n, e);
-			if (!v.myTurn) {
-				await sleep(150);
-				continue;
-			}
-			if (v.legal.length) {
-				await press(F, `.gd-card[data-card="${v.legal[0]}"]`);
-				const pick = (await cardView(F)).picking;
-				if (pick) await press(F, ".gd-pick");
-			} else if (v.drawn != null) await press(F, ".gd-btn:not(.go)");
-			else await press(F, ".gd-draw");
-			await F.waitForFunction((n) => window.__game.handle.debug().last?.n !== n, v.last?.n, { timeout: TIMEOUT }).catch(() => {});
-		}
-		for (const e of v.log) seen.set(e.n, e);
-		v.seen = [...seen.values()].sort((a, b) => a.n - b.n);
-		return v;
-	}
-
 	/** Keep `value` in a community game's storage on this phone (what it reads in `init.storage`), before it opens. */
 	const keepOnPhone = async (p, id, value) => {
 		if (!p.url().startsWith(SITE.base)) await p.goto(url("./"));
@@ -3022,49 +2673,6 @@ try {
 		}
 		await press(F, change);
 		return F.evaluate((sel) => document.querySelector(sel).textContent, line);
-	}
-
-	console.log("\nbots: glowdown, one person and three bots: straight in, to the end, CHANGE the next game's rules, PLAY AGAIN on them");
-	if (pinned("glowdown")) {
-		G = await openCards(page, "glowdown", 4);
-		let v = await cardView(G);
-		const self = await selfOf(page);
-		check("four seats: this phone and three bots; no setup (only the first time, and only for friends): dealt at once, no house rules", v.seats.length === 4 && v.seats[v.you] === self && v.seats.filter((id) => id.startsWith("bot_")).length === 3 && v.phase === "play" && Object.values(v.house).every((x) => x === false), JSON.stringify({ seats: v.seats, phase: v.phase, house: v.house }));
-		const opener = v.opener;
-		const up = await G.evaluate((id) => /^\d$/.test(window.glowdownRules.DECK[id].f), v.top);
-		check("the deal: five each from our own deck, a number turned up, this phone's own hand only", v.counts.every((n) => n === 5) && v.hand.length === 5 && up && v.hands === null);
-		await phoneSizes(page, G, "glowdown, the table");
-		v = await glowdownToEnd(G);
-		check("the game ends", v.phase === "over", JSON.stringify(v.counts));
-		const plays = v.seen.filter((e) => (e.kind === "play" || e.kind === "jump") && e.seat !== v.you);
-		check("the bots played their own cards", plays.length > 0 || v.winner === v.you, JSON.stringify(v.seen.slice(-4)));
-		await resultReached(page, "lokeshmohanty/glowdown", v.winner === v.you);
-		const said = await changeNext(page, G, { line: ".gd-next", change: ".gd-next-change", picks: ['.gd-next button[data-rule="stack"]', '.gd-next button[data-rule="snap"]'] });
-		check("CHANGE at the end: the next game with Stack sparks and Snap", said.startsWith("Next game: Stack sparks, Snap"), said);
-		const kept = await keptOnPhone(page, "glowdown", (k) => k.house?.stack === true);
-		check("…kept on this phone for a one-tap start", kept.house?.stack === true && kept.house?.snap === true, JSON.stringify(kept));
-		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
-		await G.waitForFunction(() => window.__game.handle.debug().match === 2, null, { timeout: TIMEOUT });
-		v = await cardView(G);
-		check("PLAY AGAIN: dealt at once on the rules picked for it, the next seat opens", v.phase === "play" && v.house.stack && v.house.snap && !v.house.pass && v.opener === (opener + 1) % 4, JSON.stringify({ phase: v.phase, house: v.house, opener, now: v.opener }));
-	}
-
-	console.log("\nbots: glowdown, one person and one bot, on the rules kept on the phone: a bot left on turn by its own card plays on");
-	if (pinned("glowdown")) {
-		const ctx = await newContext();
-		const p = await ctx.newPage();
-		await keepOnPhone(p, "glowdown", { house: { drawUntil: true, stack: false, snap: false, pass: false } });
-		const F = await openCards(p, "glowdown", 2);
-		const first = await cardView(F);
-		check("a one-tap start deals at once with the rules kept on the phone (draw until you can play)", first.phase === "play" && first.house.drawUntil === true && !first.house.stack, JSON.stringify(first.house));
-		// An ECHO gives the bot another go, and a drawn card that plays keeps it on turn.
-		const v = await glowdownToEnd(F);
-		// The bot's own moves, in order (a penalty is the victim's, not a move).
-		const moves = v.seen.filter((e) => e.kind !== "penalty" && e.kind !== "deal");
-		const again = moves.some((e, i) => i && e.seat !== v.you && e.seat === moves[i - 1].seat);
-		check("the game ends, the bot never stuck on its turn", v.phase === "over", JSON.stringify({ counts: v.counts, turn: v.turn, last: v.last }));
-		check(`the bot moved twice running (a drawn card played, or an ECHO) at least once in ${moves.length} moves, or the game was short`, again || moves.length < 20, JSON.stringify(moves.slice(-8)));
-		await ctx.close();
 	}
 
 	// ------------------------------------------------- card games: 29
@@ -3236,7 +2844,7 @@ try {
 			else check("Ludo: a colour picked earlier on this device is your seat's (yard, start, home column, tokens), the bot's another", v.colors[v.you] === 3 && v.colors.length === 2 && v.colors[1 - v.you] !== 3, JSON.stringify({ you: v.you, colors: v.colors }));
 		}
 		{
-			// Connect 4's two sides and Light Cycles' riders: told apart by a
+			// Connect 4's two sides and Neon Survival's ships: told apart by a
 			// mark as well as a colour (review, 2026-11-24: Neon's yellow and
 			// green are 1.4 apart under deuteranopia).
 			await page.goto(url("?game=connect4&fresh=1&mode=bots&start=1"));
@@ -3246,18 +2854,17 @@ try {
 			const c4 = await debug(page);
 			check("Connect 4: each side's discs carry their own mark (solid, ring), not only a colour", Array.isArray(c4.marks) && c4.marks.length === 2 && c4.marks[0] !== c4.marks[1], JSON.stringify(c4.marks));
 		}
-		if (pinned("light-cycles")) {
-			// Three riders, from the table (played alone it is one).
-			await page.goto(url("?game=lokeshmohanty%2Flight-cycles&fresh=1"));
-			await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click();
+		{
+			// Three ships, from the table (played alone it is one).
+			await page.goto(url("?game=neon-survival-mp&fresh=1&mode=bots"));
+			await page.locator(".quick-table").waitFor({ timeout: TIMEOUT });
 			await setPlayers(page, 3);
 			await page.locator(".quick-table button", { hasText: "START GAME" }).first().click();
 			await page.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
 			G = await gameScope(page, TIMEOUT);
-			await G.waitForFunction(() => window.__game.handle.debug()?.riders?.length === 3, null, { timeout: TIMEOUT });
-			const lc = await debug(page);
-			if (!Array.isArray(lc.colors)) console.log("  skip Light Cycles draws no seat colours yet (the registry's pin predates player colours)");
-			else check("Light Cycles: every rider's head and trail its own pattern, not only a colour", Array.isArray(lc.patterns) && new Set(lc.patterns).size === lc.riders.length, JSON.stringify(lc.patterns));
+			await G.waitForFunction(() => Object.keys(window.__game.handle.debug()?.shapes ?? {}).length === 3, null, { timeout: TIMEOUT });
+			const ns = await debug(page);
+			check("Neon Survival: every ship its own shape, not only a colour", new Set(Object.values(ns.shapes)).size === 3, JSON.stringify(ns.shapes));
 		}
 		await page.evaluate(() => (localStorage.removeItem("neon.colors"), localStorage.removeItem("neon.color")));
 	}

@@ -326,7 +326,7 @@
 	// once they are loaded, the theme is announced again (`theme.set`, the
 	// same values), so a canvas that drew text in the fallback font redraws,
 	// and a `resize` is dispatched, so a game that measured its layout in the
-	// fallback font (Light Cycles sizes its board from text heights) measures
+	// fallback font (a board sized from the room its text leaves) measures
 	// again.
 	// The frame still fetches nothing: the fonts arrive as data.
 	addEventListener("message", (e) => {

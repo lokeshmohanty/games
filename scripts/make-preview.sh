@@ -4,7 +4,7 @@
 #   scripts/make-preview.sh connect4
 #   scripts/make-preview.sh all --width 600
 #   scripts/make-preview.sh five-in-a-row --gif ../web-games/five-in-a-row/preview.gif
-#   scripts/make-preview.sh glowdown --gif ../card-games/glowdown/preview.gif
+#   scripts/make-preview.sh rummy --gif ../card-games/rummy/preview.gif
 #
 # Drives the game in a real browser (scripts/preview.mjs), converts the
 # recording to a gif in a temporary folder, and writes the portal's files from
@@ -47,8 +47,8 @@ profile_for() {
     # An upright 460x760 frame, still between moves.
     ludo) echo "360 12 medium" ;;
     # The card games (lokeshmohanty/card-games): upright 420x760 phone frames.
-    # Glowdown's and 29's many card faces made 2 MB gifs at 360px/10fps/medium.
-    glowdown|twenty-nine|bridge|rummy) echo "320 8 low" ;;
+    # The card games' many card faces made 2 MB gifs at 360px/10fps/medium.
+    twenty-nine|bridge|rummy) echo "320 8 low" ;;
     guess-what) echo "360 10 medium" ;;
     # Locale (rajarshi99/locale-chess): an upright 420x760 frame, a still board between moves.
     locale) echo "360 10 medium" ;;
