@@ -586,28 +586,26 @@ const GAMES = {
 		peers: 2,
 		seconds: 16,
 		async play([a, b], seconds) {
-			// The game disables the chat box for whoever is drawing, so that — not
-			// the word display, which shows prompt text to both — is what tells the
-			// two roles apart.
-			//
-			// It only tells them apart once the round is actually under way: the
-			// "choosing" phase disables the box on BOTH pages for a couple of
-			// seconds, and sampling during it picks a side by coin-flip and then
-			// tries to type into the drawer's disabled box. Wait for a page to
-			// really be able to guess rather than guessing ourselves.
+			// Framed (SDK v2): the game's DOM is in each page's game frame.
+			const F = new Map([[a, await gameScope(a, 20_000)], [b, await gameScope(b, 20_000)]]);
+			// The first game opens on the host's word-set picker (START), then
+			// the drawer picks one of three words: press them, off camera's worth.
+			for (let end = Date.now() + 30_000; Date.now() < end; await sleep(200)) {
+				const phases = await Promise.all([a, b].map((p) => F.get(p).evaluate(() => window.__game.handle.debug().phase).catch(() => null)));
+				if (phases.every((x) => x === "drawing")) break;
+				for (const p of [a, b]) await F.get(p).evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click()).catch(() => {});
+			}
+			// The game disables the chat box for whoever is drawing, so that is
+			// what tells the two roles apart, once the round is under way.
 			const guesser = await Promise.race(
 				[a, b].map(async (page) => {
-					await page.waitForFunction(
-						() => document.querySelector("#chat-input")?.disabled === false,
-						null,
-						{ timeout: 30_000 },
-					);
+					await F.get(page).waitForFunction(() => document.querySelector("#chat-input")?.disabled === false, null, { timeout: 30_000 });
 					return page;
 				}),
 			);
 			const drawer = guesser === a ? b : a;
 
-			const box = await drawer.locator("#board").boundingBox();
+			const box = await F.get(drawer).locator("#board").boundingBox();
 			if (box) {
 				// A few strokes: a big loop, then two short slashes.
 				const strokes = [
@@ -632,8 +630,8 @@ const GAMES = {
 			}
 			// The guesser types — the chat is the point of this game's preview.
 			for (const guess of ["is it a face?", "a balloon?"]) {
-				await guesser.locator("#chat-input").fill(guess);
-				await guesser.locator("#chat-send").click();
+				await F.get(guesser).locator("#chat-input").fill(guess);
+				await F.get(guesser).locator("#chat-send").click();
 				await sleep(900);
 			}
 			await sleep(Math.max(0, seconds * 1000 - 8000));

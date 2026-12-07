@@ -749,6 +749,14 @@ const GAMES = {
 			[host, H, "host"],
 			[guest, U, "guest"],
 		];
+		// The first game opens on the host's word-set picker (START), then the
+		// drawer picks one of three words (or the 12 s pass).
+		const dgPast = (F) => F.evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click());
+		for (const end = Date.now() + TIMEOUT; Date.now() < end; await sleep(200)) {
+			if ((await debug(H)).phase === "drawing" && (await debug(U)).phase === "drawing") break;
+			await dgPast(H);
+			await dgPast(U);
+		}
 		await until(H, () => window.__game.handle.debug().phase === "drawing");
 		await until(U, () => window.__game.handle.debug().phase === "drawing");
 		const drawerIsHost = (await debug(H)).drawerId === (await H.evaluate(() => window.arcade.party.self));
@@ -758,7 +766,7 @@ const GAMES = {
 			// The drawer's board, tools and chat all on screen, the board a real size.
 			const boardH = () => F.evaluate(() => Math.round(document.getElementById("board").getBoundingClientRect().height));
 			await audit(pg, F, "draw-guess", `${drawer ? "drawing" : "guessing"} (${who})`, {
-				min: drawer ? 10 : 12, // six pens, three brushes, CLEAR; the guesser's field and SEND too
+				min: drawer ? 10 : 2, // the drawer's toolbar (inks, sizes, eraser, fill, undo, CLEAR); a guesser's field and SEND
 				fit: ["#board, #tools, #chat-area", 3],
 				extra: async () => ((await boardH()) >= 180 ? null : { boardH: await boardH() }),
 			});
@@ -771,7 +779,11 @@ const GAMES = {
 			if (d.phase === "gameover") break;
 			if (d.phase === "reveal" && !revealed) {
 				revealed = true;
-				for (const [pg, F, who] of both) await audit(pg, F, "draw-guess", `the reveal (${who})`, { min: 10 });
+				for (const [pg, F, who] of both) await audit(pg, F, "draw-guess", `the reveal (${who})`, { min: 0 }); // the word and the scoreboard: nothing to press
+			}
+			if (d.phase === "choosing") {
+				await dgPast(H);
+				await dgPast(U);
 			}
 			if (d.phase === "drawing") {
 				const self = await H.evaluate(() => window.arcade.party.self);

@@ -76,6 +76,22 @@ const COMMUNITY = ["draw-guess", "sudoku"];
 const gid = (g) => (COMMUNITY.includes(g) ? `lokeshmohanty/${g}` : g);
 /** The page's game frame, once its game is up (scripts/serve.mjs). */
 const inGame = (page) => gameFrame(page, TIMEOUT);
+/**
+ * Draw & Guess's first game opens on the host's word-set picker (START), and
+ * each round on the drawer's three words: press whichever is on `pages`,
+ * until somebody draws (or `ms` pass).
+ */
+async function dgToDrawing(pages, ms = TIMEOUT) {
+	for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) {
+		for (const p of pages) {
+			const f = await frameNow(p);
+			if (!f) continue;
+			if ((await f.evaluate(() => window.__game.handle?.debug?.()?.phase).catch(() => null)) === "drawing") return true;
+			await f.evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click()).catch(() => {});
+		}
+	}
+	return false;
+}
 /** The page's game frame right now, or null — for polling. */
 async function frameNow(page) {
 	for (const f of page.frames()) {
@@ -963,6 +979,7 @@ try {
 
 		// Draw & guess: lines on the canvas, then whoever is not drawing reloads.
 		check("draw & guess: both mount it", await play("draw-guess"));
+		await dgToDrawing([h, g]);
 		r = await until((a) => a.phase === "drawing" && !!a.drawerId, 20_000);
 		check("draw & guess: somebody is drawing", r.ok, show(r));
 		const drawer = r.last?.[0].drawerId === ids.host ? h : g;
@@ -1292,6 +1309,7 @@ try {
 		// Draw & guess: the clock goes on under the heir.
 		t = await trio("draw-guess", everyone);
 		check("draw & guess: (three in, the game up)", t.up);
+		await dgToDrawing([t.h, t.a, t.b]); // past the host's word sets and the first word
 		await (await inGame(t.b)).waitForFunction(() => ["choosing", "drawing"].includes(window.__game.handle.debug().phase), null, { timeout: TIMEOUT });
 		await goes(t, "draw-guess", "draw & guess");
 		const drawing = await (await inGame(t.a))
