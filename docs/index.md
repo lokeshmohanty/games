@@ -990,8 +990,10 @@ seat a shape or mark as well (each game's `debug()` reports `shapes`,
 - **Connect 4** — two fixed sides, red (Team A) and yellow (Team B), stay the
   sides in the rules; each side's discs are its player's own colour, and the
   HUD names it ("◎ BLUE", "Blue to move"). Red's discs are solid, yellow's
-  have a hollow centre (added 2026-11-24; the last move's ring and dot read
-  over both). Decided: the full palette rather
+  have a hollow centre (added 2026-11-24). The last move's cell has its edge
+  drawn in the disc's own colour, as Tic Tac Toe's (2026-12-07, Lokesh: the
+  ring and dot over the disc felt intrusive; Five in a Row likewise; Neon
+  Fission and Battleship already did). Decided: the full palette rather
   than a choice between red and yellow, so one picker means the same thing in
   every game; nobody picking keeps red and yellow; `first` already decides
   who opens, so nothing in the rules hangs on the hue.
