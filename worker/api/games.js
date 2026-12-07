@@ -10,6 +10,7 @@
 export const GAMES = Object.assign(Object.create(null), {
 	"connect4": "duel",
 	"lokeshmohanty/battleship": "duel",
+	"lokeshmohanty/bridge": "teams",
 	"lokeshmohanty/bubble-rush": "ffa",
 	"lokeshmohanty/draw-guess": "ffa",
 	"lokeshmohanty/five-in-a-row": "ffa",
@@ -18,6 +19,7 @@ export const GAMES = Object.assign(Object.create(null), {
 	"lokeshmohanty/liars-dice": "ffa",
 	"lokeshmohanty/light-cycles": "ffa",
 	"lokeshmohanty/ludo": "ffa",
+	"lokeshmohanty/rummy": "ffa",
 	"lokeshmohanty/snakes-and-ladders": "ffa",
 	"lokeshmohanty/sudoku": "ffa",
 	"lokeshmohanty/twenty-nine": "teams",
@@ -53,6 +55,7 @@ export const KINDS = Object.assign(Object.create(null), {
 export const TITLES = Object.assign(Object.create(null), {
 	"connect4": "Connect 4",
 	"lokeshmohanty/battleship": "Battleship",
+	"lokeshmohanty/bridge": "Bridge",
 	"lokeshmohanty/bubble-rush": "Bubble Rush",
 	"lokeshmohanty/draw-guess": "Draw & Guess",
 	"lokeshmohanty/five-in-a-row": "Five in a Row",
@@ -61,6 +64,7 @@ export const TITLES = Object.assign(Object.create(null), {
 	"lokeshmohanty/liars-dice": "Liar's Dice",
 	"lokeshmohanty/light-cycles": "Light Cycles",
 	"lokeshmohanty/ludo": "Ludo",
+	"lokeshmohanty/rummy": "Rummy",
 	"lokeshmohanty/snakes-and-ladders": "Snakes & Ladders",
 	"lokeshmohanty/sudoku": "Sudoku",
 	"lokeshmohanty/twenty-nine": "29",
