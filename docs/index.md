@@ -81,19 +81,21 @@ game is starred (☆, `lib/stats.js`) and given feedback (💬) only from
 inside it, at the party's top right beside PARTY (2026-11-14; a star on the
 cards was tried on 2026-11-15 and taken out the next day, Lokesh: "Only
 inside games"); a contributor or a collection is starred on its own page.
-Every star lands in My Games at once. **One tap on a card starts the game
-against bots** (Lokesh, 2026-11-21: "directly take to the single-player game
-page … this prevents the delay the user has to face waiting for party
-creation"): `./?game=<id>&fresh=1&mode=bots&start=1` (`lib/portal.js`
-`tapLink`), the game's remembered table at once with no room server (see
-[The party API](#the-party-api), "One tap, and PLAY WITH FRIENDS"). A
-one-device game (Undercover) starts at once too (`&start=1`, no bots); a
-people-only game (Draw & Guess) has no bots to start against and opens
-straight on its lobby with friends (`&mode=friends`). The card's SINGLE
-PLAYER and a Recently played chip take the same address. (On 2026-11-18 a
-tap became one: it used to take two on a phone, the first only showing the
-card's two buttons; from then until 2026-11-21 it opened the game's party
-screen.) The buttons, SINGLE PLAYER and MULTI-PLAYER, show on hover with a
+Every star lands in My Games at once. **One tap on a card opens the game's
+table** (Lokesh, 2026-12-06: "the game page should open where the user can
+select the number of players (bots/same device/online)"):
+`./?game=<id>&fresh=1&mode=bots` (`lib/portal.js` `tapLink`), hosted with no
+room server so it is up at once, set as that game was last played — how
+many play, and whether each seat is a BOT, a PERSON beside you or a friend
+ONLINE — then START GAME (see [The party API](#the-party-api), "The quick
+table"). A one-device game (Undercover) starts at once (it takes its names
+itself); a people-only game (Draw & Guess) has no bots and opens straight
+on its lobby with friends (`&mode=friends`). The card's SINGLE PLAYER and a
+Recently played chip take the same address. (On 2026-11-18 a tap became
+one: it used to take two on a phone, the first only showing the card's two
+buttons; from then until 2026-11-21 it opened the game's party screen, and
+from 2026-11-21 to 2026-12-06 it started the remembered table at once,
+`&start=1`.) The buttons, SINGLE PLAYER and MULTI-PLAYER, show on hover with a
 mouse, on keyboard focus, and after a long press on a touch screen; a tap
 off them closes them. A sideways swipe of a row is not a tap (a click after
 the pointer moved 10px, or after the row scrolled, is dropped; a click with
@@ -1295,8 +1297,8 @@ joining (`#i=` / `#c=` in the URL), recruiting, teams, switching and
 succession.
 
 **A game's address is a shortcut into it** (2026-11-13): `./?game=<id>&fresh=1`
-([spa.md](spa.md); a portal card's link adds `&mode=bots&start=1` since
-2026-11-21, below). With `?game=` the host of a fresh
+([spa.md](spa.md); a portal card's link adds `&mode=bots` — its table —
+since 2026-12-06, and added `&mode=bots&start=1` from 2026-11-21, below). With `?game=` the host of a fresh
 party gets a **quick start** first: the game's name as the title, INVITE A
 FRIEND and SINGLE PLAYER (enough bots to make it legal), then ADD
 BOT / REMOVE BOT and START GAME (START alone for a local game, which shows
@@ -1309,13 +1311,14 @@ alone; past the game's seats, the rest watch. After the
 first game it is an ordinary party. A party opened this way does not ask a
 lone host before leaving.
 
-**One tap, and PLAY WITH FRIENDS** (Lokesh, 2026-11-21). A portal card's tap
-is `./?game=<id>&fresh=1&mode=bots&start=1`: hosted at once with no room
-server (`startsAtOnce`), the table last played on that game seated, PERSON
-seats included (Lokesh, 2026-11-22: "Yes, reuse the table" — a group
-passing one phone just taps and plays), the game started with no START
-tap. The party code is fetched later, only if friends are wanted
-(`ensureCode`).
+**One tap, and PLAY WITH FRIENDS** (Lokesh, 2026-11-21; the tap opens the
+table first since 2026-12-06, "The quick table" below). `?start=1` —
+`./?game=<id>&fresh=1&mode=bots&start=1`, now only the address a reload
+mid-game finds — is hosted at once with no room server (`startsAtOnce`),
+the table last played on that game seated, PERSON seats included (Lokesh,
+2026-11-22: "Yes, reuse the table"), its ONLINE seats played by bots and
+left saved, the game started with no START tap. The party code is fetched
+later, only if friends are wanted (`ensureCode`).
 - **A reload mid-game is a fresh bots game** (Lokesh, 2026-11-22: "A fresh
   bots game"). While this page plays alone (the host, no other person, no
   party code, not the lobby for friends), the address stays the tap's
@@ -1385,12 +1388,11 @@ tap. The party code is fetched later, only if friends are wanted
 
 **The quick table** (Lokesh, 2026-11-17: "I don't see option to add more
 players/bots in single player mode in neon fission"; he chose "Quick table
-before start"). Since 2026-11-21 it is not passed through before a game
-(above): it shows from CHANGE PLAYERS, and from the plain SINGLE PLAYER
-address (`./?game=<id>&fresh=1&mode=bots`, an unlisted game's, or the party
-screen's SINGLE PLAYER). SINGLE PLAYER of a game whose seats leave a choice —
-`seats.max > seats.min`, bots allowed, not a `local` game — opens on a
-compact table instead of starting at once (party.js `tableBlock`):
+before start"; 2026-12-06: "the game page should open where the user can
+select the number of players (bots/same device/online)"). A card's tap
+opens it (`./?game=<id>&fresh=1&mode=bots`), as do CHANGE PLAYERS and the
+party screen's SINGLE PLAYER. Every game with bots that is not `local`
+gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
 - **Players − n +** from `seats.min` to `seats.max` (capped at the party's
   `maxMembers`). You fill seat 1 and bots the rest; each seat is listed with
   its bot's name and its seat colour (`--p1`…`--p8`). A one-seat game keeps
@@ -1418,14 +1420,29 @@ compact table instead of starting at once (party.js `tableBlock`):
   (`start=pick`) seats bots in every other seat, its size the remembered
   one, and leaves the PERSON seats saved for that game as they were
   (Lokesh, 2026-11-23: "Bots only for random picks").
+- **ONLINE seats** (2026-12-06), whenever the browser is online: a seat
+  kept for a friend on their own phone — a bot marked `online: true`
+  (`setBotMeta`), shown as "A friend". Choosing one asks for the party code
+  (`ensureCode`, which re-hosts through the room server and re-seats every
+  bot with its `local`/`online` marks); the table then shows the code, or
+  "Getting a party code…", and INVITE A FRIEND (the classic invite, which
+  needs no server) in `.quick-friends` (`friendsBlock`). A friend who joins
+  while the table is up takes an ONLINE seat — its bot goes, so the table
+  keeps its size (`seatFriends`, `seatTarget`; a full party's `yieldBot`
+  gives up an ONLINE bot first) — and is tagged FRIEND. A seat nobody took
+  by START is played by its bot. PERSON and ONLINE never share a table
+  (`setSeat`): with a friend on another phone there is no one phone to pass
+  round (`tidyPeople`), so choosing either clears the other, and PERSON is
+  not offered while a friend is here.
 - **START GAME** sits right under the stepper whatever the count. The table
   is remembered per game (localStorage `neon.table`,
-  `{ [id]: { n, people: [seat…] } }`), written at START and as the table (or
-  the lobby's stepper) changes while you are the one person here, so the
-  next tap on the card plays it.
-- **No table** for fixed seats (Connect 4, Tic Tac Toe, Battleship: 2 and 2),
-  a `local` game (Undercover, which takes its names itself) or a people-only
-  one (Draw & Guess has no SINGLE PLAYER): they start as before.
+  `{ [id]: { n, people: [seat…], online: [seat…] } }`), written at START and
+  as the table (or the lobby's stepper) changes while you are the one person
+  here, so the next tap on the card opens it as it was.
+- **Fixed seats** (Connect 4, Tic Tac Toe, Battleship: 2 and 2) show the
+  count ("2 players") with no stepper; the other seat is still BOT or
+  ONLINE. **No table** for a `local` game (Undercover, which takes its names
+  itself) or a people-only one (Draw & Guess has no SINGLE PLAYER).
   **PLAY SOMETHING** adds `start=pick` to the card's address: the
   remembered (or smallest) table's size at once, bots only, never drawn
   (`quickGoing`, `botsOnly`); `start` is dropped from the address with

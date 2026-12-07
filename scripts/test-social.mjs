@@ -540,6 +540,7 @@ try {
 		check("the account layer has no server-issued runs any more", await dee.p.evaluate(() => NeonArcade.account.startRun === undefined && NeonArcade.account.leaderboard === undefined));
 		// Tic Tac Toe against the bot: played to its end by the bot's moves and ours.
 		await dee.p.goto(page("?party", "&game=tic-tac-toe-js&fresh=1&mode=bots"));
+		await passTable(dee.p, TIMEOUT); // its table, 2 players: START GAME
 		await gameFrame(dee.p, TIMEOUT);
 		await dee.p.waitForTimeout(2500);
 		check("Tic Tac Toe against the bot: nothing sent", seen.reports.length === 0, seen);

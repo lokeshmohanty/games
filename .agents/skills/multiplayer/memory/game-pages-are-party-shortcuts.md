@@ -34,6 +34,21 @@ go straight into the game. Chosen over teaching the old two-player lobby
   page's own choice: party.js `tidyPeople` clears them when a second person
   joins or the crown moves, and the roster tags/toggles them — a stale
   `local` once hid a pass-the-phone seat behind a BOT tag.
+- **The table first again** (Lokesh, 2026-12-06: "the game page should
+  open where the user can select the number of players (bots/same
+  device/online)"; chose every game, ONLINE as a per-seat choice, prefilled
+  with the last table, PLAY SOMETHING and reload-mid-game still instant).
+  Reverses 2026-11-21's tap-starts-at-once: the card's link is
+  `mode=bots` with no `start`; `start=1` is only the reload address
+  (`syncAddress` adds it only while a game is mounted). Fixed-seat games got
+  the table too. ONLINE = a bot marked `online` (`setBotMeta`), taken by a
+  joining friend (`seatFriends`); `ensureCode` must carry `local`/`online`
+  when it re-seats bots, or the marks vanish when the code arrives. A test
+  that opens `connect4&mode=bots` and waits for the game now needs
+  `passTable` or `&start=1`.
+  **Why:** he wants who's playing (bots, same device, online) settled before
+  the game starts, not changed afterwards from the end card. Speed is kept by
+  hosting with no room server, so the table appears at once.
 - **`__i` trusts an unsigned `f`.** The host now refuses bot ids, its own
   id (but a `back`/`rs` vouch about the host must still land — dropping it
   broke test-worker's handover), reserved fields and `local`, and relayed
