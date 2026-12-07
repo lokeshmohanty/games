@@ -416,6 +416,104 @@ const again = () => {
 	if (!raf) raf = requestAnimationFrame(() => ((raf = 0), paint()));
 };
 
+// ------------------------------------------------------------ the chain you feel
+//
+// Lokesh, 2026-12-06 ("make all interactions feel real", docs/feel-real.md
+// §3): each wave of a chain throws sparks from every cell that bursts to its
+// neighbours, makes a soft pop that rises in pitch as the chain grows, and
+// buzzes the phone whose move it was. Sparks scatter a little differently
+// every time; there are never more than MAX_SPARKS in the air (an eight-seat
+// grid on a phone, docs/perf.md), and they are plain fills, no glow. Under
+// reduced motion there are no sparks: one pop and one buzz for the chain.
+const MAX_SPARKS = 160; // in the air at once, whatever the chain
+const SPARK_MS = 380; // a spark's flight
+const POP_GAP_MS = 55; // a long chain's waves come faster than this: one pop for several
+const BUZZ_GAP_MS = 90; // and one buzz
+let sparks = []; // { x0, y0, x1, y1, bend, t0, r, seat }
+let feel = { sparks: 0, peak: 0, pops: 0, buzzes: 0, lastPop: -1e9, lastBuzz: -1e9 }; // counts, for the tests
+/** The sparks of one wave: from each cell in it to each neighbour, as many as the cap allows. */
+function burstSparks(wave, seat, now) {
+	const sh = R.shape(view.cols, view.rows, view.voids);
+	const lines = wave.reduce((t, i) => t + sh.nbr[i].length, 0);
+	const room = MAX_SPARKS - sparks.length;
+	if (room <= 0 || !lines) return;
+	const per = Math.max(1, Math.min(3, Math.floor(room / lines)));
+	for (const i of wave) {
+		const cx = (i % view.cols) * cell + cell / 2;
+		const cy = Math.floor(i / view.cols) * cell + cell / 2;
+		for (const j of sh.nbr[i]) {
+			const nx = (j % view.cols) * cell + cell / 2;
+			const ny = Math.floor(j / view.cols) * cell + cell / 2;
+			for (let k = 0; k < per && sparks.length < MAX_SPARKS; k++) {
+				// Never the same twice: each spark overshoots or falls short a little, bends, and starts late.
+				const reach = 0.7 + Math.random() * 0.55;
+				sparks.push({ x0: cx, y0: cy, x1: cx + (nx - cx) * reach, y1: cy + (ny - cy) * reach, bend: (Math.random() - 0.5) * cell * 0.5, t0: now + Math.random() * 60, r: cell * (0.035 + Math.random() * 0.04), seat });
+			}
+		}
+	}
+	feel.peak = Math.max(feel.peak, sparks.length);
+}
+function drawSparks(now) {
+	if (!sparks.length) return;
+	c2d.save();
+	sparks = sparks.filter((p) => now - p.t0 < SPARK_MS);
+	for (const p of sparks) {
+		const t = (now - p.t0) / SPARK_MS;
+		if (t < 0) continue;
+		const e = 1 - (1 - t) * (1 - t);
+		// Across the line from the burst, bowed sideways by `bend`.
+		const dx = p.x1 - p.x0;
+		const dy = p.y1 - p.y0;
+		const len = Math.hypot(dx, dy) || 1;
+		const b = p.bend * Math.sin(Math.PI * e);
+		c2d.globalAlpha = 1 - t;
+		c2d.fillStyle = seatColour(p.seat);
+		c2d.beginPath();
+		c2d.arc(p.x0 + dx * e - (dy / len) * b, p.y0 + dy * e + (dx / len) * b, p.r * (1 - 0.5 * t), 0, Math.PI * 2);
+		c2d.fill();
+	}
+	c2d.restore();
+	feel.sparks = sparks.length;
+}
+/** Whether this phone made the move being shown: its own seat, or a person on it (a local seat). */
+const mine = (seat) => !!view && (seat === view.you || (view.setter && view.players[seat]?.kind === "local"));
+let audio = null;
+/** A soft pop: a short falling blip, higher for a later wave (k), made here, only while sound is on. */
+function pop(k) {
+	if (arcade.settings?.sound === false) return;
+	try {
+		audio ??= new AudioContext();
+		if (audio.state !== "running") return void audio.resume();
+		const t = audio.currentTime;
+		// A semitone a wave, up to two octaves, and a little off each time.
+		const f = 260 * 2 ** (Math.min(k, 24) / 12) * (0.97 + Math.random() * 0.06);
+		const o = audio.createOscillator();
+		o.type = "sine";
+		o.frequency.setValueAtTime(f * 1.7, t);
+		o.frequency.exponentialRampToValueAtTime(f, t + 0.05);
+		const g = audio.createGain();
+		g.gain.setValueAtTime(0.0001, t);
+		g.gain.exponentialRampToValueAtTime(0.22, t + 0.008);
+		g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+		o.connect(g).connect(audio.destination);
+		o.start(t);
+		o.stop(t + 0.13);
+	} catch {}
+}
+/** Wave k of the chain is bursting: a pop, and a buzz on the mover's phone (each at most so often). */
+function waveFelt(k, seat, now) {
+	if (now - feel.lastPop >= POP_GAP_MS) {
+		feel.lastPop = now;
+		feel.pops++;
+		pop(k);
+	}
+	if (mine(seat) && now - feel.lastBuzz >= BUZZ_GAP_MS) {
+		feel.lastBuzz = now;
+		feel.buzzes++;
+		arcade.haptic?.(Math.min(30, 10 + k * 2));
+	}
+}
+
 function paint(now = performance.now()) {
 	if (!view || !arcade.theme) return;
 	if (!anim) return board(view.owner, view.count, { lastCell: view.last?.cell ?? -1 });
@@ -434,7 +532,16 @@ function paint(now = performance.now()) {
 		c2d.strokeStyle = alpha(seatColour(seat), 0.9 * (1 - p));
 		c2d.lineWidth = 3;
 		for (const i of anim.taken) c2d.strokeRect((i % view.cols) * cell + 3.5, Math.floor(i / view.cols) * cell + 3.5, cell - 7, cell - 7);
+		drawSparks(now);
 		return again();
+	}
+	if (anim.felt < k) {
+		// Each wave reached, once (a frame may skip one in a fast chain: it still bursts).
+		for (let w = anim.felt + 1; w <= k; w++) {
+			if (!reduced.matches) burstSparks(waves[w], seat, now);
+			waveFelt(w, seat, now);
+		}
+		anim.felt = k;
 	}
 	const p = (t - placeMs - k * waveMs) / waveMs;
 	const e = 1 - (1 - p) * (1 - p);
@@ -457,6 +564,7 @@ function paint(now = performance.now()) {
 			orb(cx + (nx - cx) * e, cy + (ny - cy) * e, colour, cell * 0.13, seat);
 		}
 	}
+	drawSparks(now);
 	again();
 }
 
@@ -467,6 +575,8 @@ function paint(now = performance.now()) {
 function finish() {
 	if (anim) clearTimeout(anim.timer);
 	anim = null;
+	sparks = [];
+	feel.sparks = 0;
 	hud();
 	renderNext();
 	paint();
@@ -476,7 +586,9 @@ function finish() {
 
 /** Start showing the chain of `last` (a move this phone has not shown yet). */
 function animate(last) {
-	if (reduced.matches || !last?.before || !last.waves.length) return;
+	if (!last?.before || !last.waves.length) return;
+	if (reduced.matches) return void waveFelt(0, last.seat, performance.now()); // no flight: one pop, one buzz
+
 	const { cols, rows } = view;
 	const sh = R.shape(cols, rows, view.voids);
 	const o = [...last.before.owner];
@@ -502,7 +614,7 @@ function animate(last) {
 	const final = view.winner !== null;
 	const { placeMs, waveMs, settleMs, total } = R.pace(last.waves.length, final);
 	const taken = view.owner.flatMap((o, i) => (o === last.seat && last.before.owner[i] !== last.seat ? [i] : []));
-	anim = { frames, waves: last.waves, seat: last.seat, cell: last.cell, t0: performance.now(), placeMs, waveMs, settleMs, total, taken, final };
+	anim = { frames, waves: last.waves, seat: last.seat, cell: last.cell, t0: performance.now(), placeMs, waveMs, settleMs, total, taken, final, felt: -1 };
 	// Frames stop in a hidden tab; this does not, so the end card is not held for nothing.
 	anim.timer = setTimeout(() => anim && performance.now() - anim.t0 >= anim.total && finish(), total + 50);
 }
@@ -670,6 +782,14 @@ function renderNext() {
 	);
 }
 
+// Sound may start only from a press (the browser's rule): wake it on the first.
+canvas.addEventListener("pointerdown", () => {
+	if (arcade.settings?.sound === false) return;
+	try {
+		audio ??= new AudioContext();
+		if (audio.state === "suspended") audio.resume();
+	} catch {}
+});
 canvas.addEventListener("click", (e) => {
 	if (anim) {
 		// A tap during a chain skips it to the end; it is not a move.
@@ -738,4 +858,4 @@ arcade.on("rejected", (m) => {
 arcade.init.then(resize);
 
 /** The game as this phone sees it, for the tests. */
-arcade.debug = () => (view ? { ...view, canPlay: canPlay(), animating: !!anim, replayMs: anim ? Math.round(anim.total) : 0, painted, cell, colors: view.players.map((_, i) => seatIdx(i)), shapes: view.players.map((_, i) => shapeOf(i)) } : { match: null });
+arcade.debug = () => (view ? { ...view, canPlay: canPlay(), animating: !!anim, replayMs: anim ? Math.round(anim.total) : 0, painted, cell, feel: { ...feel }, colors: view.players.map((_, i) => seatIdx(i)), shapes: view.players.map((_, i) => shapeOf(i)) } : { match: null });

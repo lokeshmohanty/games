@@ -323,6 +323,9 @@
         },
         {
           "$ref": "#/$defs/address"
+        },
+        {
+          "$ref": "#/$defs/settings.change"
         }
       ]
     },
@@ -376,6 +379,9 @@
         },
         {
           "$ref": "#/$defs/rejected"
+        },
+        {
+          "$ref": "#/$defs/settings.set"
         }
       ]
     },
@@ -1113,6 +1119,10 @@
         "wasm": {
           "$ref": "#/$defs/json",
           "description": "With manifest `runtime: \"wasm\"`: the module's bytes, an ArrayBuffer, fetched while the frame was built (sdk/v2/runtime.js also puts it on `arcade.wasm`)."
+        },
+        "settings": {
+          "$ref": "#/$defs/settings",
+          "description": "Sound and vibration, as the player set them; an older shell sends none (treat both as on)."
         }
       }
     },
@@ -1752,6 +1762,70 @@
         },
         "reload": {
           "type": "boolean"
+        }
+      }
+    },
+    "settings": {
+      "description": "The player's sound and vibration switches (lib/theme.js NeonArcade.settings).",
+      "type": "object",
+      "required": [
+        "sound",
+        "haptics"
+      ],
+      "properties": {
+        "sound": {
+          "type": "boolean"
+        },
+        "haptics": {
+          "type": "boolean"
+        }
+      }
+    },
+    "settings.set": {
+      "description": "The player changed sound or vibration.",
+      "type": "object",
+      "required": [
+        "v",
+        "t",
+        "settings"
+      ],
+      "properties": {
+        "v": {
+          "const": 2
+        },
+        "t": {
+          "const": "settings.set"
+        },
+        "settings": {
+          "$ref": "#/$defs/settings"
+        }
+      }
+    },
+    "settings.change": {
+      "description": "Ask the page to change sound or vibration (a game's own switch). Only booleans are taken.",
+      "type": "object",
+      "required": [
+        "v",
+        "t",
+        "settings"
+      ],
+      "properties": {
+        "v": {
+          "const": 2
+        },
+        "t": {
+          "const": "settings.change"
+        },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "sound": {
+              "type": "boolean"
+            },
+            "haptics": {
+              "type": "boolean"
+            }
+          }
         }
       }
     }

@@ -43,7 +43,7 @@ try {
 	await p.locator(".site-menu .acct-theme").click();
 	await p.locator('.theme-choice[data-theme="neon"]').click();
 	let a = await attrs(p);
-	check("Neon from the portal's Theme sheet", a.theme === "neon" && a.mode === "dark", a);
+	check("Neon from the portal's Settings sheet", a.theme === "neon" && a.mode === "dark", a);
 	check("…repaints the page", (await p.evaluate(() => getComputedStyle(document.body).backgroundColor)) === "rgb(10, 10, 10)");
 	check("…has no light/dark choice of its own", (await p.locator(".theme-choice[data-mode]").count()) === 0);
 	await p.locator('.theme-choice[data-theme="paper"]').click();

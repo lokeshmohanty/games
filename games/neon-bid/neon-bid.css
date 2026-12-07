@@ -76,17 +76,62 @@
 .nb-step button:disabled, .nb-chips button:disabled { opacity: 0.35; cursor: default; }
 .nb-step output { min-width: 3ch; text-align: center; font-size: 2rem; color: var(--ink);
 	font-variant-numeric: tabular-nums; }
+/* Your envelope (neon-bid.js renderBidPanel): the bid written on it, the
+   credits slid in filling it from the bottom; BID folds the flap down. */
+.nb-env { position: relative; width: 104px; height: 50px; border: 2px solid var(--border); border-radius: 6px;
+	background: var(--panel); overflow: hidden; display: grid; place-items: center; perspective: 300px; }
+.nb-env .nb-coins { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill, 0) * 100%);
+	background: repeating-linear-gradient(0deg, var(--accent) 0 3px, transparent 3px 6px); opacity: 0.28;
+	transition: height 0.12s ease-out; }
+.nb-env output { position: relative; z-index: 1; font-size: 1.7rem; line-height: 1; }
+/* The flap: open (folded up out of sight) while you bid, down once sealed. */
+.nb-env .nb-flap { position: absolute; left: 0; right: 0; top: 0; height: 60%; z-index: 2; background: var(--panel);
+	border-bottom: 2px solid var(--border); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top;
+	transform: rotateX(180deg); opacity: 0; }
+.nb-env.sealed .nb-flap { transform: none; opacity: 1; background: var(--accent); }
+.nb-env.sealed.just .nb-flap { animation: nb-seal 0.35s ease-in both; }
+.nb-env.sealed output { opacity: 0.55; }
+@keyframes nb-seal { from { transform: rotateX(180deg); opacity: 0.4; } }
+/* The credit slider: the thumb is a chip you push along (44px, a whole tap target). */
+.nb-slide { -webkit-appearance: none; appearance: none; width: min(100%, 320px); height: 44px; margin: 0; background: transparent;
+	cursor: pointer; touch-action: none; }
+.nb-slide:disabled { opacity: 0.35; cursor: default; }
+.nb-slide::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; border: 1px solid var(--border);
+	background: linear-gradient(90deg, var(--accent) calc(var(--fill, 0) * 100%), var(--panel) 0); }
+.nb-slide::-moz-range-track { height: 10px; border-radius: 5px; border: 1px solid var(--border);
+	background: linear-gradient(90deg, var(--accent) calc(var(--fill, 0) * 100%), var(--panel) 0); }
+.nb-slide::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; margin-top: -18px; border-radius: 50%;
+	border: 3px solid var(--accent); background: var(--panel); box-shadow: 0 0 10px var(--accent-glow); }
+.nb-slide::-moz-range-thumb { width: 38px; height: 38px; border-radius: 50%; border: 3px solid var(--accent); background: var(--panel);
+	box-shadow: 0 0 10px var(--accent-glow); }
+.nb-slide:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 .nb-chips { display: flex; gap: 8px; }
 .nb-chips button.sel { border-color: var(--accent); }
 .nb-go { min-height: 52px; min-width: 220px; font-size: 16px; }
+.nb-act { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
 
 .nb-banner { font-size: 0.95rem; text-align: center; color: var(--ink); min-height: 1.3em; }
 .nb-banner small { display: block; font-size: 0.75rem; color: var(--muted); }
 .nb-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%;
 	perspective: 600px; }
-.nb-card { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px;
+/* At the reveal each bid is an envelope (neon-bid.js renderReveal): sealed,
+   a little askew, until its turn (--open) comes; then the flap lifts and the
+   bid slides out. The smallest opens first, the winner's last. */
+.nb-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px;
 	border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
-	font-size: 0.75rem; color: var(--muted); animation: nb-flip 0.45s ease-out both; }
+	font-size: 0.75rem; color: var(--muted); transform: rotate(var(--tilt, 0deg)); }
+.nb-card::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 62%; z-index: 1; border-radius: 8px 8px 0 0;
+	background: var(--accent); opacity: 0.85; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top;
+	animation: nb-lift 0.32s ease-in both; animation-delay: var(--open, 0ms); }
+.nb-card > * { animation: nb-out 0.3s ease-out both; animation-delay: calc(var(--open, 0ms) + 160ms); }
+.nb-later { animation: nb-out 0.3s ease-out both; }
+@keyframes nb-lift { to { transform: rotateX(180deg); opacity: 0; } }
+@keyframes nb-out { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+	.nb-card { transform: none; }
+	.nb-card::before { display: none; }
+	.nb-card > *, .nb-later, .nb-env.sealed.just .nb-flap, .nb-env .nb-coins { animation: none; transition: none; }
+}
 .nb-card .who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-card .amt { font-size: 1.35rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .nb-card.win { border-color: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
@@ -94,7 +139,6 @@
 .nb-card.tie { border-color: var(--warn); }
 .nb-card.bad { border-color: var(--danger); }
 .nb-card .pays { color: var(--accent); }
-@keyframes nb-flip { from { transform: rotateY(90deg); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .nb-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
 .nb-table th { font-weight: normal; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.08em;
@@ -140,4 +184,11 @@
 	.nb-panel { gap: 6px; }
 	.nb-step button, .nb-chips button { min-height: 44px; }
 	.nb-go { min-height: 44px; }
+	/* The slider took a row: the chips and BID share one instead. */
+	.nb-act { flex-direction: row; justify-content: center; gap: 5px; }
+	.nb-act .nb-chips { gap: 5px; }
+	.nb-act .nb-chips button { min-width: 46px; }
+	.nb-act .nb-go { min-width: 0; flex: 1 1 auto; max-width: 160px; padding: 0 8px; }
+	.nb-env { height: 44px; }
+	.nb-env output { font-size: 1.45rem; }
 }

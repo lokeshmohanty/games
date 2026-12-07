@@ -123,7 +123,7 @@ console.log("\nConnect 4: a watcher reads whose turn it is");
 			set: () => true,
 		});
 	const page = new Proxy(function () {}, {
-		get: (_, k) => (k === "getElementById" ? (id) => element(id) : k === "createElement" ? () => ({ textContent: "", style: {} }) : k === "createTextNode" ? (text) => ({ textContent: text }) : stub()),
+		get: (_, k) => (k === "getElementById" ? (id) => element(id) : k === "createElement" ? () => ({ textContent: "", style: {}, setAttribute() {}, append() {}, classList: { add() {}, remove() {}, toggle() {} } }) : k === "createTextNode" ? (text) => ({ textContent: text }) : stub()),
 	});
 	const handlers = {};
 	const was = { document: globalThis.document, arcade: globalThis.arcade };

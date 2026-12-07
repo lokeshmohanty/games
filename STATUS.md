@@ -40,12 +40,22 @@ docs/sdk-v2.md). Neon Survival: the canvas border sat inside the drawing
 the ship — both fixed. Checked in emulation only; a real Android pass and
 iOS remain **VERIFY**.
 
-**Game table before every game (2026-12-06, branch `game-setup`, not
-pushed).** A card's tap opens the game's table instead of starting a bots
-game: player count (fixed-seat games show it), each seat BOT / PERSON
-(same-device games) / ONLINE (code + INVITE A FRIEND on the table; a
-joining friend takes the seat), prefilled from `neon.table`. PLAY SOMETHING
-and reload mid-game stay instant. Docs: docs/index.md "The quick table".
+**Feel real (2026-12-06/07; web-games#6 and card-games#3 merged, games#48
+merging).** Lokesh: "make all interactions feel real … as real as
+possible"; plus Bridge and Rummy. games `feel-real`: the sound and vibration
+settings, SDK `settings`, Connect 4's disc, Neon Fission/Bid/Survival and
+Undercover, the pins. web-games: thrown die, Liar's Dice cup, Ludo token
+carry, Battleship, Sudoku, Five in a Row, sounds. card-games: the shared
+drag layer, 29, Glowdown, Guess What, and the new Bridge and Rummy.
+docs/feel-real.md has what was built and what is open (VERIFY on a real
+phone: sound and vibration only counted, touch emulated).
+
+**Game table before every game (2026-12-06, PR #47, merged).** A card's tap
+opens the game's table instead of starting a bots game: player count
+(fixed-seat games show it), each seat BOT / PERSON (same-device games) /
+ONLINE (code + INVITE A FRIEND on the table; a joining friend takes the
+seat), prefilled from `neon.table`. PLAY SOMETHING and reload mid-game stay
+instant. Docs: docs/index.md "The quick table".
 
 **Every branch the 2026-11-18..30 entries described is merged** (PRs #14–#32,
 #35, and the quick-start, signed-party, web-push and phone-shell merges);

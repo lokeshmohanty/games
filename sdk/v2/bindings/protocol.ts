@@ -434,6 +434,12 @@ export interface InitSeats {
 	max: number;
 }
 
+/** The player's sound and vibration switches (lib/theme.js NeonArcade.settings). */
+export interface Settings {
+	sound: boolean;
+	haptics: boolean;
+}
+
 /** `init`, shell to frame. Everything the game starts from, answering `hello`. */
 export interface Init {
 	v: 2;
@@ -458,6 +464,11 @@ export interface Init {
 	 * May carry ArrayBuffers (see Json).
 	 */
 	wasm?: Json;
+	/**
+	 * Sound and vibration, as the player set them; an older shell sends none
+	 * (treat both as on).
+	 */
+	settings?: Settings;
 }
 
 /**
@@ -796,6 +807,28 @@ export interface Address {
 	reload?: boolean;
 }
 
+/** `settings.set`, shell to frame. The player changed sound or vibration. */
+export interface SettingsSet {
+	v: 2;
+	t: "settings.set";
+	settings: Settings;
+}
+
+export interface SettingsChangeSettings {
+	sound?: boolean;
+	haptics?: boolean;
+}
+
+/**
+ * `settings.change`, frame to shell. Ask the page to change sound or vibration
+ * (a game's own switch). Only booleans are taken.
+ */
+export interface SettingsChange {
+	v: 2;
+	t: "settings.change";
+	settings: SettingsChangeSettings;
+}
+
 /** Frame to shell. */
 export type ToShell =
 	| Hello
@@ -827,7 +860,8 @@ export type ToShell =
 	| Idle
 	| RuntimeFile
 	| Http
-	| Address;
+	| Address
+	| SettingsChange;
 
 /** Shell to frame. */
 export type ToFrame =
@@ -846,7 +880,8 @@ export type ToFrame =
 	| Sealed
 	| Rules
 	| View
-	| Rejected;
+	| Rejected
+	| SettingsSet;
 
 /** Any message, either direction. */
 export type Message = ToShell | ToFrame;
@@ -886,6 +921,7 @@ export const TO_SHELL: readonly ToShell["t"][] = [
 	"runtime.file",
 	"http",
 	"address",
+	"settings.change",
 ];
 
 /** Every ToFrame `t`, in schema order. */
@@ -906,4 +942,5 @@ export const TO_FRAME: readonly ToFrame["t"][] = [
 	"rules",
 	"view",
 	"rejected",
+	"settings.set",
 ];

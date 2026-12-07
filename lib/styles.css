@@ -1632,6 +1632,18 @@ canvas {
   background: var(--accent);
   color: var(--on-accent);
 }
+/* Sound and vibration beside it (NeonArcade.settings): the name, then On / Off. */
+.settings-picker {
+  margin-top: 14px;
+}
+.settings-picker .theme-row {
+  align-items: center;
+}
+.settings-label {
+  min-width: 6.5em;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+}
 
 /* A game page's first choice (party.js quickBlock): two big buttons, one
    above the other on a phone. */

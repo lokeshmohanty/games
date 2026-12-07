@@ -343,7 +343,7 @@ try {
 	{
 		const rows = host.locator(".party-member");
 		await rows.nth(2).locator("button", { hasText: "TEAM A" }).click();
-		const dg = host.locator(".party-game", { hasText: "DRAW" });
+		const dg = host.locator(".party-game", { hasText: "DRAW & GUESS" });
 		await dg.waitFor({ timeout: TIMEOUT });
 		await dg.click();
 
