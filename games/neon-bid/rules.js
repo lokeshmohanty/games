@@ -162,7 +162,7 @@
 	 * `credits` must be a snapshot taken **before** this is awaited: the lot is
 	 * settled — and the winner's credits taken — while other verifications may
 	 * still be in flight, and judging a bid against the credits left *after*
-	 * paying is how Liar's Dice once accused an honest player.
+	 * paying is how an unrefereed game once accused an honest player.
 	 */
 	async function auditBid({ digest, opened, credits }, verify) {
 		// No commitment means the player never bid — a pass, not a cheat.

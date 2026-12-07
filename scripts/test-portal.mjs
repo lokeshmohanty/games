@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { PHONE_SIZES, communityHas, passTable, phoneFloors, serve, settled } from "./serve.mjs";
+import { portalFilter } from "./check-game-filter.mjs";
 import { launchFirefox, loadPlaywright } from "./playwright.mjs";
 
 const TIMEOUT = 20_000;
@@ -142,14 +143,14 @@ try {
 	check("a word finds a game by name", (await search("swarm")).join() === "Neon Survival", await search("swarm"));
 	check("…in one grid, in place of the sections and Recently played", await p.evaluate(() => document.querySelector("[data-sections]").hidden && document.querySelector("[data-recent]").hidden && !document.querySelector(".games-grid").hidden));
 	check("…or by its description", (await search("impostor")).includes("Undercover"));
-	check("type:duel — the head-to-head games, Tic Tac Toe among them", (await search("type:duel")).includes("Battleship") && (await search("type:duel")).includes("Connect 4") && (await search("type:duel")).includes("Tic Tac Toe") && !(await search("type:duel")).includes("Undercover"));
+	check("type:duel — the head-to-head games, Tic Tac Toe among them", (await search("type:duel")).includes("Connect 4") && (await search("type:duel")).includes("Tic Tac Toe") && !(await search("type:duel")).includes("Undercover"));
 	check("tag:quick", (await search("tag:quick")).length > 0 && (await search("tag:quick")).length < all);
 	// Other contributors' games are in the catalog too (Locale, 2026-11-30).
 	const mine = await p.evaluate(() => NeonArcade.CATALOG.filter((g) => g.author === "lokeshmohanty").length);
 	check("author:lokeshmohanty — exactly their games", mine > 0 && (await search("author:lokeshmohanty")).length === mine, { mine, all });
 	check("players:10 — only what seats ten", (await search("players:10")).join() === "Undercover", await search("players:10"));
 	check("from:arcade / from:community split the list", (await search("from:arcade")).length + (await search("from:community")).length === all);
-	check("terms combine", (await search("type:duel players:2 battle")).join() === "Battleship");
+	check("terms combine", (await search("type:duel players:2 connect")).join() === "Connect 4", await search("type:duel players:2 connect"));
 	check("each game once in the results", new Set(await search("tag:quick")).size === (await search("tag:quick")).length);
 	check("an unknown field matches nothing, and says so", (await search("colour:red")).length === 0 && (await p.locator(".filter-empty:not([hidden])").textContent()).includes("colour:red"));
 	await search("type:duel");
@@ -465,6 +466,20 @@ try {
 		),
 	);
 	check("no PLAY NOW on any card", (await p.locator(".game-card .play-btn").count()) === 0);
+	// The card is the name, the preview and who plays (Lokesh, 2026-12-07);
+	// the description is on the game's table (lib/party.js showAbout).
+	const anatomy = await p.evaluate(() => {
+		const cards = [...document.querySelectorAll(".game-card")];
+		return {
+			cards: cards.length,
+			described: cards.filter((c) => c.querySelector(".game-desc")).map((c) => c.dataset.game),
+			unnamed: cards.filter((c) => !c.querySelector(".card-open")?.textContent).map((c) => c.dataset.game),
+			noPlayers: cards.filter((c) => !/players?/i.test(c.querySelector(".game-meta")?.textContent ?? "")).map((c) => c.dataset.game),
+			untagged: cards.filter((c) => !(c.dataset.tags || "").trim()).map((c) => c.dataset.game),
+			noPreview: cards.filter((c) => !c.querySelector(".card-preview")).map((c) => c.dataset.game),
+		};
+	});
+	check("every card: its name, its preview, its players and its tags — no description", anatomy.cards > 0 && !anatomy.described.length && !anatomy.unnamed.length && !anatomy.noPlayers.length && !anatomy.untagged.length && !anatomy.noPreview.length, anatomy);
 	check("a bots game offers SINGLE PLAYER and MULTI-PLAYER", cardInfo.connect4?.join() === "SINGLE PLAYER,MULTI-PLAYER", cardInfo.connect4);
 	check("…a people-only game only MULTI-PLAYER", cardInfo["lokeshmohanty/draw-guess"]?.join() === "MULTI-PLAYER", cardInfo["lokeshmohanty/draw-guess"]);
 	check("…a one-device (party) game: SINGLE PLAYER / SAME DEVICE", cardInfo.undercover?.join() === "SINGLE PLAYER / SAME DEVICE", cardInfo.undercover);
@@ -1239,7 +1254,7 @@ console.log("\nportal: My Games · All Games");
 	console.log("\nportal: contributors");
 	// The play counts, played here (the server's /api/stats/summary): the
 	// arcade's own repo is played more than web-games.
-	const PLAYS = { connect4: 500, "neon-bid": 1, "lokeshmohanty/battleship": 100 };
+	const PLAYS = { connect4: 500, "neon-bid": 1, "lokeshmohanty/sudoku": 100 };
 	await ctx.route("**/api/stats/summary", (route) =>
 		route.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ games: Object.fromEntries(Object.entries(PLAYS).map(([g, played]) => [g, { played }])) }) }),
 	);
@@ -1270,7 +1285,7 @@ console.log("\nportal: My Games · All Games");
 	const arcadeGames = repoGames["lokeshmohanty/web-games"];
 	// lokeshmohanty/card-games once the registry pins it (or a build with
 	// NEON_PIN_OVERRIDE): a third collection, unplayed here, so last.
-	const cards = communityHas("lokeshmohanty/glowdown") ? repoGames["lokeshmohanty/card-games"] : 0;
+	const cards = communityHas("lokeshmohanty/twenty-nine") ? repoGames["lokeshmohanty/card-games"] : 0;
 	const theirRepos = `lokeshmohanty/games,lokeshmohanty/web-games${cards ? ",lokeshmohanty/card-games" : ""}`;
 	check("a card from the registry (registry/<owner>/main.json): name and bio", person.name === "Lokesh Mohanty" && !!person.bio, person);
 	check("…one person, every collection of theirs (games repos), most played first", person.cols.map((c) => c.repo).join() === theirRepos, person.cols);
@@ -1328,7 +1343,7 @@ console.log("\nportal: My Games · All Games");
 	check("every collection, most played first (the summary's counts)", cols.map((c) => c.repo).join() === everyRepo, { got: cols.map((c) => c.repo), want: everyRepo });
 	check("…each: its name, owner, games and plays", cols[1]?.name === "web-games" && cols[1]?.owner === "@lokeshmohanty" && cols[1]?.meta === `${arcadeGames} games · 100 plays` && cols[0]?.meta === `${games} games · 501 plays`, cols);
 	// A preview is optional (Locale has none): at most three, and ours have some.
-	check("…a few posters and game names", cols.every((c) => c.previews <= 3 && (c.owner !== "@lokeshmohanty" || c.previews > 0) && c.names) && cols[1]?.names.includes("Battleship"), cols);
+	check("…a few posters and game names", cols.every((c) => c.previews <= 3 && (c.owner !== "@lokeshmohanty" || c.previews > 0) && c.names) && cols[1]?.names.includes("Bubble Rush"), cols);
 	check("…and a link to its games: the portal searched by from:owner/repo", cols[1]?.see === "./?q=from%3Alokeshmohanty%2Fweb-games", cols[1]?.see);
 	const sorted = await p.evaluate(() => {
 		const g = (id, repo) => ({ id, repo: `https://github.com/${repo}` });
@@ -1783,6 +1798,9 @@ console.log("\nportal: My Games · All Games");
 	// name (default: random two word title case name), with a button to
 	// generate a new random name". Away under automation (lib/rules.js's
 	// rule); localStorage neon.namePrompt = "on" brings it back here.
+	console.log("\nportal: tag chips, search and sort (lib/game-filter.js)");
+	await portalFilter(browser, (x) => site.url(x), check);
+
 	console.log("\nportal: a first visit asks for a name");
 	const TWO_WORDS = /^[A-Z][a-z-]+ [A-Z][a-z-]+$/;
 	for (const [w, h] of PHONE_SIZES) {

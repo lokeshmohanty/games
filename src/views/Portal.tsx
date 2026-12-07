@@ -148,6 +148,10 @@ export default function Portal() {
 					spellcheck={false}
 				/>
 			</div>
+			{/* The tag chips (lib/game-filter.js chipRow, the party screen's too):
+			    under the search on All Games, at the top of My Games; several on
+			    keep what every one takes; in the address as `tags`. */}
+			<div class="chip-slot" data-chips hidden />
 			<p class="filter-empty" hidden>
 				Nothing matches that yet.
 			</p>

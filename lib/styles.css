@@ -140,6 +140,50 @@ a.neon-btn {
   font-size: 0.9rem;
   margin: 0;
 }
+/* The game's description under its name (lib/party.js showAbout): three
+   lines, then MORE, so the table's START GAME stays on a phone's screen. */
+.lobby-about {
+  max-width: 34rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.lobby-about[hidden] {
+  display: none;
+}
+.lobby-desc {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.lobby-about.is-open .lobby-desc {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+}
+.lobby-more {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.lobby-more[hidden] {
+  display: none;
+}
 .lobby-row {
   display: flex;
   gap: 10px;
@@ -2119,4 +2163,101 @@ body:has(.back-to-game) #app {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--ink-2);
+}
+
+/* The tag chips (lib/game-filter.js chipRow): the portal's All Games and My
+   Games, and the party screen's game list. A 44px pill each, aria-pressed;
+   the row wraps rather than scrolling the page sideways. */
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  justify-content: center;
+}
+.filter-chip {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.filter-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.filter-chip:focus-visible,
+.filter-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.filter-clear {
+  min-height: 44px;
+  min-width: 44px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.filter-sort {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  max-width: 100%;
+}
+/* The search, the sort and the chips, as one block (portal and party). */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.filter-bar .filter-row[hidden] {
+  display: none;
+}
+.party-filter {
+  margin-bottom: 10px;
+}
+.filter-bar .filter-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.filter-bar .filter-row input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
+  box-sizing: border-box;
+}
+.filter-bar .filter-sort {
+  flex: 0 1 auto;
+  max-width: 50%;
 }

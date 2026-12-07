@@ -75,7 +75,7 @@ game's own scripts and stylesheets.
 | `bots` | `true`/`false`: can the host fill seats with bots |
 | `sameDevice` | `true`: a bot seat may be a person on the host's phone — SINGLE PLAYER's quick table offers BOT / PERSON per seat, the card says SINGLE PLAYER / SAME DEVICE, and `init` marks such a seat `local` ([sdk-v2.md](sdk-v2.md), managed state). Only for a game that plays those seats for the person; Neon Fission (2026-11-17). The validator requires `"state": "managed"` and bots, and refuses it with kind `local` or `shared`: only managed state passes `local` and keeps such a table off the board of wins against bots |
 | `kind` (results) | a game reports results of its manifest `kind`; the room server's table (`scripts/build-games-table.mjs` `EXTRA_KINDS`) lists the few that report more — Bubble Rush and Ludo (`ffa`) also report `teams` from their teams modes — all on the game's one board. A later manifest field, `"kinds"`, would replace that table |
-| `colors` | `false`: the game colours no players, so the party and the quick table offer no colour picker for it (Undercover, Tic Tac Toe, Draw & Guess, Sudoku, Battleship, Liar's Dice). Left out, the game has the eight player colours. A `shared` web app never has them (and may not say `true`) |
+| `colors` | `false`: the game colours no players, so the party and the quick table offer no colour picker for it (Undercover, Tic Tac Toe, Draw & Guess, Sudoku). Left out, the game has the eight player colours. A `shared` web app never has them (and may not say `true`) |
 | `leaderboard` | retired 2026-11-25 (no boards): still accepted as `true`/`false`, read by nothing (docs/accounts.md "No boards") |
 | `achievements`, `records` | optional: what a player can earn and keep in this game, as conditions on its end-of-game result — see "Achievements and records" below (at most 24 and 8; refused on a `shared` web app) |
 | `tags`, `categories`, `preview` | `tags` (required, 1–8 words of a-z, 0-9, -: every portal card shows them) and portal filters; sections (`arcade` · `party` · `strategy` · `puzzle` · `examples`); the preview: a gif, or a `.webp` poster; a `.webm`/`.mp4`/`.webp` of the same name beside it is played/shown instead (scripts/catalog-lib.mjs) |
@@ -191,7 +191,7 @@ build, `validate-game`, the PR check) and the Worker all run.
 | Field | |
 |---|---|
 | `outcome` | `"won"`, `"lost"`, `"drawn"` or `"played"` (co-op, one phone), as lib/stats.js reads it |
-| `won` | true when `outcome` is `"won"`. A game alone with one seat in an `ffa` result counts as won (Light Cycles alone): require `"seats": { ">=": 2 }` for a win over someone |
+| `won` | true when `outcome` is `"won"`. A game alone with one seat in an `ffa` result counts as won (Bubble Rush alone): require `"seats": { ">=": 2 }` for a win over someone |
 | `place` | 1 for first; null for a one-phone game |
 | `kind` | the result's kind |
 | `seats`, `bots`, `people`, `alone`, `vsBots` | everyone in the ranking (you included); bot opponents (people on this phone, named in the result's `names`, are people); other people; nobody else; at least one bot and no other person |
@@ -251,7 +251,7 @@ whether the win was played out, and its skill achievements and min/max
 records require that fact — otherwise a forfeit at move three would set a
 "fewest" record no real game could beat. Connect 4 `four`, Neon Fission
 `finished`, Five in a Row `line >= 5`, Snakes & Ladders `home`, Ludo
-`finished`, Battleship `complete`, Liar's Dice `finished` (review,
+`finished` (review,
 2026-11-24; test-records checks every such game.json against a flattering
 forfeit — the pinned community ones in CI's build job, after the fetch,
 with `NEON_REQUIRE_COMMUNITY=1`).
@@ -277,10 +277,9 @@ checks a fact against the game, and nothing ranks by them.
 **Which games declare them** (2026-11-24): Connect 4, Neon Fission, Neon
 Bid, Neon Survival and Tic Tac Toe (JS, the platform's fields only: it is
 the conformance reference, so its result stays the same in every language)
-here; in lokeshmohanty/web-games (pinned at 7782b67) Sudoku, Bubble Rush, Light Cycles, Five in a Row, Snakes & Ladders,
-Ludo, Battleship and Liar's Dice; in lokeshmohanty/card-games (pinned at
-606480f) Glowdown, Guess What and
-29. Undercover and Draw & Guess cannot be played alone.
+here; in lokeshmohanty/web-games Sudoku, Bubble Rush, Five in a Row,
+Snakes & Ladders and Ludo; in lokeshmohanty/card-games Guess What, 29,
+Bridge and Rummy. Undercover and Draw & Guess cannot be played alone.
 Each game.json is the list; their results' `facts`/`seatFacts` are in each
 game's `result`.
 
@@ -308,7 +307,7 @@ One file per **repository** — a repo may hold several games:
 {
   "repo": "https://github.com/<owner>/<repo>",
   "commit": "<full 40-character sha>",
-  "games": ["battleship", "draw-guess"]
+  "games": ["draw-guess", "sudoku"]
 }
 ```
 
@@ -349,8 +348,8 @@ manifest, a duplicate id or a game over 10 MB. A web app's site is built
 shell loads it after `lib/catalog.js`) and `community/precache.js` (sw.js
 `importScripts` it; gifs left out).
 
-Community ids are `<owner>/<id>` — `lokeshmohanty/battleship` — in party
-state and URLs (`./?game=lokeshmohanty%2Fbattleship`).
+Community ids are `<owner>/<id>` — `lokeshmohanty/sudoku` — in party
+state and URLs (`./?game=lokeshmohanty%2Fsudoku`).
 
 **`lokeshmohanty/web-games`** holds the games its registry entry lists
 (Onitama left out 2026-11-13: a recreation of a published game), registered

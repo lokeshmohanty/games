@@ -16,6 +16,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { serve, gameFrame, phoneFloors, readyToClick, settled } from "./serve.mjs";
+import { partyFilter } from "./check-game-filter.mjs";
 import { launchFirefox, loadPlaywright } from "./playwright.mjs";
 
 const SITE = await serve(8733);
@@ -353,6 +354,14 @@ try {
 		for (const page of [host, p2, p3]) {
 			F.set(page, await gameFrame(page, TIMEOUT));
 			await F.get(page).locator("#dg-canvas, #draw-canvas, canvas").first().waitFor({ timeout: TIMEOUT });
+		}
+
+		// The first game opens on the host's word-set picker (START); then the
+		// drawer picks one of three words (or the 12 s pass).
+		for (const end = Date.now() + TIMEOUT; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
+			const phases = await Promise.all([host, p2, p3].map((page) => F.get(page).evaluate(() => window.__game?.handle?.debug?.()?.phase ?? null).catch(() => null)));
+			if (phases.every((x) => x === "drawing")) break;
+			for (const page of [host, p2, p3]) await F.get(page).evaluate(() => (document.querySelector(".dg-choice") ?? [...document.querySelectorAll(".dg-start")].find((b) => b.checkVisibility?.() ?? !!b.offsetParent))?.click()).catch(() => {});
 		}
 
 		// The drawer's chat box is disabled; that is how the roles are told
@@ -1448,6 +1457,8 @@ try {
 	} catch (err) {
 		check(`the Firefox lane: ${err.message.split("\n")[0]}`, false);
 	}
+	console.log("\nparty: the game list's search, tag chips and sort (lib/game-filter.js)");
+	await partyFilter(browser, (x) => SITE.url(x), check);
 } catch (err) {
 	console.log(`\n  FAIL unexpected: ${err.message}`);
 	failures++;

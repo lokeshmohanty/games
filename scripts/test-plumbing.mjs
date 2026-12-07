@@ -328,8 +328,8 @@ console.log("\nround clock");
 	check("the peer saw all four phases", seen.ana.join(",") === "0:lock,0:resolve,1:lock,1:resolve", seen.ana.join(","));
 
 	{
-		// A phase that ends on a game event rather than a clock — the case Liar's
-		// Dice needs, where the bidding is over the moment somebody calls a bluff.
+		// A phase that ends on a game event rather than a clock — Draw & Guess's
+		// drawing, over the moment everybody has guessed the word.
 		const walked = [];
 		const evented = NeonArcade.makeRounds(ctxFor(host), {
 			name: "evented",

@@ -14,9 +14,9 @@
 // collecting phase: only its digest reaches the host. The bid and its nonce
 // stay on the bidder's phone until the phase has closed, then go to the host
 // as an opening, which the host checks (`verify`) against the commitment and
-// against the bidder's credits; a bad opening counts as 0. Same shape as
-// Liar's Dice and Battleship — see the `unrefereed-honesty` memory in the
-// multiplayer skill.
+// against the bidder's credits; a bad opening counts as 0. The platform's
+// commit and reveal (lib/secrets.js) — see the `unrefereed-honesty` memory in
+// the multiplayer skill.
 //
 // The lot order is a shuffle the host makes once and publishes before the
 // first bid; with the "Hot colour" option, the hot colour is drawn with it and
@@ -243,7 +243,7 @@
 	/**
 	 * Publish the state **and redraw our own screen** — the host sends the
 	 * state and never receives it, so without the redraw its own screen
-	 * freezes (Liar's Dice learned this the hard way).
+	 * freezes (an unrefereed game learned this the hard way).
 	 */
 	function pushState() {
 		if (isHost()) stateCh.send({ game, digests, over, setup });

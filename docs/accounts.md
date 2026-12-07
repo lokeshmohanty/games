@@ -238,9 +238,9 @@ that voids the match, as any disagreement does.
 
 **Managed games only.** Only a managed game (`lib/sdk-managed.js`) knows a
 match's number as it begins, so only managed games send starts: Neon
-Fission, Light Cycles, Sudoku, Connect 4, Tic Tac Toe and the other managed
+Fission, Sudoku, Connect 4, Tic Tac Toe and the other managed
 community games. In a game
-that runs its own matches (Neon Bid, Battleship, Liar's Dice) a departure is
+that runs its own matches (Neon Bid) a departure is
 never recorded; the leaver gets nothing, and the others' match counts with
 them only.
 
@@ -274,8 +274,8 @@ head-to-head only, no global boards".* Removed in branch `standings`:
 - **"leaderboard": false** in a game's manifest: still accepted (manifests
   in community repos carry it) and read by nothing — the catalog no longer
   copies it, and the Worker's table has no `NO_BOARD`. A game that set it
-  (Connect 4, Tic Tac Toe, Undercover, Draw & Guess, Glowdown, Guess What,
-  29) now counts towards head-to-head like any other.
+  (Connect 4, Tic Tac Toe, Undercover, Draw & Guess, Guess What, 29) now
+  counts towards head-to-head like any other.
 
 Kept: the two-report agreement and the leaver rule ("Who a match counts
 for", "Leaving is a loss"), because head-to-head reads confirmed matches —
@@ -907,8 +907,7 @@ deployed before it — every run start and solo report would fail. So, from
 3. `just deploy-worker` (never a bare `wrangler deploy`).
 4. Check, signed in: win a Tic Tac Toe against the bot — "Counted: 1 win
    against bots."; the leaderboard's Tic Tac Toe → Against bots lists you;
-   its Ranked board does not. Once the web-games pin moves past 4cc6e1a:
-   ride Light Cycles alone — Light Cycles → Ranked → Alone lists the time.
+   its Ranked board does not.
 
 A Worker from before 0004 never issues a run against bots (it answers 400
 or 404), so the page sends no win; nothing breaks while it waits.
@@ -1056,12 +1055,6 @@ After the merge, back to back:
   end card's "Players you just played", the ☰ badge, the profile at
   390×844 and 354×696 in all three themes, the SVG QR, an invite waiting
   for the next visit, and the group page removing someone.
-- To play Light Cycles from the `light-cycles-solo` branch:
-  `NEON_LOCAL_REPOS=lokeshmohanty/web-games=../web-games-lc
-  NEON_PIN_OVERRIDE=lokeshmohanty/web-games=<sha> node
-  scripts/fetch-community.mjs`, then `NEON_DIST=… just build` (the clone
-  rule: scripts/fetch-community.mjs `checkout()` uses `../<repo>` only if it
-  has the commit, so a clone under another name is named explicitly).
 - `test-bots` checks a result reaches the device's stats and the portal.
 - `just test-push` (2026-11-18; in `test-wrangler`) — invites by
   notification. With no server: the fake push service decrypts RFC 8291's

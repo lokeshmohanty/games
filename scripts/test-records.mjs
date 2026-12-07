@@ -516,9 +516,6 @@ console.log("\nreview fixes: a win because the others left unlocks no skill achi
 		["web-games/five-in-a-row/game.json", { line: 0, moves: 1 }],
 		["web-games/snakes-and-ladders/game.json", { home: false, rolls: 1, snakes: 0, ladders: 0 }],
 		["web-games/ludo/game.json", { finished: false, lost: 0, captures: 0 }],
-		["web-games/battleship/game.json", { complete: false, lost: 0, shots: 1, hits: 1, accuracy: 100, sunk: 0 }],
-		["web-games/liars-dice/game.json", { finished: false, lowest: 1, dice: 5 }],
-		["web-games/liars-dice/game.json", { finished: false, lowest: 5, dice: 5 }],
 	];
 	// A community game: as pinned (community/, after `just community`; CI's
 	// build job runs this file then, with NEON_REQUIRE_COMMUNITY=1), else a

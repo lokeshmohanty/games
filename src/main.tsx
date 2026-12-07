@@ -15,6 +15,7 @@ import "../lib/names.js";
 import "../lib/net.js";
 import "../lib/room-join.js";
 import "../lib/games.js";
+import "../lib/game-filter.js";
 import "../lib/lobby.js";
 import "../lib/stats.js";
 import "../lib/account.js";

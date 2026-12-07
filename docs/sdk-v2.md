@@ -209,14 +209,14 @@ How it runs:
     turn when the match begins. Keep sides and colours as they were (Connect
     4's red is still Team A; only the opening move changes hands).
   - Ignore it where nobody moves first (simultaneous play: Bubble Rush,
-    Light Cycles, a Sudoku race, Neon Survival, Battleship's salvos, Neon
-    Bid's sealed bids).
+    a Sudoku race, Neon Survival, Neon Bid's sealed bids).
   - It is absent from an older shell, and with nobody seated: fall back to
     the game's old opener (seat 0, X, red).
   - A **protocol** (Layer 1) game runs its own matches, so it follows the
     same rule itself: the host draws the first opener, then takes the next
     seat each new game, and puts the opener in the state it broadcasts, so an
-    heir carries it on. Liar's Dice is the example (`nextOpener`).
+    heir carries it on. None here needs it today (Neon Bid's bids are
+    simultaneous).
   - In the adapters: TypeScript `Start.first` (null without), Go
     `Setup.First` ("" without), C `setup->first` (NULL without), Python
     `__init__(self, seats, opts, seed, match, first=None)` (passed only to an
@@ -225,7 +225,7 @@ How it runs:
     when there is one (a provided method that ignores it, so a Rust game
     written before still compiles).
   - Who uses it: Connect 4, Neon Fission, Draw & Guess (the first drawer;
-    the rotation goes on from them), Liar's Dice (the opening bid) and every
+    the rotation goes on from them) and every
     lane's Tic Tac Toe. Undercover already shuffles its speaking order every
     hand and every round, so it is left as it is.
   - Tested by `scripts/test-who-starts.mjs` (each game's rules over three
@@ -271,7 +271,7 @@ How it runs:
     review of 2026-11-24 measured some pairs 1.4–4.2 apart in OKLab ×100
     under simulation). Give each seat a shape, mark or pattern too (Five in
     a Row's ring, cross, triangle, diamond; Neon Fission's orb shapes;
-    Connect 4's solid and hollow discs; Light Cycles' trail patterns).
+    Connect 4's solid and hollow discs; Neon Survival's ship shapes).
   - **Two fixed sides** (Connect 4's red and yellow): the sides stay the
     rules' names; each side's discs are drawn in its player's colour, with
     a mark of their own, and with nobody picking that is still red and

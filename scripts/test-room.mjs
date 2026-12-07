@@ -2305,8 +2305,10 @@ try {
 	const plain = await context.newPage();
 	await plain.goto(SERVED("?game=connect4&fresh=1", "&rs=http://localhost:1"));
 	await plain.locator("button", { hasText: "MULTI-PLAYER" }).click({ timeout: TIMEOUT });
-	await plain.locator("button", { hasText: "INVITE A FRIEND" }).waitFor({ timeout: TIMEOUT });
+	// With no code, INVITE A FRIEND also sits at the top, where the code would be.
+	await plain.locator("button", { hasText: "INVITE A FRIEND" }).first().waitFor({ timeout: TIMEOUT });
 	check("a game's address still offers the classic invite", true);
+	check("…at the top, where the code would be", (await plain.locator(".party-invite-top").count()) === 1);
 	check("…and shows no party code without the room server", (await plain.locator(".party-code-digits").count()) === 0);
 	const plainParty = await context.newPage();
 	await plainParty.goto(SERVED("?party", "&rs=http://localhost:1"));

@@ -205,7 +205,7 @@ for (const p of [
 	"./?page=contributors",
 	"./?page=contribute",
 	"./?game=connect4&fresh=1",
-	"./?game=lokeshmohanty%2Flight-cycles&fresh=1",
+	"./?game=lokeshmohanty%2Fsudoku&fresh=1",
 	"./?game=lokeshmohanty%2Fdraw-guess&fresh=1",
 	"./?game=neon-survival-mp&fresh=1",
 ]) {
@@ -312,7 +312,7 @@ const grid = await page.evaluate(() => {
 		rowPeeks: inRow.some((r) => r.left < vw && r.right > vw),
 		gridTop: Math.round(row.getBoundingClientRect().top),
 		tagged: cards.every((c) => (c.dataset.tags || "").trim().length > 0),
-		blurbHidden: getComputedStyle(document.querySelector(".game-card p:not(.game-meta)")).display === "none",
+		noBlurb: !document.querySelector(".game-card .game-desc"),
 		metaSize: parseFloat(getComputedStyle(document.querySelector(".game-card .game-meta")).fontSize),
 		metaLines: (() => {
 			const m = document.querySelector(".game-card .game-meta");
@@ -323,7 +323,7 @@ const grid = await page.evaluate(() => {
 check("a section on a phone: two whole cards, the next peeking in", grid.rowWhole === 2 && grid.rowPeeks, JSON.stringify(grid));
 check("four cards fit on screen without scrolling", grid.visible >= 4, `${grid.visible} visible, the first row starts at ${grid.gridTop}px`);
 check("the header does not eat the screen", grid.gridTop < 400, `${grid.gridTop}px above the first game`);
-check("the blurb is dropped at this width", grid.blurbHidden, "the long description is still rendering");
+check("no description on a card (it is on the game's table, 2026-12-07)", grid.noBlurb, "a card still renders its description");
 // `.game-card p` outranks a bare `.game-meta`, so every rule written for the
 // meta line was silently ignored until it was scoped. The tell was the line
 // wrapping in two.
@@ -463,6 +463,31 @@ for (const [p, marker, expect, what] of [
 	check(`${what} loads offline`, ok, detail);
 }
 
+// A party with no code (offline: no room server) is joined by the classic
+// invite, so INVITE A FRIEND is at the top, on the first screen, not under
+// the games list (Lokesh, 2026-12-08: ADD PLAYER was ~3,200px down).
+for (const [w, h] of [
+	[390, 844],
+	[354, 696],
+]) {
+	const was = page.viewportSize();
+	await page.setViewportSize({ width: w, height: h });
+	let r = null;
+	try {
+		await page.goto(`${BASE}/?party&fresh=1`, { waitUntil: "domcontentloaded" });
+		await page.locator(".party-invite-top").waitFor({ timeout: 15_000 });
+		r = await page.evaluate(() => {
+			const b = document.querySelector(".party-invite-top").getBoundingClientRect();
+			const hint = document.querySelector(".party-no-code .share-hint");
+			return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: Math.round(b.height), vh: innerHeight, hint: hint?.textContent ?? "", px: parseFloat(getComputedStyle(hint).fontSize), add: [...document.querySelectorAll("button")].some((x) => x.textContent === "ADD PLAYER"), code: !!document.querySelector(".party-code-digits") };
+		});
+	} catch (err) {
+		r = { error: err.message.split("\n")[0] };
+	}
+	check(`the party offline at ${w}x${h}: INVITE A FRIEND on the first screen, a line saying why, ADD PLAYER kept`, !r.error && r.top >= 0 && r.bottom <= r.vh && r.h >= 44 && r.px >= 12 && /invite by QR/.test(r.hint) && r.add && !r.code, JSON.stringify(r));
+	await page.setViewportSize(was);
+}
+
 // A framed game is fetched and inlined by the shell (lib/bridge.js), through
 // the worker: offline it must still come up and play, not just list itself.
 {
@@ -575,30 +600,6 @@ console.log("\npwa: every game offline in single player");
 			return first && until(G, (d) => d.simMs > first.simMs + 500); // the run ticks
 		},
 		undercover: (G) => until(G, (d) => !!d.phase), // one phone: it starts
-		"lokeshmohanty/battleship": async (G) => {
-			if (!(await until(G, (d) => d.phase === "place"))) return null;
-			await press(G, /COMMIT FLEET/);
-			return until(G, async (d) => {
-				if (d.shotsAtMe > 0) return true; // the bot fired back
-				if (d.phase === "fire")
-					await G.evaluate(() => {
-						const at = window.battleshipRules.botTarget(window.__game.handle.debug().theirBoard);
-						if (at) document.querySelector(`.bs-grid .bs-cell[data-r="${at[0]}"][data-c="${at[1]}"]`)?.click();
-					});
-				return false;
-			});
-		},
-		"lokeshmohanty/liars-dice": (G) =>
-			until(G, async (d) => {
-				if (d.phase !== "bid" || d.digests < 2) return false; // both cups committed
-				if (d.lastCall || d.bid?.by?.startsWith("bot_")) return true; // the bot bid or called
-				await G.evaluate(() => [...document.querySelectorAll(".ld-actions button")].find((b) => b.textContent.startsWith("BID") && !b.disabled)?.click());
-				return false;
-			}),
-		"lokeshmohanty/light-cycles": async (G) => {
-			const start = await until(G, (d) => d.racing);
-			return start && until(G, (d) => d.walls > start.walls + 4); // riders lay walls
-		},
 		"lokeshmohanty/bubble-rush": async (G) => {
 			// START, then the round ticks and a tap on a bubble scores (the host
 			// judges where it landed). Alone from the portal: no bots to watch.

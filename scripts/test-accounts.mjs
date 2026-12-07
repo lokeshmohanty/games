@@ -300,14 +300,14 @@ try {
 		check("a name is trimmed and saved", r.body.name === "Ana P", r.body);
 		check("an empty name is refused", (await call("PATCH", "/api/me", { token: ana, body: { name: "  " } })).status === 400);
 		check("a 25-character name is refused", (await call("PATCH", "/api/me", { token: ana, body: { name: "x".repeat(25) } })).status === 400);
-		const f = await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/battleship", "connect4"] } });
-		check("favourites are kept, without duplicates", JSON.stringify(f.body.favs) === JSON.stringify(["connect4", "lokeshmohanty/battleship"]), f.body);
+		const f = await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/sudoku", "connect4"] } });
+		check("favourites are kept, without duplicates", JSON.stringify(f.body.favs) === JSON.stringify(["connect4", "lokeshmohanty/sudoku"]), f.body);
 		check("a favourite that is not a game id is refused", (await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["../etc"] } })).status === 400);
 		check("a dev-kit game is not a game id here", (await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["dev/x"] } })).status === 400);
-		const cf = await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/battleship", "contributor:ada", "collection:ada/minis.v2"] } });
+		const cf = await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/sudoku", "contributor:ada", "collection:ada/minis.v2"] } });
 		check("a contributor and a collection are favourites too", cf.status === 200 && cf.body.favs.includes("contributor:ada") && cf.body.favs.includes("collection:ada/minis.v2"), cf.body);
 		check("…but not a malformed one", (await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["collection:ada/.."] } })).status === 400 && (await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["contributor:a/b"] } })).status === 400);
-		await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/battleship"] } });
+		await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/sudoku"] } });
 	}
 
 	console.log("\naccounts: play counts");
@@ -322,7 +322,7 @@ try {
 	const empty = (x) => Array.isArray(x) && x.length === 0;
 	console.log("\naccounts: confirmed matches");
 	const duel = (run, winner, loser, extra = {}) => ({
-		game: "lokeshmohanty/battleship",
+		game: "tic-tac-toe-ts",
 		run,
 		match: 1,
 		kind: "duel",
@@ -394,7 +394,7 @@ try {
 			for (const t of toks) r = await call("POST", "/api/match/report", { token: t, body });
 			return r;
 		};
-		const bs = (run, ranking) => ({ game: "lokeshmohanty/battleship", run, match: 1, kind: "duel", ranking, roster: { a: HA, b: HB }, seats: 2 });
+		const bs = (run, ranking) => ({ game: "tic-tac-toe-ts", run, match: 1, kind: "duel", ranking, roster: { a: HA, b: HB }, seats: 2 });
 		await both(bs("h1", [["a"], ["b"]]), ann, ben);
 		await both(bs("h2", [["a"], ["b"]]), ann, ben);
 		await both(bs("h3", [["b"], ["a"]]), ann, ben);
@@ -404,7 +404,7 @@ try {
 		await both({ game: "lokeshmohanty/bubble-rush", run: "h6", match: 1, kind: "teams", ranking: [["a", "b"], ["d"]], roster: { a: HA, b: HB, d: HD }, seats: 3 }, ann, ben, dee);
 		const p = await call("GET", `/api/u/${HB}`, { token: ann });
 		check("a profile seen signed in says your record against them: 2–2, 1 drawn", p.body.vs?.wins === 2 && p.body.vs.losses === 2 && p.body.vs.draws === 1, p.body.vs);
-		check("…by game: Battleship 2–1–1, Neon Bid 0–1; teammates are neither", JSON.stringify(p.body.vs.games["lokeshmohanty/battleship"]) === JSON.stringify({ wins: 2, losses: 1, draws: 1 }) && JSON.stringify(p.body.vs.games["neon-bid"]) === JSON.stringify({ wins: 0, losses: 1, draws: 0 }) && !p.body.vs.games["lokeshmohanty/bubble-rush"], p.body.vs.games);
+		check("…by game: Tic Tac Toe 2–1–1, Neon Bid 0–1; teammates are neither", JSON.stringify(p.body.vs.games["tic-tac-toe-ts"]) === JSON.stringify({ wins: 2, losses: 1, draws: 1 }) && JSON.stringify(p.body.vs.games["neon-bid"]) === JSON.stringify({ wins: 0, losses: 1, draws: 0 }) && !p.body.vs.games["lokeshmohanty/bubble-rush"], p.body.vs.games);
 		const q = await call("GET", `/api/u/${HA}`, { token: ben });
 		check("…and theirs against you is its mirror", q.body.vs?.wins === 2 && q.body.vs.losses === 2 && q.body.vs.draws === 1, q.body.vs);
 		check("no record on your own profile, nor for a stranger signed out", (await call("GET", `/api/u/${HA}`, { token: ann })).body.vs === undefined && (await call("GET", `/api/u/${HA}`)).body.vs === undefined);
@@ -428,7 +428,7 @@ try {
 
 	console.log("\naccounts: the boards are gone (2026-11-25)");
 	{
-		for (const path of ["/api/lb/lokeshmohanty/battleship", "/api/lb/neon-bid?scope=friends", "/api/lb/lokeshmohanty/sudoku@easy?vs=bots"]) {
+		for (const path of ["/api/lb/tic-tac-toe-ts", "/api/lb/neon-bid?scope=friends", "/api/lb/lokeshmohanty/sudoku@easy?vs=bots"]) {
 			const r = await call("GET", path, { token: ana });
 			check(`GET ${path}: 410, with a reason`, r.status === 410 && /gone/.test(r.body.error), r);
 		}
@@ -466,20 +466,20 @@ try {
 		// A party member publishes someone else's account id as theirs (the
 		// `acct` meta is self-published, lib/account.js attach) and then
 		// "leaves": the leaver rule needs the victim's own start.
-		const spoof = { game: "lokeshmohanty/battleship", run: "spoof1", match: 1, kind: "duel", ranking: [["p1"], ["p3"]], roster: { p1: M1, p3: V }, seats: 2, left: ["p3"] };
-		await call("POST", "/api/match/start", { token: mal, body: { game: "lokeshmohanty/battleship", run: "spoof1", match: 1 } });
+		const spoof = { game: "tic-tac-toe-ts", run: "spoof1", match: 1, kind: "duel", ranking: [["p1"], ["p3"]], roster: { p1: M1, p3: V }, seats: 2, left: ["p3"] };
+		await call("POST", "/api/match/start", { token: mal, body: { game: "tic-tac-toe-ts", run: "spoof1", match: 1 } });
 		r = await report(mal, spoof);
 		check("a member claiming another's account and leaving: the report waits", r.body.pending === true, r.body);
 		await grace();
 		r = await report(mal, spoof);
-		check("…and never counts: the victim never said they sat down", r.body.counted !== true && !(await playedIn(vic, "lokeshmohanty/battleship")).length, r.body);
+		check("…and never counts: the victim never said they sat down", r.body.counted !== true && !(await playedIn(vic, "tic-tac-toe-ts")).length, r.body);
 	}
 
 	console.log("\naccounts: a game is the server's to know, and its kind");
 	{
-		const duelAsFfa = { game: "lokeshmohanty/battleship", run: "kind1", match: 1, kind: "ffa", ranking: [["pa"], ["pb"]], roster: { pa: A, pb: Bo }, seats: 2 };
+		const duelAsFfa = { game: "tic-tac-toe-ts", run: "kind1", match: 1, kind: "ffa", ranking: [["pa"], ["pb"]], roster: { pa: A, pb: Bo }, seats: 2 };
 		let r = await report(ana, duelAsFfa);
-		check("a result of another kind than the game's is refused (Battleship is a duel)", r.status === 400 && /duel game/.test(r.body.error), r.body);
+		check("a result of another kind than the game's is refused (Tic Tac Toe is a duel)", r.status === 400 && /duel game/.test(r.body.error), r.body);
 		r = await report(ana, { ...duelAsFfa, game: "nobody/not-a-real-game", kind: "duel" });
 		check("a result for a game the arcade does not list is refused", r.status === 400 && /unknown game/.test(r.body.error), r.body);
 		check("…so is its play count", (await call("POST", "/api/stats/played", { body: { game: "nobody/not-a-real-game" } })).status === 400);
@@ -494,7 +494,7 @@ try {
 		}
 		check("…and the summary lists none of them", !Object.keys((await call("GET", "/api/stats/summary")).body.games).some((g) => ["constructor", "__proto__", "toString"].includes(g)));
 		check("a match start for a game with no winner is refused", (await call("POST", "/api/match/start", { token: ana, body: { game: "neon-survival-mp", run: "x", match: 1 } })).status === 400);
-		check("…and one without its match number", (await call("POST", "/api/match/start", { token: ana, body: { game: "lokeshmohanty/battleship", run: "x" } })).status === 400);
+		check("…and one without its match number", (await call("POST", "/api/match/start", { token: ana, body: { game: "tic-tac-toe-ts", run: "x" } })).status === 400);
 	}
 
 	console.log("\naccounts: a game whose manifest once said \"leaderboard\": false");
@@ -550,8 +550,8 @@ try {
 		const lou = await testLogin("Lou");
 		const lia = await testLogin("Lia");
 		const [L1, L2, L3] = [await id(lea), await id(lou), await id(lia)];
-		const begin = (token, run, game = "lokeshmohanty/battleship", match = 1) => call("POST", "/api/match/start", { token, body: { game, run, match } });
-		const duel = (run, extra = {}) => ({ game: "lokeshmohanty/battleship", run, match: 1, kind: "duel", ranking: [["p1"], ["p2"]], roster: { p1: L1, p2: L2 }, seats: 2, left: ["p2"], ...extra });
+		const begin = (token, run, game = "tic-tac-toe-ts", match = 1) => call("POST", "/api/match/start", { token, body: { game, run, match } });
+		const duel = (run, extra = {}) => ({ game: "tic-tac-toe-ts", run, match: 1, kind: "duel", ranking: [["p1"], ["p2"]], roster: { p1: L1, p2: L2 }, seats: 2, left: ["p2"], ...extra });
 
 		await begin(lea, "lv1");
 		await begin(lou, "lv1");
@@ -560,7 +560,7 @@ try {
 		await grace();
 		r = await report(lea, duel("lv1"));
 		check("…then counts on the winner's word, the leaver's start being its evidence", r.body.counted === true && r.body.vs?.[0]?.wins === 1, r.body);
-		const lost = await tallyIn(lou, "lokeshmohanty/battleship");
+		const lost = await tallyIn(lou, "tic-tac-toe-ts");
 		check("…as a loss for the one who left", lost?.games === 1 && lost.wins === 0, lost);
 		check("…in their history too", (await matchesOfTok(lou)).matches[0]?.won === false);
 
@@ -569,7 +569,7 @@ try {
 		await report(lea, duel("lv2"));
 		await grace();
 		r = await report(lea, duel("lv2"));
-		check("not when the one named as leaving never said they were seated", r.body.counted !== true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === 1, r.body);
+		check("not when the one named as leaving never said they were seated", r.body.counted !== true && (await tallyIn(lou, "tic-tac-toe-ts")).games === 1, r.body);
 
 		// The review's repro (2026-11-16): Lou is still playing, with a second
 		// page open on the home screen (its socket says "no game"); Lea alone
@@ -585,7 +585,7 @@ try {
 		await grace();
 		await begin(lou, "lv3"); // the seated page's beat (every 2 min deployed; MATCH_STALE_MS is 2 s here)
 		r = await report(lea, duel("lv3"));
-		check("not while their seated page still beats — even with a second page on the home screen", r.body.counted !== true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === 1, r.body);
+		check("not while their seated page still beats — even with a second page on the home screen", r.body.counted !== true && (await tallyIn(lou, "tic-tac-toe-ts")).games === 1, r.body);
 		home.close();
 		await new Promise((res) => setTimeout(res, 400));
 		// Beats are free of the per-address write limit (120 per window); new
@@ -595,7 +595,7 @@ try {
 		const beatWrites = [];
 		const beatT0 = Date.now();
 		for (let i = 0; i < 130; i++) {
-			const x = await call("POST", "/api/match/start", { token: lou, ip: gateIp, body: { game: "lokeshmohanty/battleship", run: "lv3", match: 1 } });
+			const x = await call("POST", "/api/match/start", { token: lou, ip: gateIp, body: { game: "tic-tac-toe-ts", run: "lv3", match: 1 } });
 			beats.push(x.status);
 			beatWrites.push(x.body.wrote === true);
 		}
@@ -605,20 +605,20 @@ try {
 		check("…and the address's write limit is unspent by them", spent.status === 200, spent.status);
 		check("…and they wrote at most once per beat interval (0.5 s here, 30 s deployed), not 130 times", beatWrites.filter(Boolean).length <= 1 + Math.ceil(beatMs / 500), { wrote: beatWrites.filter(Boolean).length, ms: beatMs });
 		// An account keeps its newest three starts: a fourth evicts the oldest.
-		const starts = (n) => call("POST", "/api/match/start", { token: lia, body: { game: "lokeshmohanty/battleship", run: `cap${n}`, match: 1 } });
+		const starts = (n) => call("POST", "/api/match/start", { token: lia, body: { game: "tic-tac-toe-ts", run: `cap${n}`, match: 1 } });
 		for (let n = 0; n < 4; n++) await starts(n);
 		const live = (await w.sql(`SELECT COUNT(*) AS n FROM reports WHERE account = '${L3}' AND digest = 'start'`))[0][0].n;
 		const first = await starts(0);
 		check("an account keeps at most three live starts: a fourth evicts the oldest", live === 3 && first.body.wrote === true && first.body.beat !== true, { live, first: first.body });
 		let fresh = 0;
 		const gat = await testLogin("Gat"); // not Lou: three live starts each, and Lou's lv3 must stay
-		for (let i = 0; i < 125; i++) fresh = (await call("POST", "/api/match/start", { token: gat, ip: gateIp, body: { game: "lokeshmohanty/battleship", run: `gate${i}`, match: 1 } })).status;
+		for (let i = 0; i < 125; i++) fresh = (await call("POST", "/api/match/start", { token: gat, ip: gateIp, body: { game: "tic-tac-toe-ts", run: `gate${i}`, match: 1 } })).status;
 		check("…while new starts are charged like any write (the 125th is told to wait)", fresh === 429, fresh);
 		// The beat stops (they really left): then it counts — and a late
 		// report of theirs is told it counted against them.
 		await new Promise((res) => setTimeout(res, 2200)); // MATCH_STALE_MS is 2000 here
 		r = await report(lea, duel("lv3"));
-		check("…once the beat has stopped for MATCH_STALE_MS, the departure counts", r.body.counted === true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === 2, r.body);
+		check("…once the beat has stopped for MATCH_STALE_MS, the departure counts", r.body.counted === true && (await tallyIn(lou, "tic-tac-toe-ts")).games === 2, r.body);
 		const late = await report(lou, { ...duel("lv3"), left: [] });
 		check("…and their own late report is told the match counted against them, not \"Counted\"", late.body.counted === false && late.body.left === true && /against you/.test(late.body.why) && late.body.vs?.[0]?.losses >= 1, late.body);
 
@@ -637,11 +637,11 @@ try {
 		await report(lea, real);
 		r = await report(lou, real);
 		check("(a real match, both reporting, counts)", r.body.counted === true, r.body);
-		const before = (await tallyIn(lou, "lokeshmohanty/battleship")).games;
+		const before = (await tallyIn(lou, "tic-tac-toe-ts")).games;
 		await report(lea, duel("lv5", { match: 2 }));
 		await grace();
 		r = await report(lea, duel("lv5", { match: 2 }));
-		check("not with a start their own report already used up", r.body.counted !== true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === before, r.body);
+		check("not with a start their own report already used up", r.body.counted !== true && (await tallyIn(lou, "tic-tac-toe-ts")).games === before, r.body);
 
 		// A real match number is needed: a start names its match.
 		await begin(lea, "lv8");
@@ -649,17 +649,17 @@ try {
 		await report(lea, duel("lv8", { match: 7 }));
 		await grace();
 		r = await report(lea, duel("lv8", { match: 7 }));
-		check("not for a match number they never started (a made-up 'match 7' of a real run)", r.body.counted !== true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === before, r.body);
+		check("not for a match number they never started (a made-up 'match 7' of a real run)", r.body.counted !== true && (await tallyIn(lou, "tic-tac-toe-ts")).games === before, r.body);
 
 		// The match ended without a result while they were still in the party
 		// (END GAME, the host left): their page withdraws the start.
 		await begin(lea, "lv9");
 		await begin(lou, "lv9");
-		const wd = await call("DELETE", "/api/match/start", { token: lou, body: { game: "lokeshmohanty/battleship", run: "lv9", match: 1 } });
+		const wd = await call("DELETE", "/api/match/start", { token: lou, body: { game: "tic-tac-toe-ts", run: "lv9", match: 1 } });
 		await report(lea, duel("lv9"));
 		await grace();
 		r = await report(lea, duel("lv9"));
-		check("not when they withdrew their start (the match ended with no result)", wd.body.withdrawn === true && r.body.counted !== true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === before, r.body);
+		check("not when they withdrew their start (the match ended with no result)", wd.body.withdrawn === true && r.body.counted !== true && (await tallyIn(lou, "tic-tac-toe-ts")).games === before, r.body);
 
 		// Any report of theirs of that match uses the start up, even one refused.
 		await begin(lea, "lv10");
@@ -668,7 +668,7 @@ try {
 		await report(lea, duel("lv10"));
 		await grace();
 		r = await report(lea, duel("lv10"));
-		check("not when they reported that match themselves, even a report that was refused", refused.body.counted === false && r.body.counted !== true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === before, { refused: refused.body, r: r.body });
+		check("not when they reported that match themselves, even a report that was refused", refused.body.counted === false && r.body.counted !== true && (await tallyIn(lou, "tic-tac-toe-ts")).games === before, { refused: refused.body, r: r.body });
 
 		// The same, with nothing to stop it: counted (so the refusals above are the rules', not presence's).
 		await begin(lea, "lv11");
@@ -676,7 +676,7 @@ try {
 		await report(lea, duel("lv11"));
 		await grace();
 		r = await report(lea, duel("lv11"));
-		check("(and with a start of theirs, nothing withdrawn or reported, it counts again)", r.body.counted === true && (await tallyIn(lou, "lokeshmohanty/battleship")).games === before + 1, r.body);
+		check("(and with a start of theirs, nothing withdrawn or reported, it counts again)", r.body.counted === true && (await tallyIn(lou, "tic-tac-toe-ts")).games === before + 1, r.body);
 
 		// A game that keeps the emptied side's empty slot, the leaver's side ahead.
 		await begin(lea, "lv12");
@@ -685,7 +685,7 @@ try {
 		await report(lea, emptied);
 		await grace();
 		r = await report(lea, emptied);
-		const lw = await tallyIn(lea, "lokeshmohanty/battleship");
+		const lw = await tallyIn(lea, "tic-tac-toe-ts");
 		check("an emptied side's empty slot does not beat the one who stayed: a win by forfeit", r.body.counted === true && (await matchesOfTok(lea)).matches[0]?.won === true, { r: r.body, lw });
 
 		// Free-for-all: confirmed by two reporters, or not at all.
@@ -762,9 +762,9 @@ try {
 		check("…a repeat says so, with the record", r.body.counted === true && r.body.already === true && Array.isArray(r.body.vs), r.body);
 
 		// Two last reports of one match at once: it counts once.
-		const both = { game: "lokeshmohanty/battleship", run: "race1", match: 1, kind: "duel", ranking: [["p1"], ["p2"]], roster: { p1: A1, p2: A2 }, seats: 2 };
+		const both = { game: "tic-tac-toe-ts", run: "race1", match: 1, kind: "duel", ranking: [["p1"], ["p2"]], roster: { p1: A1, p2: A2 }, seats: 2 };
 		const raced = await Promise.all([report(ada, both), report(abe, both)]);
-		const c4 = await tallyIn(ada, "lokeshmohanty/battleship");
+		const c4 = await tallyIn(ada, "tic-tac-toe-ts");
 		check("two players reporting the same match at the same moment: counted once", c4?.games === 1 && raced.some((x) => x.body.counted), { c4, raced: raced.map((x) => x.body) });
 
 		// Matches for one account committing at the same time all count (the
@@ -774,10 +774,10 @@ try {
 		const others = [];
 		for (let i = 0; i < 6; i++) others.push(await testLogin(`Rim${i}`));
 		const ids = await Promise.all(others.map(id));
-		const body = (i) => ({ game: "lokeshmohanty/battleship", run: `hub${i}`, match: 1, kind: "duel", ranking: [["ph"], ["px"]], roster: { ph: H, px: ids[i] }, seats: 2 });
+		const body = (i) => ({ game: "tic-tac-toe-ts", run: `hub${i}`, match: 1, kind: "duel", ranking: [["ph"], ["px"]], roster: { ph: H, px: ids[i] }, seats: 2 });
 		for (let i = 0; i < 6; i++) await report(others[i], body(i));
 		const done = await Promise.all(ids.map((_, i) => report(hub, body(i))));
-		const hr = await tallyIn(hub, "lokeshmohanty/battleship");
+		const hr = await tallyIn(hub, "tic-tac-toe-ts");
 		check("six matches of one player committing at once: all six counted", done.every((x) => x.body.counted) && hr?.games === 6 && hr.wins === 6, { hr, done: done.map((x) => x.body) });
 		const hubRivals = (await matchesOfTok(hub)).rivals;
 		check("…and Hub has a 1–0 record against each of the six", hubRivals.length === 6 && hubRivals.every((x) => x.wins === 1 && x.losses === 0), hubRivals);
@@ -855,7 +855,7 @@ try {
 		const got = await call("GET", `/api/groups/${g.body.id}`, { token: cy });
 		check("members can", got.body.members.length === 2 && got.body.mine === false, got.body);
 		check("…and no group board: no `games` to link to", got.body.games === undefined, got.body);
-		check("a group's board is gone (410), member or not", (await call("GET", `/api/lb/lokeshmohanty/battleship?scope=group:${g.body.id}`, { token: ana })).status === 410);
+		check("a group's board is gone (410), member or not", (await call("GET", `/api/lb/tic-tac-toe-ts?scope=group:${g.body.id}`, { token: ana })).status === 410);
 		check("only the owner removes members", (await call("DELETE", `/api/groups/${g.body.id}/members/${A}`, { token: cy })).status === 403);
 		check("anyone may leave", (await call("DELETE", `/api/groups/${g.body.id}/members/${C}`, { token: cy })).body.removed === true);
 		check("only the owner deletes it", (await call("DELETE", `/api/groups/${g.body.id}`, { token: cy })).status === 403);
@@ -1007,7 +1007,7 @@ try {
 		const [hid, fr, st] = [await person("Hid"), await person("Fren"), await person("Stra")];
 		// Hid and Stra play a ranked game; Hid then hides.
 		// A boarded game (Tic Tac Toe has no boards since 2026-11-16), both reporting.
-		const gm = { game: "lokeshmohanty/battleship", run: "hidden-1", match: 1, kind: "duel", ranking: [["ps"], ["ph"]], roster: { ph: hid.id, ps: st.id }, seats: 2 };
+		const gm = { game: "tic-tac-toe-ts", run: "hidden-1", match: 1, kind: "duel", ranking: [["ps"], ["ph"]], roster: { ph: hid.id, ps: st.id }, seats: 2 };
 		await call("POST", "/api/match/report", { token: hid.token, body: gm });
 		await call("POST", "/api/match/report", { token: st.token, body: gm });
 		await call("PATCH", "/api/me", { token: hid.token, body: { hidePublic: true } });
@@ -1105,7 +1105,7 @@ try {
 	{
 		const [v, wv, x] = [await person("Vee"), await person("Wes"), await person("Xia")];
 		// Vee and Wes played; then Vee blocks Wes.
-		const gm = { game: "lokeshmohanty/battleship", run: "block-1", match: 1, kind: "duel", ranking: [["pv"], ["pw"]], roster: { pv: v.id, pw: wv.id }, seats: 2 };
+		const gm = { game: "tic-tac-toe-ts", run: "block-1", match: 1, kind: "duel", ranking: [["pv"], ["pw"]], roster: { pv: v.id, pw: wv.id }, seats: 2 };
 		await call("POST", "/api/match/report", { token: v.token, body: gm });
 		await call("POST", "/api/match/report", { token: wv.token, body: gm });
 		await call("POST", `/api/friends/${wv.id}/block`, { token: v.token });
@@ -1213,14 +1213,14 @@ try {
 		r = await call("POST", "/api/admin/snapshot");
 		check("an unchanged snapshot is not committed again", r.body.skipped === "unchanged" && fake.commits.length === 1, r.body);
 		// A snapshot from before 2026-11-25 left boards on the branch: its state names them.
-		await w.sql(`UPDATE kv SET v = json_set(v, '$."stats/lb/lokeshmohanty__battleship.json"', json('{"d":"x","t":1}'), '$."stats/index.json"', json('{"d":"y","t":1}')) WHERE k = 'snapshot:files';`);
+		await w.sql(`UPDATE kv SET v = json_set(v, '$."stats/lb/tic-tac-toe-ts.json"', json('{"d":"x","t":1}'), '$."stats/index.json"', json('{"d":"y","t":1}')) WHERE k = 'snapshot:files';`);
 		await call("POST", "/api/stats/played", { body: { game: "neon-bid" } });
 		r = await call("POST", "/api/admin/snapshot");
 		check("a changed one is, on top of the last", fake.commits.length === 2 && fake.commits[1].parents[0] === fake.commits[0].sha, r.body);
 		const post = fake.treePosts.at(-1);
 		const sent = Object.fromEntries(post.tree.map((t) => [t.path, t]));
 		check("…sending the summary over the last tree (base_tree)", post.base_tree === fake.commits[0].tree && !!sent["stats/summary.json"]?.content, post);
-		check("…and deleting the old boards and their index", sent["stats/lb/lokeshmohanty__battleship.json"]?.sha === null && sent["stats/index.json"]?.sha === null && r.body.removed === 2, post.tree);
+		check("…and deleting the old boards and their index", sent["stats/lb/tic-tac-toe-ts.json"]?.sha === null && sent["stats/index.json"]?.sha === null && r.body.removed === 2, post.tree);
 		r = await call("POST", "/api/admin/snapshot");
 		check("…once: the next run has nothing to do", r.body.skipped === "unchanged", r.body);
 	}
@@ -1228,7 +1228,7 @@ try {
 	console.log("\naccounts: 100+ friends, members and people played");
 	{
 		// Made in the database directly: 120 accounts befriending Ana, in a
-		// group with her, each having played her once at Battleship.
+		// group with her, each having played her once at Tic Tac Toe.
 		const N = 120;
 		const q = (v) => `'${v}'`;
 		const fid = (i) => `bulk${String(i).padStart(3, "0")}`;
@@ -1240,7 +1240,7 @@ try {
 				`INSERT INTO friends (a, b, state, at) VALUES ${Array.from({ length: N }, (_, i) => `(${q(fid(i))}, ${q(A)}, 'friends', ${now})`).join(", ")};`,
 				`INSERT INTO groups (id, name, owner, code, created) VALUES (${q(grp)}, 'Bulk', ${q(A)}, 'BULKBULK', ${now});`,
 				`INSERT INTO group_members (grp, account, joined) VALUES (${q(grp)}, ${q(A)}, ${now}), ${Array.from({ length: N }, (_, i) => `(${q(grp)}, ${q(fid(i))}, ${now})`).join(", ")};`,
-				`INSERT INTO matches (id, game, kind, ranking, scores, at) VALUES ${Array.from({ length: N }, (_, i) => `('bm${i}', 'lokeshmohanty/battleship', 'duel', '[["${A}"],["${fid(i)}"]]', NULL, ${now + i})`).join(", ")};`,
+				`INSERT INTO matches (id, game, kind, ranking, scores, at) VALUES ${Array.from({ length: N }, (_, i) => `('bm${i}', 'tic-tac-toe-ts', 'duel', '[["${A}"],["${fid(i)}"]]', NULL, ${now + i})`).join(", ")};`,
 				`INSERT INTO match_players (match, account, place) VALUES ${Array.from({ length: N }, (_, i) => `('bm${i}', ${q(A)}, 0), ('bm${i}', ${q(fid(i))}, 1)`).join(", ")};`,
 			].join("\n"),
 		);
@@ -1258,11 +1258,11 @@ try {
 	console.log("\naccounts: export and delete");
 	{
 		// Something of each kind to export: a pending report.
-		await report(ana, { game: "lokeshmohanty/battleship", run: "exp1", match: 1, kind: "duel", ranking: [["pa"], ["pc"]], roster: { pa: A, pc: C }, seats: 2 });
+		await report(ana, { game: "tic-tac-toe-ts", run: "exp1", match: 1, kind: "duel", ranking: [["pa"], ["pc"]], roster: { pa: A, pc: C }, seats: 2 });
 		const ex = await call("GET", "/api/me/export", { token: ana });
 		check("export: the account, favourites, matches, friends", ex.body.account.id === A && ex.body.favourites.length === 2 && ex.body.matches.length >= 2 && ex.body.friends.length >= 1, Object.keys(ex.body));
 		check("…and nothing of the dropped ranked layer", !("ratings" in ex.body) && !("winsAgainstBots" in ex.body) && !("runs" in ex.body), Object.keys(ex.body));
-		check("…reports not yet settled", ex.body.reports?.some((x) => x.state === "pending" && x.result?.game === "lokeshmohanty/battleship"), ex.body.reports);
+		check("…reports not yet settled", ex.body.reports?.some((x) => x.state === "pending" && x.result?.game === "tic-tac-toe-ts"), ex.body.reports);
 		check("…the feedback posts and the presence row", ex.body.feedbackPosts?.length === 5 && "presence" in ex.body, { posts: ex.body.feedbackPosts, presence: ex.body.presence });
 		check("…its matches in pages, this one the last", ex.body.matchesPage === 0 && ex.body.matchesNext === null, { page: ex.body.matchesPage, next: ex.body.matchesNext });
 		check("…and a page past the end is empty", (await call("GET", "/api/me/export?page=3", { token: ana })).body.matches.length === 0);

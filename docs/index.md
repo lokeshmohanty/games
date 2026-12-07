@@ -50,12 +50,9 @@ questions about this project from this folder alone.
 | Test achievements and records | `just test-records` — every condition operator, malformed declarations refused, unlocking, records, merging and a sync, in Node; `just test-accounts` the account's copy and friends-only reads; `test-bots` an unlock after a real game against a bot, and the panels at 390x844 and 354x696 |
 | Test that every game is playable alone | `node scripts/test-bots.mjs` — starts each game with bots and no second browser, checks the bots actually play (Connect 4 is never left an open win), and checks no peer opens a connection to one |
 | Test the private-state and round layers | `node scripts/test-plumbing.mjs` — real `Room` routing over a fake transport: a sealed message is unreadable by the peer relaying it, a tampered one is refused, commitments verify, phases advance |
-| Test Battleship's rules and audit | `node battleship/test-battleship.mjs` in the web-games repo (lokeshmohanty/web-games) — fleets, sinking, and the audit tested by *breaking* it four ways |
 | Test Undercover | `node scripts/test-undercover.mjs` — the deal, the win conditions, and the table sizes that survive a wrong vote |
-| Test Liar's Dice | `node liars-dice/test-liars-dice.mjs` in the web-games repo — wilds, the bid ladder, the at-least rule, and the reveal race that once accused an honest player |
 | Test Neon Bid's rules, audit and bot | `node scripts/test-neon-bid.mjs` — second price, the reserve, tie refunds, scoring and tie-breaks, the bid audit broken six ways, and the bot measured against a random and an even-spending bidder |
 | Test Neon Fission's rules and bot | `node scripts/test-neon-fission.mjs` — capacities, a three-wave chain (RULES.md's example), conversion, knock-outs only after a first turn, the chain stopping once one player owns every orb, the bot (legal, fast, takes a win; vs random and greedy players), 210 whole bot games that all end, and the same-device seats in the managed layer |
-| Test the Light Cycles arena | `node light-cycles/test-light-cycles.mjs` in the web-games repo — head-on collisions, spawn symmetry, and the bot measured against a rider that only avoids crashing |
 | Rebuild the app icons | `node scripts/make-icons.mjs` after editing `assets/icon.svg` — renders the PNGs the manifest needs |
 | Get back to the portal | the party has a `.portal-link` ("← Games", in index.html) linking to `./`, at the left of the fixed top band once the party mounts (`.top-band`, lib/party.js); it keeps the party (LEAVE PARTY leaves it) |
 
@@ -168,8 +165,9 @@ on screen, so the home screen plays a handful, not dozens; on a phone each
 section is one row that scrolls sideways inside itself (two cards and the
 edge of a third), and every row (Recently played's too) scrolls to the
 screen's edges while its first card lines up with the column above, with no
-scrollbar. **Search** replaces All Games' sections with one grid of the
-matches, one card per game; the query stays in `?q=`.
+scrollbar. **Search** (or a tag chip) replaces All Games' sections with one
+grid of the matches, one card per game; the query stays in `?q=` (the chips
+in `tags=`, the order in `sort=`; "Tags, chips, search and sort" below).
 
 **Real-device findings (Lokesh's OnePlus, 354x696 at DPR 3.5, 2026-11-15)**,
 fixed and asserted: every home tap target is at least 44px (START A PARTY
@@ -223,13 +221,10 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   the end card's DETAILS 32px and its "you" and captions 11.5px, the party's
   TEAM and REMOVE buttons 32px and its tags 10.4px. All 44px and 12px now
   (test-party, test-managed).
-- **Inside the six community games** (lokeshmohanty/web-games, pinned at
+- **Inside the community games** (lokeshmohanty/web-games, pinned at
   2c64576, 2026-11-20): Draw & Guess's pens and brush sizes were 28px
   `<div>`s (44px buttons now), CLEAR 28px, the guess field and SEND 38px;
-  labels, ship buttons, racer names, seat names, scores and the bid's
-  caption were 9.9–11.5px; Battleship's end put NEW GAME off a 354x696
-  screen. Its ship rack and buttons keep one row each from 354px wide, so
-  placement squares stay 39.6px at 354x696 and 40.4px at 360x640.
+  labels, seat names and scores were 9.9–11.5px (fixed then).
   Five in a Row and Snakes & Ladders joined them (web-games branch
   `new-games`, 2026-11-22; test-taps plays your turn, a game zoomed in and
   out with a ghost waiting, your roll, a move playing and each end). A
@@ -240,8 +235,7 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   `card-games`, 2026-11-23): each one's settings screen at friends' first
   game (host and guest), a one-tap start straight into play on the
   settings kept on the phone (the settings only the first time, Lokesh
-  2026-11-23, as Ludo), Glowdown's turn, a pick, a hand of 9 fanned in
-  rows and eight players with a hand of 30; 29's bid, trump pick, asking for the trump and turn;
+  2026-11-23, as Ludo); 29's bid, trump pick, asking for the trump and turn;
   Guess What's clue-giver, guesser, answer and one-phone screens; and each
   end's "Next game: … · CHANGE" with its choices above the tucked end card.
   Their blocks (and test-bots') skip, saying so, only while the registry
@@ -255,8 +249,7 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   pages made to trip it. Exemptions are scoped by window width (`upTo`)
   and printed with their reason when they let something through: Sudoku's
   cells are 36px at 354 and 40px at 390 (a tap only selects; digits come
-  from a 48px pad), its pencil notes 11px at 354; Battleship's squares
-  under 390px wide (44px from 390).
+  from a 48px pad), its pencil notes 11px at 354.
 
 Not covered by that pass: Contributors keeps a few labels under 12px
 (9.6–11.5px); iOS remains unverified. **UNSURE:** the long press that shows
@@ -271,25 +264,60 @@ at 80% width is a single column on a 390px screen, and a 200px image plus a
 heading plus a paragraph plus a button is taller than the viewport — you
 arrived at one card. Below 560px a row holds two cards (the search's grid two
 columns), the artwork is a
-ratio rather than a fixed height, the blurb is dropped (at that width it is four
-words a line, and the meta line already says the thing somebody standing there
-wants to know), and the header — title, tagline, party banner — is roughly
+ratio rather than a fixed height, and the header — title, tagline, party banner — is roughly
 halved. Four whole cards now fit on screen *from the top of the page*, header
-and all, which is the number the test enforces.
+and all, which is the number the test enforces. Since 2026-12-07 no card
+carries the game's description at any width (Lokesh: "Remove the game
+description from the game card, move it to the game page instead where we
+select the number of players"): a card is the name, the preview, the
+players and its tags (for the filters), and the description is under the
+name on the game's table ("The quick table").
 
 **One trap, and it had been there from the start.** `.game-card p` outranks a
 bare `.game-meta` on specificity, so every rule ever written for the meta line
-was silently ignored: it rendered at the blurb's size and margins, and on a
+was silently ignored: it rendered at the description's size and margins, and on a
 phone that wrapped it onto a second line. The rules are scoped
 `.game-card .game-meta` now, and the test checks the computed size rather than
 trusting the stylesheet.
 
-**Tags and search.** The filter chips are gone (2026-11-15): the sections do
-their job. Each card still carries `data-tags`, and the search reads them
-(`tag:quick`, `type:duel`, `players:4`, `author:`, `from:`; `lib/portal.js`
-`parseQuery`). The tags are `alone` · `duel` · `party` · `one-phone` ·
-`strategy` · `quick`, and a new game should be given whichever apply. A
-search matching nothing says so rather than leaving a blank page.
+**Tags, chips, search and sort** (one filter, `lib/game-filter.js`, used by
+the portal and the party screen's game list; Lokesh, 2026-12-08: "allow the
+host to search a game … and add tags (togglable) below the search bar",
+"Similarly in the All Games page and My Games page", "add a sort option").
+Each card carries `data-tags`, and the search reads them (`tag:quick`,
+`type:duel`, `players:4`, `author:`, `from:`; `parseQuery`/`matches`). The
+tags are `alone` · `duel` · `party` · `one-phone` · `strategy` · `quick`
+(and, in the game repos, `cards`, `dice`, …); a new game should be given
+whichever apply.
+- **The chips** (`CHIPS`): the portal's genres — Arcade, Party, Strategy,
+  Alone (its "Puzzle / Single player": a puzzle, or seats from one) — whose
+  sections take their games from the same tests (`GENRE_CHIPS`), then the
+  tags Cards, Dice, Duel, Quick, One phone. Only chips some game answers to
+  are drawn. A 44px pill each, `aria-pressed`; several on keep the games
+  every one takes; they combine with the search text. On All Games they sit
+  under the search, on My Games at its top (none on a genre's page: the
+  genre is the filter), in one row that scrolls sideways inside itself
+  (wrapped, three rows pushed the games off a phone's first screen).
+- **Where they act.** On All Games a chip or a search replaces the sections
+  with **one grid** of the matches, as a search did — chosen over thinning
+  the sections, where a game sits in two or three sections at once and
+  half-empty rows are left. On My Games they thin its favourites and
+  Recently played in place. Nothing left: "No game matches …" with CLEAR.
+- **The sort** (`SORTS`, a 44px select): Popular (everybody's plays, the
+  summary's counts; the default once there are counts, else A–Z), A–Z,
+  Recently played (this device), Players (fewest seats first, ties by
+  name). No Newest: the catalogs carry no date a game was added. It orders
+  the grids — My Games, a genre's page, All Games' search or chips — never
+  All Games' sectioned rows, which keep their own orders. My Games keeps
+  the order its games were starred in ("Sort: Starred") until a sort is
+  chosen.
+- **In the address** on the portal: `q`, `tags` (comma-separated chip ids)
+  and `sort`, written in place (no history entry), so Back to the page and
+  a shared link find them (docs/spa.md). On the party screen the search and
+  chips last for the party screen's rebuilds, focus and caret kept, and the
+  sort is kept on the device (`neon.party.sort`).
+- Checked by `scripts/check-game-filter.mjs` at 390x844 and 354x696, run
+  by test-portal and test-party.
 
 **The search box says only "Search games"** (Lokesh, 2026-11-21: "don't
 mislead by displaying them in the placeholder"). It used to read "Search —
@@ -858,14 +886,14 @@ page navigation** — nobody reconnects and nobody re-scans.
   screen up over it (the game keeps running underneath): BACK TO GAME for
   everyone, END GAME (asked first) for the host. Picking another game from
   there asks too, since it ends the one running.
-- **A turn game waiting on a lost player** (Connect 4, Liar's Dice)
+- **A turn game waiting on a lost player** (Connect 4, Tic Tac Toe)
   says so: "Waiting for X — reconnecting (0:30)" for everyone. After 30 s the
   host decides — WAIT (another 30 s, for everyone), SKIP TURN (the game's own rule
   for passing a turn) or END GAME (asked first). Lokesh chose
   "host decides" over a bot taking the seat. The seat itself is still held for
   the full grace; a player who leaves for good is handled by each game
-  (Connect 4: the side that stays wins). The collecting games (Battleship, Neon
-  Bid, Draw & Guess) never stall — their phases have deadlines.
+  (Connect 4: the side that stays wins). The collecting games (Neon Bid,
+  Draw & Guess) never stall — their phases have deadlines.
 - **Leaving the app** (another app, a locked phone). The screen is kept on while
   a game runs (Screen Wake Lock), since a phone that dims suspends the page. A
   hidden page publishes `away`: the roster says AWAY and a turn game's banner
@@ -886,8 +914,8 @@ players; if two people want the same colour, the first to pick keeps it.*
 **Per game, after the game is chosen** (Lokesh, 2026-12-01: "colours
 depend on the game … colour pick should only be after game selection").
 A game that colours no players says `"colors": false` in its manifest
-(Undercover, the Tic Tac Toe examples; in web-games Draw & Guess, Sudoku,
-Battleship, Liar's Dice), and a `shared` web app (Locale) never has colours:
+(Undercover, the Tic Tac Toe examples; in web-games Draw & Guess and
+Sudoku), and a `shared` web app (Locale) never has colours:
 neither gets a picker (lib/party.js `hasColors`). The game in hand
 (`colourGame`) is the one running, else the one a game's link or CHANGE
 PLAYERS / PLAY WITH FRIENDS put in hand, else the one just played (a
@@ -993,7 +1021,7 @@ seat a shape or mark as well (each game's `debug()` reports `shapes`,
   have a hollow centre (added 2026-11-24). The last move's cell has its edge
   drawn in the disc's own colour, as Tic Tac Toe's (2026-12-07, Lokesh: the
   ring and dot over the disc felt intrusive; Five in a Row likewise; Neon
-  Fission and Battleship already did). Decided: the full palette rather
+  Fission already did). Decided: the full palette rather
   than a choice between red and yellow, so one picker means the same thing in
   every game; nobody picking keeps red and yellow; `first` already decides
   who opens, so nothing in the rules hangs on the hue.
@@ -1009,14 +1037,10 @@ seat a shape or mark as well (each game's `debug()` reports `shapes`,
 - In web-games (branch `player-colours`, its pin to move by PR): **Ludo**
   (yard, start, home column, tokens, the die's rim), **Five in a Row**
   (marks, with their four shapes), **Snakes & Ladders** (tokens, with their
-  glyphs), **Light Cycles** (trails and the heads; each rider's own pattern
-  — solid, dot, frame, dash-dot, plus, bars across, bars down, half — on its
-  trail over a faint wash of its colour, inside its head, and beside its
-  name as the key; added 2026-11-24, trails were colour alone),
-  **Bubble Rush** (free-for-all only, where a player's colour marks the
+  glyphs), **Bubble Rush** (free-for-all only, where a player's colour marks the
   scores beside their name; TEAMS keeps the sides' accent colours). Ludo's
   set-up screen redraws when a colour changes. Draw & Guess
-  (pens), Sudoku, Battleship and Liar's Dice colour no players.
+  (inks) and Sudoku colour no players.
 
 **Tests.** test-plumbing "player colours" (the rule itself, and over real
 rooms: a pick reaching a relayed member, the conflict, a granted wish, bots
@@ -1028,7 +1052,7 @@ the strike on both kinds of taken, 44px and 12px at 390×844 and 354×696; and
 colour" (the quick table's picker at both sizes, then Neon Fission, Five in a
 Row and Ludo drawing your seat in your pick, each seat its own shape, a pick
 mid-game reaching the host's own board, Ludo's remembered from an earlier
-load, Connect 4's two marks, Light Cycles' patterns); test-protocol (a frame's
+load, Connect 4's two marks, Neon Survival's ship shapes); test-protocol (a frame's
 `meta` cannot set `colorWant`).
 
 ### When the host goes
@@ -1299,6 +1323,19 @@ screen in `container`; mounted games build themselves into `stage`. It handles
 joining (`#i=` / `#c=` in the URL), recruiting, teams, switching and
 succession.
 
+**The party screen's game list** has the portal's search, sort and tag
+chips over it (lib/game-filter.js; "Tags, chips, search and sort" above),
+for everyone: a guest may look, the host picks.
+
+**The party screen's way in** sits at the top, under YOU: the party code
+(six digits, SHOW QR for its `#c=` link) when the room server gave one;
+without one — offline, or the server unreachable — INVITE A FRIEND, the
+classic invite, with a line saying why ("No internet: invite by QR — they
+scan it, you scan their reply"; party.js `.party-no-code`; Lokesh,
+2026-12-08: on two phones offline the only invite, ADD PLAYER, sat about
+3,200px down under the games list). ADD PLAYER stays at the bottom too.
+test-pwa checks it offline at 390x844 and 354x696.
+
 **A game's address is a shortcut into it** (2026-11-13): `./?game=<id>&fresh=1`
 ([spa.md](spa.md); a portal card's link adds `&mode=bots` — its table —
 since 2026-12-06, and added `&mode=bots&start=1` from 2026-11-21, below). With `?game=` the host of a fresh
@@ -1347,11 +1384,11 @@ later, only if friends are wanted (`ensureCode`).
   quick table's and the bots quick start's "Play with friends instead").
   During play it is on the party screen pulled up over the game (PARTY),
   beside BACK TO GAME, END GAME and CHANGE PLAYERS; that is also where Neon
-  Bid and Liar's Dice, which have no shell end card, offer it between
+  Bid, which has no shell end card, offers it between
   rounds. Never a bar over or under the game: from 2026-11-21 to 11-22 it was
   a bar with 52 px of its own at the bottom, which shrank the boards bound
-  by height at 354x696 (Sudoku's cells to 34 px, Battleship's squares to
-  35.8 px, Neon Fission's eight-player grid to 36 px). It is offered to the
+  by height at 354x696 (Sudoku's cells to 34 px
+  and Neon Fission's eight-player grid to 36 px). It is offered to the
   host alone with bots (no other person in the party), online, in a game
   that is not `local` (`canPlayWithFriends`). A tap **ends the bots game and
   opens the party lobby for that game** (Lokesh's decision): the game's
@@ -1360,8 +1397,7 @@ later, only if friends are wanted (`ensureCode`).
   back into bots. From PARTY over a running game it asks first, as END GAME
   beside it does, and so does CHANGE PLAYERS there; from the end card,
   between rounds, neither asks. A game's
-  own setup screen inside its frame (Bubble Rush's mode, Battleship's
-  fleet) gets no button of the shell's; PARTY has it there.
+  own setup screen inside its frame (Bubble Rush's mode) gets no button of the shell's; PARTY has it there.
 - **The lobby's seats:** ADD BOT and REMOVE BOT, as before (the contract
   test-managed, test-protocol, `scripts/preview.mjs` and validate-game
   drive), under a line saying who is at the table ("3 players: You, 1
@@ -1386,7 +1422,7 @@ later, only if friends are wanted (`ensureCode`).
   a managed game's), and on the party screen pulled up over any game (PARTY),
   for the host alone with bots in a game with a table. It ends the game and
   shows the table; START GAME plays the next round at it. A game that is not
-  managed (Neon Bid, Liar's Dice) has no shell end card, so there it is the
+  managed (Neon Bid) has no shell end card, so there it is the
   PARTY screen's button.
 
 **The quick table** (Lokesh, 2026-11-17: "I don't see option to add more
@@ -1396,6 +1432,12 @@ select the number of players (bots/same device/online)"). A card's tap
 opens it (`./?game=<id>&fresh=1&mode=bots`), as do CHANGE PLAYERS and the
 party screen's SINGLE PLAYER. Every game with bots that is not `local`
 gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
+- **What the game is**, under its name (party.js `showAbout`; 2026-12-07,
+  moved off the portal card): the game's description, three lines and then
+  MORE (LESS folds it), so START GAME stays on a 354x696 screen. The
+  friends lobby for the game and a one-device game's START show it too;
+  any other party screen does not. test-bots "quick table" and test-portal
+  check it.
 - **Players − n +** from `seats.min` to `seats.max` (capped at the party's
   `maxMembers`). You fill seat 1 and bots the rest; each seat is listed with
   its bot's name and its seat colour (`--p1`…`--p8`). A one-seat game keeps
@@ -1442,7 +1484,7 @@ gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
   `{ [id]: { n, people: [seat…], online: [seat…] } }`), written at START and
   as the table (or the lobby's stepper) changes while you are the one person
   here, so the next tap on the card opens it as it was.
-- **Fixed seats** (Connect 4, Tic Tac Toe, Battleship: 2 and 2) show the
+- **Fixed seats** (Connect 4, Tic Tac Toe: 2 and 2) show the
   count ("2 players") with no stepper; the other seat is still BOT or
   ONLINE. **No table** for a `local` game (Undercover, which takes its names
   itself) or a people-only one (Draw & Guess has no SINGLE PLAYER).
@@ -1592,9 +1634,9 @@ Where the brains live:
 Lokesh, 2026-11-24, asked for some randomness so games do not all play out
 alike. Each change is dealt from the managed `init`'s `seed` (docs/sdk-v2.md
 "Managed state"), and its generator's state rides in the snapshot, so a run
-replays from its seed and an heir carries on as the host would have. The two
-protocol games (Neon Bid, Liar's Dice) have no managed seed: their host draws
-with `Math.random`, as their deals always did.
+replays from its seed and an heir carries on as the host would have. The
+protocol game (Neon Bid) has no managed seed: its host draws with
+`Math.random`, as its deals always did.
 
 | Game | What varies | Where |
 |---|---|---|
@@ -1603,8 +1645,6 @@ with `Math.random`, as their deals always did.
 | Neon Survival | the whole run (spawns, gems, bots' entry points) from `seed`; every 20 s a wave event — a burst from one side, fast drones, a gem rain, slow-mo — with a banner (`ev` in the view) | `games/neon-survival-mp/neon-survival-mp.js` (`rand`, `startEvent`) |
 | Neon Fission | **Voids**, a setup option: 2 or 4 cells out of the grid in 180° symmetry, off the border and apart; their neighbours' capacity drops | `games/neon-fission/rules.js` (`voidsFor`, `shape(cols, rows, voids)`) |
 | Neon Bid | **Hot colour**, a setup option: one colour, drawn at the deal and shown from the start, whose set scores `HOT_BONUS` (1) more | `games/neon-bid/rules.js` (`score(hand, hot)`) |
-| Light Cycles (web-games) | the seats dealt to the n designed spawns in a shuffled order each round; **Obstacles**, a setup option | web-games `light-cycles/light-cycles-rules.js` |
-| Liar's Dice (web-games) | each bot's bluffing slack, drawn per game between 0.9 and 1.4 | web-games `liars-dice/liars-dice-rules.js` (`botSlack`) |
 
 The setup options are asked before the first match only (Lokesh, 2026-11-23,
 as Ludo): friends' first match opens on the host's setup; PLAY AGAIN (NEW GAME
@@ -1615,8 +1655,8 @@ the game's storage); at the end the host's phone says "Next game: … · CHANGE"
 seats in all three (review, 2026-11-25: the only guest leaving during the
 setup left a one-seat game that one move won, `finished`). Tested by
 scripts/test-randomness.mjs, test-neon-fission.mjs, test-neon-bid.mjs,
-test-conformance.mjs, and on phones by test-taps.mjs (the setups, Neon Fission
-and Light Cycles' next-game line) and test-bots.mjs (Neon Survival's banner,
+test-conformance.mjs, and on phones by test-taps.mjs (the setups, Neon Fission's
+and the card games' next-game lines) and test-bots.mjs (Neon Survival's banner,
 Neon Bid's next game and hot colour).
 
 Draw & Guess opts out on purpose. A bot that draws is replaying a canned doodle
@@ -1679,14 +1719,13 @@ player cannot open it, and the audit then flags them. `session.set` keeps it
 in this tab's session storage, which the shell holds for the frame (a
 sandboxed frame has none), and `init.session` hands it back after a reload
 (lib/secrets.js `keep`/`kept` is the same idea in the shell). A kept value is never
-trusted by itself — Battleship, Liar's Dice and Neon Bid take it back only
-when the digest the host published for them is its digest (or, for a bid
-still being collected, when the host already counts them in). Battleship
-also re-sends a returner the last volley, whose answer they owed while away.
-The re-sync itself comes from the party shell: a member who mounts a running
+trusted by itself — Neon Bid takes a sealed bid back only when the digest
+the host published for it is its digest (or, for a bid still being
+collected, when the host already counts it in). The re-sync itself comes from the party shell: a member who mounts a running
 game says so, and the host's game re-sends its state (`onPeerJoin(id,
 { back: true })`, lib/party.js). Draw & Guess replays the canvas so far.
-test-worker section 10 reloads a guest mid-game in six games.
+test-worker section 10 reloads a guest mid-game in three games (Neon Bid,
+Neon Survival, Draw & Guess); a managed game's view comes back from the host.
 
 The digest is taken over a **canonical** serialisation — object keys sorted at
 every depth — because `JSON.stringify` preserves insertion order, so a value
@@ -1699,56 +1738,41 @@ no WebCrypto, `seal.send` is refused ("no WebCrypto") rather than silently
 sending in the clear (lib/secrets.js `privacy()` is `"plain"`). A game with a
 secret should refuse to deal then.
 
-### The worked example: Battleship
+### The worked example: Neon Bid
 
-`web-games: battleship/battleship.js` is what this was built for, and it shows the pattern in
-full. Nobody holds anybody else's fleet — not even the host. Each player commits
-to a fleet before a shot is fired, answers hit-or-miss for their *own* board
-during play, and opens the commitment at the end.
+`games/neon-bid/neon-bid.js` ([design](neon-bid.md)) shows the pattern: the
+secret is a single number, and nobody holds anybody else's — not even the
+host. Each player commits to their bid in a `collect` phase, opens it only
+after everyone has committed, and the host audits each opening **twice** —
+against its digest, and against the bidder's credits *snapshotted before the
+await* (judged against the credits left after the winner paid, an honest
+bid can look unaffordable). A bad opening counts as 0, so it neither wins
+the lot nor sets the winner's price. The lot order is shuffled once and
+published before the first bid, so the host — a player — knows nothing the
+others do not.
 
-**Verifying the digest is not enough**, and this is the part that is easy to get
-half right. A digest proves only that the fleet was decided before the shooting
-started; a player can commit honestly and then simply lie about a hit. So the
-reveal runs two checks — the digest against the revealed fleet, **and** every
-answer replayed against it. A third catches the fleet that was legal-looking but
-overlapping. `battleship/test-battleship.mjs` (web-games) tests the audit by breaking it four
-ways, because a commitment nobody can fail is decoration.
+**Verifying the digest is not enough** wherever a player also *answers* for
+their secret during play (hit or miss on a hidden board, say). A digest
+proves only that the value was decided before play started; a player can
+commit honestly and then lie in an answer. So such a reveal runs two checks
+— the digest against the revealed value, **and** every answer replayed
+against it — and its tests break the audit on purpose, because a commitment
+nobody can fail is decoration.
 
-Battleship uses `commit`/`verify` but **not** the sealed channel: a fleet never
-crosses the network during play at all, so there is nothing to seal.
-
-### Liar's Dice, and the correction it forced
-
-Liar's Dice was expected to be the sealed channel's first user — the host deals
-five dice to each player, privately. **That build is wrong**, and the reasoning
-is worth keeping. `secrets.channel()` seals a message against the *peers
-relaying it*; it cannot seal anything against the sender. A host that deals is a
-host that has read every cup, and the host is a player.
-
-So Liar's Dice does what Battleship does: each player rolls **their own** dice
-locally and publishes a commitment before a bid is made. Nothing about anybody's
-hand crosses the wire until somebody calls, and then everything does at once and
-every commitment is checked.
-
-The generalisation: **commit-reveal is the answer whenever players can generate
-their own secret.** The sealed channel only earns its place when one party must
-know something the others must not — a **shared deck**, dealt without
-replacement, where the hands must be disjoint and no player can roll their own.
-
-### Neon Bid: a bid is a commitment
-
-`games/neon-bid/neon-bid.js` ([design](neon-bid.md)) is the third user of the pattern,
-and the simplest: the secret is a single number. Each player commits to
-their bid in a `collect` phase, opens it only after everyone has committed,
-and the host audits each opening **twice** — against its digest, and against
-the bidder's credits *snapshotted before the await* (the Liar's Dice race).
-A bad opening counts as 0, so it neither wins the lot nor sets the winner's
-price. The lot order is shuffled once and published before the first bid, so
-the host — a player — knows nothing the others do not.
+**Commit-reveal is the answer whenever players can generate their own
+secret.** A host that deals is a host that has read every hand, and the host
+is a player: `secrets.channel()` seals a message against the *peers relaying
+it*, never against the sender. So each player makes their own secret (a bid,
+a fleet, a roll of dice) and publishes a commitment before it matters. The
+sealed channel only earns its place when one party must know something the
+others must not — a **shared deck**, dealt without replacement, where the
+hands must be disjoint and no player can make their own. (The games that
+taught this, since removed, are in the multiplayer skill's
+`unrefereed-honesty` memory.)
 
 Bots' bids are decided and committed while the previous lot is on show,
-because `botSubmit` is synchronous and `commit` is not (the Battleship
-trap); a backstop `submitFor` covers a commitment that is late.
+because `botSubmit` is synchronous and `commit` is not; a backstop
+`submitFor` covers a commitment that is late.
 
 ### The sealed channel has no user
 
@@ -1758,9 +1782,9 @@ plainly rather than leaving the module looking load-bearing.
 It was built for a real problem — an addressed send is relayed *in plaintext
 through another player's browser* whenever a pair has no direct link — and it is
 proven against that by `scripts/test-plumbing.mjs`, which reads the bytes that
-cross a relaying peer. But no game has needed it. Twice now the obvious
-candidate turned out not to: a fleet and a roll of dice can each be generated by
-the player who owns them, so both games commit instead and send nothing.
+cross a relaying peer. But no game has needed it. Each time the obvious
+candidate turned out not to: a secret the player who owns it can generate (a
+fleet, a roll of dice, a bid) is committed instead, and nothing is sent.
 
 **Oh Hell, a trick-taking game off a shared deck, was built and then removed.**
 It did use the channel — hands off one deck must be disjoint, so somebody has to
@@ -1807,18 +1831,17 @@ browser behind it.
 Peers see *who* has submitted, never *what* — the submissions themselves never
 leave the host until its `collect` event decides what is public.
 
-Battleship runs **two** schedulers, which is what `name` is for: placement is a
-single collecting phase that ends the moment both fleets are committed, and the
-battle is many, each ending the moment both players have picked a square. One
-trap worth knowing — `botSubmit` is synchronous and `commit` is not, so a bot's
-fleet and commitment have to be built and cached *before* the placement phase
-opens. Liar's Dice cannot do that, because the number of dice changes every
-round; it uses `rounds.submitFor(botId, digest)` from inside the phase instead.
+A game may run more than one scheduler, which is what `name` is for (a
+placement phase, then a battle of many short rounds). One trap worth knowing —
+`botSubmit` is synchronous and `commit` is not, so a bot's secret and its
+commitment have to be built and cached *before* its phase opens (Neon Bid
+decides its bots' bids while the previous lot is on show), or submitted from
+inside the phase with `rounds.submitFor(botId, digest)`.
 
-`next` (`timer.do` op `next`, lib/rounds.js `rounds.next()`) ends the current phase immediately. Liar's Dice needed it — the
-bidding is over when somebody calls a bluff, which is a game event and not a
-clock — and Draw & Guess uses it too, so that everybody guessing correctly ends
-the drawing phase instead of running out its sixty seconds.
+`next` (`timer.do` op `next`, lib/rounds.js `rounds.next()`) ends the current
+phase immediately, for a phase a game event ends rather than the clock: Draw &
+Guess uses it, so that everybody guessing correctly ends the drawing phase
+instead of running out its sixty seconds.
 
 **Draw & Guess now runs on this.** It is the game the scheduler was generalised
 *from*, and moving it over is what proved the generalisation was real: a `phase`
@@ -1828,6 +1851,16 @@ declaration. The re-check is gone entirely, because a disposed scheduler fires
 nothing. `timeLeft` also stopped being broadcast — every peer counts down for
 itself from the duration the host sent, and `test-party.mjs` asserts that three
 peers agree on the clock to within a second.
+
+**Its screens** (web-games, overhauled 2026-12-07): the host picks the word
+sets before the first game only (`.dg-start`; PLAY AGAIN keeps them); each
+round the drawer picks one of three words (`.dg-choice`, else one is picked
+after 12 s); the drawing round shows its clock as a timer ring (`#hud
+.timer`, the seconds left); the drawer has a toolbar of inks, sizes, an
+eraser, fill, undo and CLEAR, and the guessers only the guess field and
+SEND; the reveal shows the word and a scoreboard, with nothing to press.
+The suites press START and a word (test-taps, test-party, test-worker,
+`scripts/preview.mjs`).
 
 ## Games played on one device
 
@@ -1859,8 +1892,7 @@ PLAYER's quick table lets the one person make bot seats PERSON — someone
 beside them, passed the phone on their turn ([The party API](#the-party-api),
 "The quick table"). The card then says SINGLE PLAYER / SAME DEVICE, as it
 does for a `local` game; until that day every `party`-category game said so,
-including Neon Bid and Liar's Dice, whose sealed bids and hidden cups cannot
-share a screen.
+including Neon Bid, whose sealed bids cannot share a screen.
 
 **What such a game is actually responsible for** is narrower than it looks. The
 describing, the arguing and the voting happen between people; the phone deals
@@ -2115,17 +2147,14 @@ the icon for exactly this reason. `test-pwa` now parses the file.
   The relay path *does* now run in anger: `test-nat.mjs` scenario 4 puts two
   peers behind symmetric NATs, which cannot link, and their messages arrive
   through the third.
-- Bot *strength* is now measured for two. Neon Bid's wins every one of 2,000 games against a
+- Bot *strength* is measured for one: Neon Bid's wins every one of 2,000 games against a
   random bidder and against one that spends evenly (`test-neon-bid.mjs`, which
-  prints the rates); Light Cycles' wins 30 of 30 against a rider that only
-  avoids crashing, and a per-tick budget assertion keeps the search inside its
-  own tick with eight bots running. The other four are still asserted only
+  prints the rates). The others are still asserted only
   negatively — Connect 4's is checked never to leave an immediate win on the
   board, which is not the same as checking it plays well — and **nothing
-  measures whether any of them is fun to lose to**. Light Cycles' bot may in
-  fact be too strong; that is a judgement no test here makes.
+  measures whether any of them is fun to lose to**.
 - **`secrets.channel()` has no user.** It is proven by `test-plumbing.mjs` and
-  by nothing else. See the section above for why two likely candidates turned
+  by nothing else. See the section above for why the likely candidates turned
   out not to need it, and why the one that did was removed.
 - **Undercover trusts the room.** Anyone can look over a shoulder during the
   deal, and the phone cannot know. Two deliberate taps and an immediate hide are
@@ -2198,32 +2227,21 @@ the icon for exactly this reason. `test-pwa` now parses the file.
   calls the game's `takeOver()` and carries on from what it was sent; the old
   host's seat is held like any lost player's (the turn banner covers a turn
   of theirs), and an old host whose tab survived the blip remounts as a guest.
-  What is lost is whatever lived only on the old host, so: Connect 4
-  continues where it was; Light
-  Cycles restarts the round, wins kept; Neon Survival takes the bots' ships
-  over from where they were last seen; Draw & Guess goes on if the new host
-  knows the word, else restarts the round with a new one; Liar's Dice re-rolls
-  the round, dice kept; Neon Bid reopens the unsettled lot, credits and gems
-  kept (Lokesh's choices). **Battleship ends** ("…so the game ended."): the
-  bots' fleets left with the old host. Undercover is one device. Not covered:
+  What is lost is whatever lived only on the old host, so: Connect 4 and
+  every managed game continue where they were; Neon Survival takes the
+  bots' ships over from where they were last seen; Draw & Guess goes on if
+  the new host knows the word, else restarts the round with a new one; Neon
+  Bid reopens the unsettled lot, credits and gems kept (Lokesh's choices).
+  **A game with nothing to carry on from ends** ("…so the game ended."):
+  Neon Bid still at its setup, whose options lived on the old host.
+  Undercover is one device. Not covered:
   a game's in-flight message the old host never relayed; Neon Survival's
   first seconds under the new host include the 3-2-1 (the old host's closed
   tab read as out of the app). test-worker 14, test-party.
-- **Battleship's audit is never triggered in real play**, because no player here
-  can cheat: every client runs the same honest `answerShot`. The audit is tested
-  against deliberately corrupted answers, which is the right test, but a genuine
-  modified client has never been pointed at it.
-- Battleship's placement auto-commits a few seconds before the deadline so a
-  player who walks away cannot stall the game. That path is not covered by any
-  test — it takes 142 seconds to reach.
 - Neon Bid's bot may be too strong for a casual table: it beats both baseline
   bidders in every measured game, and nothing here measures it against people.
-  Its audit, like Battleship's, has only been tripped by deliberately broken
+  Its audit has only been tripped by deliberately broken
   openings in the rules test — every real client opens honestly.
-- Liar's Dice trusts each player's *roll*. The commitment stops a player
-  changing dice after seeing a bid, which is the cheat that decides rounds; it
-  does nothing about a modified client that re-rolls until it likes its hand,
-  and nothing short of a shared random beacon would.
 - Draw & Guess's word still goes to the drawer **addressed, not sealed**. A
   relaying player could read it. That is the honest level of protection for a
   party game whose worst case is a spoiled round, but it is a choice, not an

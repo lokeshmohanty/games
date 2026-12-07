@@ -23,7 +23,7 @@ scripts/make-preview.sh all               # every game
 scripts/make-preview.sh draw-guess --seconds 20 --width 700
 scripts/make-preview.sh neon-survival --trim-end 3   # drop an unwanted tail
 scripts/make-preview.sh five-in-a-row --gif ../web-games/five-in-a-row/preview.gif
-scripts/make-preview.sh glowdown --gif ../card-games/glowdown/preview.gif
+scripts/make-preview.sh rummy --gif ../card-games/rummy/preview.gif
 ```
 
 `--gif FILE` is for a game in an outside repo (web-games, card-games): its
@@ -41,20 +41,20 @@ a temp folder, writes `assets/<game>.webp`, `.webm` and `.mp4` from it
 `game.json` already names the poster, so a successful run needs **no edit**.
 A new game: set `"preview": "../../assets/<game>.webp"` and run `just catalog`.
 
-Games: `scripts/preview.mjs --list` is the authority (2026-11-22: undercover,
-liars-dice, neon-bid, battleship, light-cycles, bubble-rush, connect4,
-draw-guess, neon-fission, tic-tac-toe-js, five-in-a-row, snakes-and-ladders,
-neon-survival-mp, ludo). This repo's own: games/ and `tic-tac-toe-js`, the Tic Tac
+Games: `scripts/preview.mjs --list` is the authority (2026-12-07: undercover,
+neon-bid, bubble-rush, connect4, draw-guess, neon-fission, tic-tac-toe-js,
+five-in-a-row, snakes-and-ladders, neon-survival-mp, ludo, and the card
+games twenty-nine, guess-what, bridge, rummy). This repo's own: games/ and `tic-tac-toe-js`, the Tic Tac
 Toe listed under Strategy (its game.json names `../../../../assets/
 tic-tac-toe-js.webp`). The rest live in web-games, whose own preview.gif is
 what the portal shows: record those with `--gif`. Five in a Row, Snakes &
 Ladders and Tic Tac Toe were recorded 2026-11-22, Ludo 2026-11-23; Ludo,
-Snakes & Ladders and Liar's Dice again 2026-12-03 (the 3D die). Whether the
-older community scenarios (battleship, light-cycles, draw-guess) still run
+Snakes & Ladders again 2026-12-03 (the 3D die). Whether the
+older community scenario (draw-guess) still runs
 against the community ids is unverified (VERIFY). **A framed (SDK v2) game's
 DOM is inside `.game-frame`:** a scenario that `page.evaluate`s on the top
 page finds nothing, and its `.catch(() => {})` hides that — the clip just
-stalls (Liar's Dice, 2026-12-03). Reach the game through `gameScope(page)`,
+stalls (a framed dice game, 2026-12-03). Reach the game through `gameScope(page)`,
 as test-bots does. `connectPeers` now waits for MULTI-PLAYER to be drawn
 before counting it (a `count()` that ran too early skipped it and timed out).
 
@@ -82,7 +82,7 @@ A one-phone scenario against bots uses `soloTable(page, n)` in its
 
 Add an entry to `GAMES` in `scripts/preview.mjs`: `file`, `peers` (2 for anything using
 `lib/lobby.js`), `seconds`, an optional `beforeStart(pages)` (seat bots while the lobby is
-still up — Light Cycles does), and a `play(pages, seconds)` scenario. The shared helpers
+still up), and a `play(pages, seconds)` scenario. The shared helpers
 `connectPeers` / `startGame` handle the lobby, so a scenario only describes
 gameplay. Page 0 is always the host — only it can start the game. Add the game to `GAMES` in `scripts/make-preview.sh` too, and give it a profile
 if it is motion-heavy.
@@ -115,8 +115,8 @@ if it is motion-heavy.
   N seconds (it refuses to leave under 1s).
 - **The "not started yet" flag and the "already over" flag are the same flag** — and it
   has now caught two different games. Neon Survival's `gameActive` is false before the
-  round as well as after it; Light Cycles' `racing` is false during the opening countdown
-  as well as after the crash. A `play` loop that stops on the falsy value stops
+  round as well as after it (a racing game's `racing` flag, false during its opening
+  countdown, was the other). A `play` loop that stops on the falsy value stops
   immediately and records two seconds of nothing (measured: an 8s clip became 2s). Latch
   on having seen it true first — `await page.waitForFunction(() => ...racing)` — before
   treating false as the end.
