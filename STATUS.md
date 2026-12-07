@@ -40,8 +40,8 @@ docs/sdk-v2.md). Neon Survival: the canvas border sat inside the drawing
 the ship — both fixed. Checked in emulation only; a real Android pass and
 iOS remain **VERIFY**.
 
-**Feel real (2026-12-06/07; web-games#6 and card-games#3 merged, games#48
-merging).** Lokesh: "make all interactions feel real … as real as
+**Feel real (2026-12-06/07; deployed 2026-12-07: games #48 and #49,
+web-games #6 and #7, card-games #3 and #4; previews re-recorded).** Lokesh: "make all interactions feel real … as real as
 possible"; plus Bridge and Rummy. games `feel-real`: the sound and vibration
 settings, SDK `settings`, Connect 4's disc, Neon Fission/Bid/Survival and
 Undercover, the pins. web-games: thrown die, Liar's Dice cup, Ludo token
@@ -50,7 +50,7 @@ drag layer, 29, Glowdown, Guess What, and the new Bridge and Rummy.
 docs/feel-real.md has what was built and what is open (VERIFY on a real
 phone: sound and vibration only counted, touch emulated).
 
-**Game table before every game (2026-12-06, PR #47, merged).** A card's tap
+**Game table before every game (2026-12-06, PR #47, deployed 2026-12-07).** A card's tap
 opens the game's table instead of starting a bots game: player count
 (fixed-seat games show it), each seat BOT / PERSON (same-device games) /
 ONLINE (code + INVITE A FRIEND on the table; a joining friend takes the
