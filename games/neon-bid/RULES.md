@@ -32,7 +32,8 @@ You hold one Lime gem and 70 credits. A Lime comes up: a pair would add 2 points
 You finish with three Lime (6), one each of the other colours (3) and the rainbow (4): 13 points. If Ana also has 13, whoever has more credits left wins.
 
 ## Controls
-- Slide the round chip along to put credits in your envelope, or tap **−** or **+** to change your bid by 1.
-- Tap a chip (0, 5, 10 or 25) to set your bid to it.
-- Tap **BID** (or **PASS** at 0) to seal the envelope. A sealed bid cannot be changed. At the reveal the envelopes open one by one, the winner's last.
+- Your credits are stacks of chips (1, 5, 10, 25). Drag a chip up into your envelope, or tap its stack. Pull one down out of the envelope to take it back.
+- Or slide the round knob along, or tap **−** or **+** to change your bid by 1.
+- Tap a number (0, 5, 10 or 25) to set your bid to it.
+- Drag or flick the envelope up to seal it and send it to the table, or tap **BID** (or **PASS** at 0). A sealed bid cannot be changed. At the reveal the envelopes open one by one, the winner's last.
 - At the end, the host can tap **NEW GAME**.

@@ -29,11 +29,19 @@
 .nb-slot.won { opacity: 0.6; }
 .nb-slot.lost { opacity: 0.2; }
 .nb-glow { width: 100%; filter: drop-shadow(0 0 4px var(--gem)); }
-/* clip-path rather than a rotated square: a rotated box is wider than
-   its layout slot, and twelve of them overflowed a 390px phone. */
-.nb-gem { width: 100%; aspect-ratio: 5 / 6; background: linear-gradient(160deg,
-	color-mix(in oklch, var(--gem) 25%, white) 0%, var(--gem) 38%, color-mix(in oklch, var(--gem) 55%, black) 100%);
-	clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%); }
+/* A gem (neon-bid.js gemSvg): its cut's facets, each a mix of the gem's own
+   token, lit from the top left; the table, a streak of light and a glint.
+   The SVG fits its 5:6 slot exactly (twelve of them span a 354px phone). */
+.nb-gem { display: block; width: 100%; aspect-ratio: 5 / 6; overflow: visible; }
+.nb-gem .b { fill: var(--gem); }
+.nb-gem .l1 { fill: color-mix(in oklch, var(--gem) 50%, white); } /* theme-exempt: a facet's light is white in every theme */
+.nb-gem .l2 { fill: color-mix(in oklch, var(--gem) 75%, white); } /* theme-exempt: a facet's light is white in every theme */
+.nb-gem .d1 { fill: color-mix(in oklch, var(--gem) 78%, black); } /* theme-exempt: a facet's shade is black in every theme */
+.nb-gem .d2 { fill: color-mix(in oklch, var(--gem) 55%, black); } /* theme-exempt: a facet's shade is black in every theme */
+.nb-gem .tb { fill: color-mix(in oklch, var(--gem) 82%, white); } /* theme-exempt: the table catches the light */
+.nb-gem .sheen { fill: white; opacity: 0.55; } /* theme-exempt: a highlight is white in every theme */
+.nb-gem .edge { fill: none; stroke: color-mix(in oklch, var(--gem) 50%, black); stroke-width: 2.5; stroke-linejoin: round; } /* theme-exempt: the girdle's dark edge */
+.nb-gem .glint { fill: white; opacity: 0.9; } /* theme-exempt: a glint is white in every theme */
 /* A seat: a ring in its colour around its initial. Under a gem it says who
    won it; the empty one holds the row's height. */
 .nb-mark { box-sizing: border-box; display: inline-grid; place-items: center; min-width: 20px;
@@ -51,15 +59,34 @@
 .nb-seat .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-seat .ready { color: var(--good); }
 .nb-seat .cr { color: var(--muted); font-variant-numeric: tabular-nums; }
-.nb-seat .gems { grid-column: 2 / 4; display: flex; gap: 8px; color: var(--muted);
+/* One line: the gems by colour, then the points (on two lines a seat took
+   60px, and eight of them did not leave room for the chips). */
+.nb-seat .gems { grid-column: 1 / 4; display: flex; gap: 6px; color: var(--muted); white-space: nowrap;
 	font-variant-numeric: tabular-nums; }
-.nb-seat .gems i { font-style: normal; }
-.nb-tiny { display: inline-block; width: 8px; height: 9px; margin-right: 2px;
-	clip-path: polygon(50% 0, 100% 35%, 50% 100%, 0 35%); background: var(--gem); }
+.nb-seat .gems i { font-style: normal; display: inline-flex; align-items: center; }
+.nb-seat .gems > span:last-child { margin-left: auto; }
+/* A gem's small sign: its colour, in its cut's outline (neon-bid.js CUTS). */
+.nb-tiny { display: inline-block; width: 9px; height: 10px; margin-right: 2px; background: var(--gem);
+	clip-path: polygon(50% 0, 100% 37%, 50% 100%, 0 37%); }
+.nb-tiny[data-cut="round"] { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.nb-tiny[data-cut="emerald"] { width: 8px; clip-path: polygon(22% 0, 78% 0, 100% 16%, 100% 84%, 78% 100%, 22% 100%, 0 84%, 0 16%); }
+.nb-tiny[data-cut="trillion"] { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 
 .nb-lot { display: flex; align-items: center; gap: 16px; justify-content: center; }
-.nb-big { width: 64px; flex: none; }
-.nb-big .nb-glow { animation: nb-pulse 1.4s ease-in-out infinite; }
+/* The lot's gem on a lit pedestal, turning slowly (neon-bid.js renderLot). */
+.nb-big { position: relative; width: 72px; flex: none; display: flex; flex-direction: column; align-items: center; }
+.nb-big::before { content: ""; position: absolute; left: 6px; right: 6px; top: 6%; bottom: 8px; pointer-events: none;
+	background: linear-gradient(to top, color-mix(in oklch, var(--gem) 30%, transparent), transparent 85%);
+	clip-path: polygon(28% 100%, 72% 100%, 100% 0, 0 0); }
+.nb-turn { position: relative; width: 58px; animation: nb-turn 4.5s ease-in-out infinite alternate; }
+.nb-turn .nb-glow { animation: nb-pulse 1.4s ease-in-out infinite; }
+.nb-base { position: relative; width: 66px; height: 14px; margin-top: -3px; border-radius: 50%; border: 1px solid var(--border);
+	background: radial-gradient(ellipse at 50% 35%, color-mix(in oklch, var(--gem) 40%, var(--panel)), var(--panel) 72%);
+	box-shadow: 0 -4px 12px color-mix(in oklch, var(--gem) 45%, transparent); }
+.nb-big.lost .nb-turn { opacity: 0.25; filter: grayscale(0.8); transition: opacity 0.5s, filter 0.5s; }
+@keyframes nb-turn { from { transform: perspective(260px) rotateY(-34deg); } to { transform: perspective(260px) rotateY(34deg); } }
+/* The gem on its way to the winner. */
+.nb-flying { position: fixed; z-index: 30; pointer-events: none; margin: 0; }
 .nb-lot .txt { display: flex; flex-direction: column; gap: 2px; }
 .nb-lot .lotno { font-size: 0.75rem; letter-spacing: 0.14em; color: var(--muted); }
 .nb-lot .name { font-size: 1.3rem; color: var(--ink); }
@@ -77,13 +104,19 @@
 .nb-step output { min-width: 3ch; text-align: center; font-size: 2rem; color: var(--ink);
 	font-variant-numeric: tabular-nums; }
 /* Your envelope (neon-bid.js renderBidPanel): the bid written on it, the
-   credits slid in filling it from the bottom; BID folds the flap down. */
-.nb-env { position: relative; width: 104px; height: 50px; border: 2px solid var(--border); border-radius: 6px;
-	background: var(--panel); overflow: hidden; display: grid; place-items: center; perspective: 300px; }
-.nb-env .nb-coins { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill, 0) * 100%);
-	background: repeating-linear-gradient(0deg, var(--accent) 0 3px, transparent 3px 6px); opacity: 0.28;
-	transition: height 0.12s ease-out; }
+   chips in it piled at its foot. Sealing folds the flap down; then it goes
+   to the table (dragged or flicked up, or BID), leaving its place outlined. */
+.nb-env { position: relative; width: 112px; height: 54px; box-sizing: border-box; border: 2px solid var(--border); border-radius: 6px;
+	background: var(--panel); overflow: hidden; display: grid; place-items: center end; padding-right: 10px; perspective: 300px;
+	transition: border-color 0.12s, box-shadow 0.12s; }
+.nb-env.live { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.nb-env.over { border-color: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
+.nb-env.lifted { z-index: 5; cursor: grabbing; box-shadow: 0 10px 18px var(--scrim); }
 .nb-env output { position: relative; z-index: 1; font-size: 1.7rem; line-height: 1; }
+.nb-pile { position: absolute; left: 6px; bottom: 4px; display: flex; gap: 2px; align-items: flex-end; }
+.nb-pile .col { display: flex; flex-direction: column-reverse; }
+.nb-pile .col .nb-chip + .nb-chip { margin-bottom: -11px; }
+.nb-pile .gone { visibility: hidden; }
 /* The flap: open (folded up out of sight) while you bid, down once sealed. */
 .nb-env .nb-flap { position: absolute; left: 0; right: 0; top: 0; height: 60%; z-index: 2; background: var(--panel);
 	border-bottom: 2px solid var(--border); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top;
@@ -92,6 +125,51 @@
 .nb-env.sealed.just .nb-flap { animation: nb-seal 0.35s ease-in both; }
 .nb-env.sealed output { opacity: 0.55; }
 @keyframes nb-seal { from { transform: rotateX(180deg); opacity: 0.4; } }
+/* Gone to the table: its place outlined. */
+.nb-env.away { border-style: dashed; background: transparent; }
+.nb-env.away > * { opacity: 0; }
+.nb-env.away.just { animation: nb-away 0.32s ease-in 0.36s both; }
+.nb-env.away.just > * { animation: nb-gone 0.01s linear 0.68s both; }
+@keyframes nb-away { from { transform: none; border-style: solid; background: var(--panel); } to { transform: translateY(-40px) scale(0.6); opacity: 0; } }
+@keyframes nb-gone { from { opacity: 1; } to { opacity: 0; } }
+.nb-env.away.just > .nb-flap { opacity: 1; }
+
+/* A chip: your colour round its edge in stripes, its value in the middle. */
+.nb-chip { box-sizing: border-box; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+	border: 2px solid color-mix(in oklch, var(--seat) 70%, var(--ink));
+	background: radial-gradient(circle, var(--panel) 0 50%, var(--seat) 51% 57%, transparent 58%),
+		repeating-conic-gradient(var(--seat) 0 22deg, color-mix(in oklch, var(--seat) 30%, var(--panel)) 22deg 45deg);
+	color: var(--ink); font: 700 12px/1 var(--font-display); box-shadow: 0 2px 3px var(--scrim); }
+.nb-chip.mini { width: 16px; height: 16px; border-width: 1px; background: radial-gradient(circle, var(--panel) 0 36%, transparent 40%),
+	repeating-conic-gradient(var(--seat) 0 30deg, color-mix(in oklch, var(--seat) 35%, var(--panel)) 30deg 60deg); box-shadow: 0 1px 1px var(--scrim); }
+.nb-ghost { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; width: 44px; height: 44px;
+	filter: drop-shadow(0 8px 10px var(--scrim)); }
+/* Your stacks: what is not in the envelope. A tap puts one chip in. */
+.nb-bank { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.nb-stacks { display: flex; gap: 6px; }
+.nb-stack { position: relative; width: 48px; height: 52px; padding: 0; border: 0; background: none; cursor: grab;
+	touch-action: none; user-select: none; -webkit-user-select: none; }
+.nb-stack .nb-chip { position: absolute; left: 4px; bottom: calc(2px + var(--k, 0) * 4px); }
+.nb-stack .nb-chip.under { color: transparent; }
+.nb-stack:disabled { cursor: default; opacity: 0.3; }
+.nb-stack:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+.nb-bank .nb-wallet { line-height: 1.25; font-size: 0.75rem; }
+.nb-bank .nb-wallet b { font-size: 1rem; }
+
+/* The table's envelopes: one place a seat, filled as each seals. */
+.nb-envs { display: flex; justify-content: center; gap: 4px; flex-wrap: nowrap; min-height: 22px; }
+.nb-envs[hidden] { display: none; }
+.nb-spot { width: 30px; height: 22px; box-sizing: border-box; border: 1px dashed var(--border); border-radius: 3px; }
+.nb-mini { position: relative; display: grid; place-items: end center; width: 30px; height: 22px; margin: -1px; box-sizing: border-box;
+	border: 2px solid var(--seat); border-radius: 3px; background: var(--panel); color: var(--ink); font: 700 12px/1 var(--font-display);
+	overflow: hidden; box-shadow: 0 1px 2px var(--scrim); }
+.nb-mini::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 55%; background: var(--seat); opacity: 0.85;
+	clip-path: polygon(0 0, 100% 0, 50% 100%); }
+
+/* The price leaving the winner's seat. */
+.nb-paid { position: fixed; z-index: 30; pointer-events: none; color: var(--danger); font: 700 0.85rem var(--font-display); }
+.nb-paid-chip { position: fixed; z-index: 30; pointer-events: none; }
+
 /* The credit slider: the thumb is a chip you push along (44px, a whole tap target). */
 .nb-slide { -webkit-appearance: none; appearance: none; width: min(100%, 320px); height: 44px; margin: 0; background: transparent;
 	cursor: pointer; touch-action: none; }
@@ -115,22 +193,33 @@
 .nb-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%;
 	perspective: 600px; }
 /* At the reveal each bid is an envelope (neon-bid.js renderReveal): sealed,
-   a little askew, until its turn (--open) comes; then the flap lifts and the
-   bid slides out. The smallest opens first, the winner's last. */
+   a little askew, until its turn comes (`open`); then the flap tears up, the
+   bid slides out counting up and its chips spill. The smallest opens first;
+   the winner's last, after a drum roll (`drum`, a shiver). */
 .nb-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px;
 	border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
 	font-size: 0.75rem; color: var(--muted); transform: rotate(var(--tilt, 0deg)); }
 .nb-card::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 62%; z-index: 1; border-radius: 8px 8px 0 0;
-	background: var(--accent); opacity: 0.85; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top;
-	animation: nb-lift 0.32s ease-in both; animation-delay: var(--open, 0ms); }
-.nb-card > * { animation: nb-out 0.3s ease-out both; animation-delay: calc(var(--open, 0ms) + 160ms); }
-.nb-later { animation: nb-out 0.3s ease-out both; }
+	background: var(--seat, var(--accent)); opacity: 0.85; clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: top; }
+.nb-card > * { opacity: 0; }
+.nb-card.open::before { animation: nb-lift 0.32s ease-in both; }
+.nb-card.open > * { opacity: 1; animation: nb-out 0.3s ease-out 0.12s both; }
+.nb-card.still::before { display: none; }
+.nb-card.still > * { animation: none; }
+.nb-card .nb-spill { position: absolute; left: calc(50% - 8px); top: 40%; z-index: 2; pointer-events: none; opacity: 1; animation: none; }
+.nb-card.drum { animation: nb-drum 0.09s linear infinite alternate; }
+@keyframes nb-drum { from { transform: rotate(calc(var(--tilt, 0deg) - 1.5deg)); } to { transform: rotate(calc(var(--tilt, 0deg) + 1.5deg)) translateY(-1px); } }
+.nb-banner { transition: opacity 0.25s; }
+.nb-banner.wait { opacity: 0; }
+.nb-banner.wait.on { opacity: 1; }
 @keyframes nb-lift { to { transform: rotateX(180deg); opacity: 0; } }
 @keyframes nb-out { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) {
 	.nb-card { transform: none; }
 	.nb-card::before { display: none; }
-	.nb-card > *, .nb-later, .nb-env.sealed.just .nb-flap, .nb-env .nb-coins { animation: none; transition: none; }
+	.nb-card > * { opacity: 1; animation: none; }
+	.nb-card.drum, .nb-turn, .nb-turn .nb-glow, .nb-env.sealed.just .nb-flap, .nb-env.away.just, .nb-env.away.just > * { animation: none; }
+	.nb-banner { transition: none; }
 }
 .nb-card .who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-card .amt { font-size: 1.35rem; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -180,7 +269,9 @@
 	.nb-row { padding-top: 4px; }
 	.nb-seats { gap: 3px 8px; }
 	.nb-seat { padding: 3px 6px; }
-	.nb-big { width: 50px; }
+	.nb-big { width: 60px; }
+	.nb-turn { width: 44px; }
+	.nb-base { width: 54px; height: 12px; }
 	.nb-panel { gap: 6px; }
 	.nb-step button, .nb-chips button { min-height: 44px; }
 	.nb-go { min-height: 44px; }
@@ -189,6 +280,6 @@
 	.nb-act .nb-chips { gap: 5px; }
 	.nb-act .nb-chips button { min-width: 46px; }
 	.nb-act .nb-go { min-width: 0; flex: 1 1 auto; max-width: 160px; padding: 0 8px; }
-	.nb-env { height: 44px; }
+	.nb-env { height: 46px; }
 	.nb-env output { font-size: 1.45rem; }
 }

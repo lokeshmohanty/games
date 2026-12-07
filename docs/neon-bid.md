@@ -127,28 +127,58 @@ size from 2 to 8: most lots sell and no game stalls on ties.
 ## Screens (390×844 first)
 
 - **Top:** the row of twelve gems (current one raised and pulsing; won gems
-  show the winner's mark; discarded ones dim). A player's mark is a ring in
+  show the winner's mark, the lot on show only once its reveal has ended;
+  discarded ones dim). A player's mark is a ring in
   their seat colour around their initial (two letters where initials clash).
   It is never a filled dot, because the seat colours and the gem colours are
   the same theme tokens (`--p1…--p8` and `--p2…--p5`), and a dot read as a gem.
+- **Each colour is a cut of its own** (2026-12-07, Lokesh: "more realistic,
+  visually appealing gems"): Cyan/Blue a round brilliant, Magenta a kite,
+  Lime an emerald cut, Amber a trillion, so a gem reads by its shape as well
+  as its colour. SVG (neon-bid.js `gemSvg`): facets lit from the top left,
+  each a lighter or darker mix of the gem's own token, a table, a streak of
+  light and a glint. The seats' and the end table's small signs take the
+  same outlines.
 - **Gem names follow the theme.** `--p3` is cyan under Neon and blue under
   Paper, so that gem is "Cyan" under Neon and "Blue" under Paper. It is renamed
   live when the theme is switched.
-- **Middle:** the current gem, large, with what it's worth to *you* right now
-  ("+3 points: completes a pair").
-- **Bottom:** your credits, your sealed envelope with the bid written on it
-  between −/+, a credit slider to slide credits in (the envelope fills as they
-  go; each credit clinks and ticks the phone), quick chips (0, 5, 10, 25), and
-  a big BID button that folds the envelope's flap down and turns into
-  "waiting for 3 more…". On a phone under 720px tall the chips and BID share a
-  row, so eight seats still fit at 354×696. While a finger is on the slider
-  the panel is not rebuilt (the clock ticks every second), only updated in
-  place; the arrow keys move the slider too. (2026-12-06, docs/feel-real.md.)
-- **Reveal:** the envelopes open one by one, the smallest bid first and the
-  winner's last (at most 300 ms apart, about 1.5 s for eight), each a little
-  askew; a paper tear for each, and a buzz when yours wins. The banner (who
-  won, the price paid) comes after the last. Under reduced motion they are all
-  open at once.
+- **Seats:** two lines each (name and credits; gems by colour and points),
+  so eight fit at 354×696 with the chips below.
+- **Middle, the table:** the current gem turning slowly on a lit pedestal,
+  with what it's worth to *you* right now ("+3 points: completes a pair").
+  Under it a place at the table for each seat: while bidding, a sealed
+  envelope (the seat's colour, its initial) arrives in a place from that
+  player's seat as they seal, and yours from your hand.
+- **Bottom:** your envelope, the bid written on it and its chips piled at its
+  foot, between −/+; your credits as four stacks of chips in your colour (1,
+  5, 10, 25; a stack you cannot afford is dimmed); a credit slider; quick
+  chips (0, 5, 10, 25); and a big BID button. (2026-12-07, Lokesh: "make the
+  bid feel more real and interactive".)
+  - **Chips:** drag one up from a stack into the envelope (a tap on the stack
+    does the same), or pull one down out of the envelope and it goes back.
+    The envelope's count is the chips in it. The slider, −/+ and the quick
+    chips set the same pile, laid in the fewest chips, so every path agrees.
+    Each chip clinks; a buzz as it lands.
+  - **Sending it:** drag the envelope up and let go high, or flick it up, and
+    it is sealed (the flap folds down) and slides to your place at the table;
+    a short lift springs back. BID does both in one tap and turns into
+    "waiting for 3 more…". The last to seal sends the phase on at once, so the
+    table stays up and the reveal waits about 0.9 s for the envelope to land.
+  - While a finger holds a chip, the envelope or the slider, the panel is
+    not rebuilt (the clock ticks every second); after a key or tap rebuilds
+    it, the focus stays on the same control, so the slider's arrow keys go on
+    working. On a phone under 720px tall the quick chips and BID share a row.
+- **Reveal:** the envelopes open one at a time, the smallest bid first (at
+  most 260 ms apart), each a little askew: a paper tear, the bid counting up
+  from 0 and its chips spilling out. Before the last (the winner's) a 0.7 s
+  drum roll while it shivers; then it opens, the banner (who won, the price
+  paid) comes up, and the gem leaves its pedestal for the winner's seat,
+  whose credits count down by the price as chips float off it. Until then
+  the seats and the gem row show the lot as it was before (the seat panel
+  used to show the winner's new credits while the envelopes were still
+  opening). The show phase is 3.8 s (3.2 s before) to hold all this: about
+  3 s for eight seats. A buzz when yours wins. Under reduced motion they are
+  all open at once and nothing flies; the gem does not turn.
 - **End:** a score table with each player's gems by colour.
 
 ## Out of scope (v1)
