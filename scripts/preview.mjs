@@ -593,7 +593,7 @@ const GAMES = {
 			for (let end = Date.now() + 30_000; Date.now() < end; await sleep(200)) {
 				const phases = await Promise.all([a, b].map((p) => F.get(p).evaluate(() => window.__game.handle.debug().phase).catch(() => null)));
 				if (phases.every((x) => x === "drawing")) break;
-				for (const p of [a, b]) await F.get(p).evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click()).catch(() => {});
+				for (const p of [a, b]) await F.get(p).evaluate(() => (document.querySelector(".dg-choice") ?? [...document.querySelectorAll(".dg-start")].find((b) => b.checkVisibility?.() ?? !!b.offsetParent))?.click()).catch(() => {});
 			}
 			// The game disables the chat box for whoever is drawing, so that is
 			// what tells the two roles apart, once the round is under way.

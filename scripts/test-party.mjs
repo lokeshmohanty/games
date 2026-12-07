@@ -361,7 +361,7 @@ try {
 		for (const end = Date.now() + TIMEOUT; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) {
 			const phases = await Promise.all([host, p2, p3].map((page) => F.get(page).evaluate(() => window.__game?.handle?.debug?.()?.phase ?? null).catch(() => null)));
 			if (phases.every((x) => x === "drawing")) break;
-			for (const page of [host, p2, p3]) await F.get(page).evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click()).catch(() => {});
+			for (const page of [host, p2, p3]) await F.get(page).evaluate(() => (document.querySelector(".dg-choice") ?? [...document.querySelectorAll(".dg-start")].find((b) => b.checkVisibility?.() ?? !!b.offsetParent))?.click()).catch(() => {});
 		}
 
 		// The drawer's chat box is disabled; that is how the roles are told

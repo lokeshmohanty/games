@@ -308,7 +308,9 @@ whichever apply.
   Recently played (this device), Players (fewest seats first, ties by
   name). No Newest: the catalogs carry no date a game was added. It orders
   the grids — My Games, a genre's page, All Games' search or chips — never
-  All Games' sectioned rows, which keep their own orders.
+  All Games' sectioned rows, which keep their own orders. My Games keeps
+  the order its games were starred in ("Sort: Starred") until a sort is
+  chosen.
 - **In the address** on the portal: `q`, `tags` (comma-separated chip ids)
   and `sort`, written in place (no history entry), so Back to the page and
   a shared link find them (docs/spa.md). On the party screen the search and

@@ -87,7 +87,7 @@ async function dgToDrawing(pages, ms = TIMEOUT) {
 			const f = await frameNow(p);
 			if (!f) continue;
 			if ((await f.evaluate(() => window.__game.handle?.debug?.()?.phase).catch(() => null)) === "drawing") return true;
-			await f.evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click()).catch(() => {});
+			await f.evaluate(() => (document.querySelector(".dg-choice") ?? [...document.querySelectorAll(".dg-start")].find((b) => b.checkVisibility?.() ?? !!b.offsetParent))?.click()).catch(() => {});
 		}
 	}
 	return false;

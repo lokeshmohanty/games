@@ -751,7 +751,7 @@ const GAMES = {
 		];
 		// The first game opens on the host's word-set picker (START), then the
 		// drawer picks one of three words (or the 12 s pass).
-		const dgPast = (F) => F.evaluate(() => (document.querySelector(".dg-start") ?? document.querySelector(".dg-choice"))?.click());
+		const dgPast = (F) => F.evaluate(() => (document.querySelector(".dg-choice") ?? [...document.querySelectorAll(".dg-start")].find((b) => b.checkVisibility?.() ?? !!b.offsetParent))?.click());
 		for (const end = Date.now() + TIMEOUT; Date.now() < end; await sleep(200)) {
 			if ((await debug(H)).phase === "drawing" && (await debug(U)).phase === "drawing") break;
 			await dgPast(H);
