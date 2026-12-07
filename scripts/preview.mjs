@@ -501,8 +501,26 @@ const GAMES = {
 					if (liar) liar.click();
 				}).catch(() => {});
 
+			// Each round both shake their cup and let go, as a person does (a
+			// cup left alone rolls itself after 6 s: dead air in a 16 s clip).
+			const shake = (G) =>
+				G.evaluate(async () => {
+					const cup = document.querySelector(".ld-cup:not(.lift)");
+					if (!cup) return;
+					const r = cup.getBoundingClientRect();
+					const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+					const ev = (t, dx, dy) => cup.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, button: 0, clientX: x + dx, clientY: y + dy }));
+					ev("pointerdown", 0, 0);
+					for (let i = 0; i < 10; i++) {
+						await new Promise((ok) => setTimeout(ok, 70));
+						ev("pointermove", (i % 2 ? 1 : -1) * (10 + i * 2), (i % 3) * 3);
+					}
+					ev("pointerup", 0, 0);
+				}).catch(() => {});
+
 			const deadline = Date.now() + seconds * 1000;
 			while (Date.now() < deadline) {
+				await Promise.all([shake(A), shake(B)]);
 				await act(A);
 				await act(B);
 				await sleep(420);
