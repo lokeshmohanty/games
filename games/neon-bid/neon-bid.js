@@ -188,7 +188,19 @@
 	let disposed = false;
 	let sliding = false; // a finger is on the credit slider: the panel is not rebuilt under it
 	let sealedShown = -1; // the lot whose envelope has been seen sealing
-	let revealHeard = -1; // the lot whose envelopes have been heard opening
+	let revealHeard = -1; // the lot whose envelopes have been opened on screen (once a lot)
+	let revealDone = -1; // the lot whose reveal has ended: its winner's seat shows the gem and the price paid
+	let holding = false; // a chip or the envelope is under the finger: the panel is not rebuilt under it
+	let popChip = false; // a chip just went in: it drops onto the envelope's pile
+	// Your envelope's way to the table: where it was when sealed, and until
+	// when the table keeps showing (the last to seal sends the phase on at
+	// once, and the reveal waits for the envelope to land).
+	let sealedFrom = null;
+	let sealHold = 0;
+	// The chips in your envelope, in the order they went in; their sum is `draft`.
+	let inEnv = [];
+	const DENOMS = [1, 5, 10, 25]; // your stacks, left to right
+	const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	const seatOf = (id) => game?.players.find((p) => p.id === id) ?? null;
 	const mySeat = () => seatOf(self());
@@ -248,6 +260,7 @@
 		else if (m.ev === "tick") {
 			renderHud();
 			renderSeats();
+			renderEnvs();
 			if (phase === "bid") renderPanel();
 		} else if (m.ev === "bot") onBot(m.bot, info);
 		else if (m.ev === "collect") {
@@ -267,7 +280,9 @@
 			// The host ends this with `next` once the lot is settled; the
 			// deadline is a backstop for an opening that never arrives.
 			{ name: "open", ms: 6_000 },
-			{ name: "show", ms: 3_200 },
+			// The reveal: envelopes one by one, a drum-roll beat before the
+			// winner's, then the gem flies to its winner (about 3 s for eight).
+			{ name: "show", ms: 3_800 },
 		],
 		bots: true,
 	});
@@ -333,7 +348,8 @@
 		digests = {};
 		botsIn = new Set();
 		const me = mySeat();
-		if (me) draft = Math.min(draft, me.credits);
+		if (me && draft > me.credits) setDraft(me.credits);
+		else if (inEnv.reduce((a, b) => a + b, 0) !== draft) inEnv = makeChange(draft);
 		setNotice("");
 		restoreBid(info);
 		// Somebody who arrived after the deal has no seat but is still seated
@@ -394,6 +410,7 @@
 		if (phase !== "bid" || !me || myCommit || committing) return;
 		const bid = Math.max(0, Math.min(draft, me.credits));
 		const lot = lotNow();
+		sealedFrom = panel.querySelector(".nb-env")?.getBoundingClientRect() ?? null;
 		committing = true;
 		render();
 		const c = await commit(bid).catch((err) => (setNotice(err.message), null));
@@ -404,6 +421,8 @@
 			return;
 		}
 		myCommit = { lot, bid, commit: c };
+		sealHold = reduced() ? 0 : performance.now() + 900;
+		setTimeout(render, reduced() ? 0 : 920);
 		keep(myCommit);
 		clock("submit", { value: c.digest });
 		render();
@@ -502,11 +521,94 @@
 
 	// -------------------------------------------------------------- render
 
+	// ------------------------------------------------------------- the gems
+	//
+	// Lokesh, 2026-12-07 ("more realistic, visually appealing gems"): each
+	// colour is a cut of its own, so a gem reads by its shape as well as its
+	// colour — Cyan/Blue a round brilliant, Magenta a kite, Lime an emerald
+	// cut, Amber a trillion. Drawn in SVG from the gem's own theme token:
+	// facets lit from the top left (lighter and darker mixes of it), a table,
+	// a highlight streak and a glint.
+	const CUTS = ["round", "kite", "emerald", "trillion"];
+	const NS = "http://www.w3.org/2000/svg";
+	const pts = (a) => a.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+	/** `n` points round (cx, cy) at radii (rx, ry), turned `off` of a step from the top. */
+	const ring = (n, rx, ry, off = 0, cx = 50, cy = 60) =>
+		Array.from({ length: n }, (_, k) => {
+			const a = ((k + off) / n) * Math.PI * 2 - Math.PI / 2;
+			return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+		});
+	/** How bright a facet facing `a` (radians from straight up, clockwise) is: lit from the top left. */
+	const shade = (a) => {
+		const lit = Math.cos(a + Math.PI / 4);
+		return lit > 0.55 ? "l1" : lit > 0.1 ? "l2" : lit > -0.45 ? "b" : lit > -0.8 ? "d1" : "d2";
+	};
+	/** The facets between an outline and its table (the same number of corners each). */
+	function crown(out, tab) {
+		return out.map((p, k) => {
+			const q = out[(k + 1) % out.length];
+			const mx = (p[0] + q[0]) / 2 - 50;
+			const my = (p[1] + q[1]) / 2 - 60;
+			return [shade(Math.atan2(mx, -my)), [p, q, tab[(k + 1) % tab.length], tab[k]]];
+		});
+	}
+	const GEM_SHAPES = {
+		round() {
+			const out = ring(8, 47, 52, 0.5);
+			const tab = ring(8, 24, 26, 0.5);
+			const facets = crown(out, tab);
+			// Star facets from the table's corners, for the sparkle of a brilliant.
+			ring(8, 37, 41, 0).forEach((s, k) => facets.push([k % 2 ? "l2" : "d1", [tab[(k + 7) % 8], s, tab[k]]]));
+			return { out, tab, facets };
+		},
+		kite() {
+			const out = [[50, 3], [97, 44], [50, 117], [3, 44]];
+			const tab = [[50, 22], [70, 44], [50, 84], [30, 44]];
+			return { out, tab, facets: crown(out, tab) };
+		},
+		emerald() {
+			const out = [[24, 4], [76, 4], [96, 22], [96, 98], [76, 116], [24, 116], [4, 98], [4, 22]];
+			const tab = [[34, 26], [66, 26], [74, 34], [74, 86], [66, 94], [34, 94], [26, 86], [26, 34]];
+			return { out, tab, facets: crown(out, tab) };
+		},
+		trillion() {
+			const out = [[50, 5], [97, 108], [3, 108]];
+			const tab = [[50, 42], [72, 92], [28, 92]];
+			return { out, tab, facets: crown(out, tab) };
+		},
+	};
+	const gemSvgs = {};
+	/** The SVG inside colour `c`'s gem (made once). */
+	function gemSvg(c) {
+		if (gemSvgs[c]) return gemSvgs[c];
+		const { out, tab, facets } = GEM_SHAPES[CUTS[c]]();
+		const polys = facets.map(([cls, p]) => `<polygon class="${cls}" points="${pts(p)}"/>`).join("");
+		// The streak: a sliver of light across the table's upper left.
+		const [a, b] = [tab[0], tab[tab.length - 1]];
+		const streak = [a, [(a[0] + b[0]) / 2 + 3, (a[1] + b[1]) / 2 + 2], [(a[0] * 2 + b[0]) / 3 + 6, (a[1] * 2 + b[1]) / 3 + 10]];
+		gemSvgs[c] = `<polygon class="b" points="${pts(out)}"/>${polys}<polygon class="tb" points="${pts(tab)}"/>`
+			+ `<polygon class="sheen" points="${pts(streak)}"/><polygon class="edge" points="${pts(out)}"/>`
+			+ `<path class="glint" d="M33 30l2.5-8 2.5 8 8 2.5-8 2.5-2.5 8-2.5-8-8-2.5z"/>`;
+		return gemSvgs[c];
+	}
 	function gem(colour, className = "") {
 		const glow = el("div", "nb-glow " + className);
 		glow.style.setProperty("--gem", COLOURS[colour].hex);
-		glow.append(el("div", "nb-gem"));
+		const svg = document.createElementNS(NS, "svg");
+		svg.setAttribute("viewBox", "0 0 100 120");
+		svg.setAttribute("class", "nb-gem");
+		svg.setAttribute("aria-hidden", "true");
+		svg.dataset.cut = CUTS[colour];
+		svg.innerHTML = gemSvg(colour);
+		glow.append(svg);
 		return glow;
+	}
+	/** A gem's small sign: its colour, in its cut's outline. */
+	function tinyGem(c) {
+		const t = el("span", "nb-tiny");
+		t.style.setProperty("--gem", COLOURS[c].hex);
+		t.dataset.cut = CUTS[c];
+		return t;
 	}
 
 	function renderRow() {
@@ -522,10 +624,12 @@
 				if (colour === hotOf()) slot.classList.add("hot");
 				if (i === current) slot.classList.add("now");
 				if (result && i !== current) slot.classList.add(result.kind === "won" ? "won" : "lost");
-				const mark = result?.kind === "won" ? seatMark(result.winner) : el("span", "nb-mark none");
+				// The lot on show keeps its winner to itself until its reveal has ended.
+				const told = result?.kind === "won" && (i !== current || revealDone === i);
+				const mark = told ? seatMark(result.winner) : el("span", "nb-mark none");
 				mark.setAttribute("aria-hidden", "true");
 				slot.append(gem(colour), mark);
-				slot.setAttribute("aria-label", `${gemName(colour)}${colour === hotOf() ? " (hot)" : ""}${result ? (result.kind === "won" ? `, won by ${nameOf(result.winner)}` : ", lost") : ""}`);
+				slot.setAttribute("aria-label", `${gemName(colour)}${colour === hotOf() ? " (hot)" : ""}${result && (i !== current || revealDone === i) ? (result.kind === "won" ? `, won by ${nameOf(result.winner)}` : ", lost") : ""}`);
 				return slot;
 			}),
 		);
@@ -541,18 +645,19 @@
 		}
 		const ready = phase === "bid" ? (tick.submitted ?? []) : [];
 		seatsEl.replaceChildren(
-			...game.players.map((p) => {
+			...game.players.map((p0) => {
+				const p = shownSeat(p0);
 				const box = el("div", "nb-seat" + (p.id === self() ? " me" : ""));
+				box.dataset.id = p.id;
 				const sw = seatMark(p.id);
 				const who = el("span", "who", nameOf(p.id));
 				if (ready.includes(p.id)) who.append(el("span", "ready", " ✓"));
-				const cr = el("span", "cr", `${p.credits} cr`);
+				const cr = el("span", "cr", `${paying?.id === p.id ? paying.now : p.credits} cr`);
 				const gems = el("span", "gems");
 				p.hand.forEach((n, c) => {
 					const g = el("i");
-					const t = el("span", "nb-tiny");
-					t.style.setProperty("--gem", COLOURS[c].hex);
-					g.append(t, document.createTextNode(String(n)));
+					g.dataset.colour = String(c);
+					g.append(tinyGem(c), document.createTextNode(String(n)));
 					gems.append(g);
 				});
 				gems.append(el("span", null, `${R.score(p.hand, hotOf())} pts`));
@@ -562,20 +667,30 @@
 		);
 	}
 
+	// The lot is redrawn only when what it shows changes: its gem turns
+	// slowly on the pedestal, and a redraw would jerk it back.
+	let lotKey = "";
 	function renderLot() {
+		const i = curLot();
+		const me = mySeat();
+		const key = JSON.stringify([!!game && !over, i, phase === "bid", game?.order?.[i], hotOf(), themeNow(), me?.hand, game?.players.length]);
+		if (key === lotKey) return;
+		lotKey = key;
 		lotEl.replaceChildren();
 		if (!game || over) return;
-		const i = curLot();
 		if (i < 0 || i >= LOTS) return;
 		const colour = game.order[i];
+		// The gem on a lit pedestal, turning slowly (not under reduced motion).
 		const big = el("div", "nb-big");
-		big.append(gem(colour));
+		big.style.setProperty("--gem", COLOURS[colour].hex);
+		const turn = el("div", "nb-turn");
+		turn.append(gem(colour));
+		big.append(turn, el("span", "nb-base"));
 		const txt = el("div", "txt");
 		// The hot colour in words on the lot's own line, not a line of its own:
 		// at 354x696 with eight seats the bid buttons have no height to spare.
 		const hot = colour === hotOf() ? ` · HOT +${R.HOT_BONUS}` : "";
 		txt.append(el("span", "lotno", `LOT ${i + 1} OF ${LOTS}${hot}`), el("span", "name", gemName(colour)));
-		const me = mySeat();
 		if (me && phase === "bid") {
 			const w = R.worth(me.hand, colour, hotOf());
 			const line = el("div", "nb-worth", `+${w.points} point${w.points === 1 ? "" : "s"} to you`);
@@ -589,12 +704,12 @@
 	//
 	// Lokesh, 2026-12-06 ("make all interactions feel real", docs/feel-real.md
 	// §3): credits clink as they slide in (higher as the pile grows), and each
-	// envelope tears open at the reveal. Made here, no files; only while the
+	// envelope tears open at the reveal. 2026-12-07: an envelope or a gem
+	// whooshes across the table, and a drum roll comes before the winner's. Made here, no files; only while the
 	// player's sound is on (arcade.settings), and a buzz through
 	// arcade.haptic, which says nothing while vibration is off.
 	let audio = null;
 	let lastClink = 0;
-	let revealTimers = [];
 	function wake() {
 		if (arcade.settings?.sound === false) return null;
 		try {
@@ -644,24 +759,89 @@
 		src.connect(hp).connect(g).connect(a.destination);
 		src.start();
 	}
-	/** Once a lot: an envelope heard opening at each time, and a buzz when yours is the winning one. */
-	function hearReveal(opens) {
-		if (revealHeard === curLot()) return;
-		revealHeard = curLot();
-		for (const t of revealTimers) clearTimeout(t);
-		const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
-		revealTimers = opens.map(({ ms, mine, won }) =>
-			setTimeout(() => {
-				rip();
-				if (mine && won) arcade.haptic?.([20, 40, 20]);
-			}, quiet ? 0 : ms + 120),
-		);
+	/** Noise through a filter, its gain shaped by `amp(share, seconds)`: the table's sounds. */
+	function noise(ms, type, freq, amp, gain = 0.25) {
+		const a = wake();
+		if (!a) return;
+		const len = Math.ceil((a.sampleRate * ms) / 1000);
+		const buf = a.createBuffer(1, len, a.sampleRate);
+		const d = buf.getChannelData(0);
+		for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * amp(i / len, i / a.sampleRate);
+		const src = a.createBufferSource();
+		src.buffer = buf;
+		const f = a.createBiquadFilter();
+		f.type = type;
+		f.frequency.value = freq;
+		const g = a.createGain();
+		g.gain.value = gain;
+		src.connect(f).connect(g).connect(a.destination);
+		src.start();
+	}
+	/** An envelope, or a gem, sliding across the table. */
+	const whoosh = () => noise(220, "bandpass", 900 + Math.random() * 500, (k) => Math.sin(Math.PI * k) * 0.7, 0.18);
+	/** A drum roll for `ms`: quick soft beats, louder as it goes. */
+	function drumroll(ms) {
+		const rate = 22 + Math.random() * 4;
+		noise(ms, "lowpass", 260, (k, t) => ((t * rate) % 1 < 0.35 ? 0.35 + 0.65 * k : 0.05), 0.5);
+		arcade.haptic?.([8, 40, 8, 40, 8, 40, 12]);
 	}
 
 	function stillToBid() {
 		const ready = tick.submitted ?? [];
 		const present = players();
 		return (game?.players ?? []).filter((p) => present.includes(p.id) && !ready.includes(p.id)).length;
+	}
+
+	// ------------------------------------------------------------ the chips
+	//
+	// Lokesh, 2026-12-07 ("make the bid feel more real and interactive"): your
+	// credits are stacks of chips (1, 5, 10, 25) in your colour. Drag one up
+	// into the envelope, or tap its stack; pull one back down out of the
+	// envelope. The envelope's count is the chips in it. The slider, −/+ and
+	// the quick chips (0, 5, 10, 25) set the same pile: they lay it in the
+	// fewest chips.
+
+	/** The fewest chips that make `n`, largest first. */
+	function makeChange(n) {
+		const out = [];
+		for (const v of [25, 10, 5, 1]) while (n >= v) (out.push(v), (n -= v));
+		return out;
+	}
+	/** Set the bid to `n` (the slider, −/+, a quick chip): the envelope holds its chips. */
+	function setDraft(n) {
+		const me = mySeat();
+		draft = Math.max(0, Math.min(me ? me.credits : n, n));
+		inEnv = makeChange(draft);
+	}
+	const canBid = () => !!mySeat() && phase === "bid" && !myCommit && !committing;
+	/** One chip of `v` into the envelope. */
+	function addChip(v) {
+		const me = mySeat();
+		if (!canBid() || draft + v > me.credits) return false;
+		inEnv.push(v);
+		draft += v;
+		popChip = true;
+		clink(draft, me.credits);
+		arcade.haptic?.(8);
+		render();
+		return true;
+	}
+	/** The top chip back out of the envelope, onto its stack. */
+	function takeChip() {
+		if (!canBid() || !inEnv.length) return 0;
+		const v = inEnv.pop();
+		draft -= v;
+		clink(0, 1);
+		arcade.haptic?.(4);
+		render();
+		return v;
+	}
+	/** A chip: your colour round its edge, its value in the middle (none on a small one). */
+	function chipEl(v, className = "", label = true) {
+		const c = el("span", `nb-chip${className ? ` ${className}` : ""}`, label ? String(v) : null);
+		c.dataset.v = String(v);
+		c.style.setProperty("--seat", seatHex(self()));
+		return c;
 	}
 
 	function renderBidPanel() {
@@ -671,9 +851,6 @@
 			return;
 		}
 		const lotsLeft = LOTS - game.lot;
-		const wallet = el("div", "nb-wallet");
-		wallet.append("You have ", el("b", null, String(me.credits)), ` credits · ~${Math.floor(me.credits / Math.max(1, lotsLeft))} per lot left`);
-
 		const locked = !!myCommit || committing;
 		const step = el("div", "nb-step");
 		const stepBtn = (label, delta, aria) => {
@@ -682,28 +859,70 @@
 			b.setAttribute("aria-label", aria);
 			b.disabled = locked || draft + delta < 0 || draft + delta > me.credits;
 			b.addEventListener("click", () => {
-				draft = Math.max(0, Math.min(me.credits, draft + delta));
+				setDraft(draft + delta);
+				clink(draft, me.credits);
 				render();
 			});
 			return b;
 		};
-		// Your sealed envelope: the bid is written on it, and the credits slid in
-		// fill it. BID closes the flap.
+		// Your envelope: the bid written on it, the chips in it piled at its
+		// foot. Sealing folds the flap; then it goes to the table (drag or
+		// flick it up, or BID does both).
 		const shown = locked && myCommit ? myCommit.bid : draft;
 		const env = el("div", "nb-env");
+		env.setAttribute("aria-hidden", "true");
 		if (myCommit) {
-			env.classList.add("sealed");
+			env.classList.add("sealed", "away");
 			if (sealedShown !== myCommit.lot) {
 				sealedShown = myCommit.lot;
 				env.classList.add("just");
 			}
-		}
-		env.style.setProperty("--fill", String(me.credits ? shown / me.credits : 0));
+		} else if (!locked) env.classList.add("live");
 		const out = el("output", null, String(shown));
 		out.setAttribute("aria-label", "your bid");
-		env.append(el("span", "nb-flap"), el("span", "nb-coins"), out);
+		const pile = el("span", "nb-pile");
+		// The chips in it, by value: a column each, up to six high.
+		const chips = myCommit ? makeChange(myCommit.bid) : inEnv;
+		for (const v of [25, 10, 5, 1]) {
+			const n = chips.filter((x) => x === v).length;
+			if (!n) continue;
+			const col = el("span", "col");
+			for (let k = 0; k < Math.min(6, n); k++) col.append(chipEl(v, "mini", false));
+			pile.append(col);
+		}
+		env.append(pile, el("span", "nb-flap"), out);
+		if (popChip && !reduced()) {
+			const last = [...pile.querySelectorAll(`.nb-chip[data-v="${inEnv.at(-1)}"]`)].at(-1);
+			last?.animate([{ transform: "translateY(-18px) scale(1.3)", opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)" });
+		}
+		popChip = false;
 		step.append(stepBtn("−", -1, "bid one less"), env, stepBtn("+", 1, "bid one more"));
-		// Slide credits in: the slider is the gesture, the buttons and chips stay.
+
+		// Your stacks, what is not in the envelope; a tap puts one in.
+		const rest = me.credits - draft;
+		const bank = el("div", "nb-bank");
+		const stacks = el("div", "nb-stacks");
+		for (const v of DENOMS) {
+			const n = locked ? 0 : Math.floor(rest / v);
+			const b = el("button", "nb-stack");
+			b.type = "button";
+			b.dataset.v = String(v);
+			b.disabled = n === 0;
+			b.setAttribute("aria-label", `put a ${v} chip in your envelope`);
+			for (let k = Math.min(4, Math.max(1, n)) - 1; k >= 0; k--) {
+				const c = chipEl(v, k ? "under" : "");
+				c.style.setProperty("--k", String(k));
+				if (k) c.setAttribute("aria-hidden", "true");
+				b.append(c);
+			}
+			b.addEventListener("click", () => addChip(v));
+			stacks.append(b);
+		}
+		const wallet = el("div", "nb-wallet");
+		wallet.append(el("b", null, String(me.credits)), " credits", el("br"), `~${Math.floor(me.credits / Math.max(1, lotsLeft))} a lot`);
+		bank.append(stacks, wallet);
+
+		// The slider, the other way to pile credits in.
 		const slide = el("input", "nb-slide");
 		slide.type = "range";
 		slide.min = "0";
@@ -715,10 +934,9 @@
 		slide.style.setProperty("--fill", String(me.credits ? shown / me.credits : 0));
 		const live = () => {
 			// In place, so the slider under the finger is not rebuilt.
-			draft = Math.max(0, Math.min(me.credits, Number(slide.value) || 0));
+			setDraft(Number(slide.value) || 0);
 			const f = String(me.credits ? draft / me.credits : 0);
 			out.textContent = String(draft);
-			env.style.setProperty("--fill", f);
 			slide.style.setProperty("--fill", f);
 			for (const c of panel.querySelectorAll(".nb-chips button")) c.classList.toggle("sel", c.textContent === String(draft));
 			const [minus, plus] = step.querySelectorAll("button");
@@ -742,17 +960,18 @@
 		slide.addEventListener("pointercancel", letGo);
 		slide.addEventListener("change", () => ((sliding = false), render()));
 
-		const chips = el("div", "nb-chips");
+		const quick = el("div", "nb-chips");
 		for (const v of CHIPS) {
 			const b = el("button", draft === v ? "sel" : "", String(v));
 			b.type = "button";
 			b.setAttribute("aria-label", v === 0 ? "pass" : `bid ${v}`);
 			b.disabled = locked || v > me.credits;
 			b.addEventListener("click", () => {
-				draft = v;
+				setDraft(v);
+				clink(draft, me.credits);
 				render();
 			});
-			chips.append(b);
+			quick.append(b);
 		}
 
 		const go = el("button", "neon-btn nb-go");
@@ -766,16 +985,343 @@
 			go.disabled = true;
 		} else {
 			go.textContent = draft === 0 ? "PASS" : `BID ${draft}`;
-			go.addEventListener("click", placeBid);
+			go.addEventListener("click", () => placeBid());
 		}
 		// The chips and BID: one column, or one row on a short phone (neon-bid.css).
 		const act = el("div", "nb-act");
-		act.append(chips, go);
-		panel.append(wallet, step, slide, act);
+		act.append(quick, go);
+		panel.append(step, bank, slide, act);
+	}
+
+	// ------------------------------------------------- picking things up
+	//
+	// A press on a stack that moves picks a chip up (a press that does not is
+	// a tap: one chip in). A press on the envelope that moves up lifts the
+	// envelope (let go high, or flick it, and it is sealed and sent); one that
+	// moves down or sideways takes its top chip out. The panel is not rebuilt
+	// while something is held.
+	let held = null;
+	let swallow = false;
+	const MOVE = 7;
+	const near = (r, x, y, pad) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+	/** A copy of a chip under the finger. */
+	function ghostChip(v, x, y) {
+		const g = chipEl(v, "nb-ghost");
+		g.style.transform = `translate(${x - 22}px, ${y - 22}px) scale(1.1)`;
+		document.body.append(g);
+		return g;
+	}
+	/** The ghost to `rect`'s middle, then gone (at once under reduced motion). */
+	function settleGhost(g, rect, done) {
+		if (!rect || reduced()) {
+			g.remove();
+			return done?.();
+		}
+		const to = `translate(${rect.left + rect.width / 2 - 22}px, ${rect.top + rect.height / 2 - 22}px) scale(0.5)`;
+		const a = g.animate([{ transform: g.style.transform }, { transform: to, opacity: 0.6 }], { duration: 180, easing: "ease-in", fill: "forwards" });
+		a.onfinish = () => {
+			g.remove();
+			done?.();
+		};
+	}
+	panel.addEventListener("pointerdown", (e) => {
+		if (held || e.button > 0 || !canBid()) return;
+		const stack = e.target.closest?.(".nb-stack");
+		const env = e.target.closest?.(".nb-env.live");
+		if (stack && !stack.disabled) held = { kind: "chip", v: Number(stack.dataset.v), src: stack };
+		else if (env) held = { kind: "env?", src: env };
+		if (!held) return;
+		Object.assign(held, { x0: e.clientX, y0: e.clientY, pid: e.pointerId, live: false, vy: 0, lastY: e.clientY, lastT: e.timeStamp });
+		wake();
+	});
+	addEventListener("pointermove", (e) => {
+		const h = held;
+		if (!h || e.pointerId !== h.pid) return;
+		const dx = e.clientX - h.x0;
+		const dy = e.clientY - h.y0;
+		const dt = Math.max(1, e.timeStamp - h.lastT);
+		h.vy = h.vy * 0.5 + ((e.clientY - h.lastY) / dt) * 0.5;
+		h.lastY = e.clientY;
+		h.lastT = e.timeStamp;
+		if (!h.live) {
+			if (Math.hypot(dx, dy) < MOVE) return;
+			if (h.kind === "env?") {
+				if (dy < 0 && -dy >= Math.abs(dx)) h.kind = "env";
+				else if (inEnv.length) {
+					h.kind = "out";
+					h.v = inEnv.at(-1);
+					// Its place in the envelope empties while it is held.
+					const col = h.src.querySelector(`.nb-chip[data-v="${h.v}"]`)?.parentElement;
+					col?.lastElementChild?.classList.add("gone");
+				} else return void (held = null);
+			}
+			h.live = true;
+			holding = true;
+			try {
+				h.src.setPointerCapture(e.pointerId);
+			} catch {}
+			if (h.kind === "env") h.src.classList.add("lifted");
+			else {
+				h.ghost = ghostChip(h.v, e.clientX, e.clientY);
+				if (h.kind === "chip") arcade.haptic?.(4);
+			}
+		}
+		if (h.kind === "env") {
+			const up = Math.min(0, dy);
+			h.src.style.transform = `translate(${dx * 0.25}px, ${up}px) rotate(${(dx * 0.04).toFixed(2)}deg)`;
+			return;
+		}
+		const tilt = Math.max(-12, Math.min(12, dx * 0.1));
+		h.ghost.style.transform = `translate(${e.clientX - 22}px, ${e.clientY - 22}px) rotate(${tilt}deg) scale(1.1)`;
+		const env = panel.querySelector(".nb-env");
+		const over = h.kind === "chip" && env && near(env.getBoundingClientRect(), e.clientX, e.clientY, 24);
+		env?.classList.toggle("over", !!over);
+	});
+	function letGoHeld(e) {
+		const h = held;
+		if (!h || e.pointerId !== h.pid) return;
+		held = null;
+		if (!h.live) return; // a tap: the click does it
+		swallow = true;
+		setTimeout(() => (swallow = false), 0);
+		holding = false;
+		const env = panel.querySelector(".nb-env");
+		env?.classList.remove("over");
+		const cancel = e.type === "pointercancel";
+		if (h.kind === "env") {
+			const dy = e.clientY - h.y0;
+			// High enough, or flicked up: sealed and sent to the table.
+			if (!cancel && (dy < -56 || h.vy < -0.7)) {
+				h.src.style.transform = `translateY(${Math.min(0, dy)}px)`;
+				placeBid();
+				return;
+			}
+			h.src.classList.remove("lifted");
+			if (!reduced()) h.src.animate([{ transform: h.src.style.transform }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(0.3, 1.4, 0.5, 1)" });
+			h.src.style.transform = "";
+			return render();
+		}
+		const er = env?.getBoundingClientRect();
+		if (h.kind === "chip") {
+			if (!cancel && er && near(er, e.clientX, e.clientY, 24)) settleGhost(h.ghost, er, () => addChip(h.v));
+			else settleGhost(h.ghost, h.src.getBoundingClientRect(), () => render());
+			return;
+		}
+		// A chip out of the envelope: let go away from it, it goes back to its stack.
+		if (!cancel && er && !near(er, e.clientX, e.clientY, 16)) {
+			takeChip();
+			settleGhost(h.ghost, panel.querySelector(`.nb-stack[data-v="${h.v}"]`)?.getBoundingClientRect());
+		} else settleGhost(h.ghost, er, () => render());
+	}
+	addEventListener("pointerup", letGoHeld);
+	addEventListener("pointercancel", letGoHeld);
+	// The click a drag ends in is not a tap.
+	addEventListener("click", (e) => {
+		if (!swallow) return;
+		swallow = false;
+		e.stopImmediatePropagation();
+		e.preventDefault();
+	}, true);
+
+	// ---------------------------------------------------- the table's envelopes
+	//
+	// While bidding, a place at the table for each seat (under the gem): a
+	// sealed envelope arrives in it from that player's seat as they seal, and
+	// yours from your hand once BID (or your flick) has sealed it.
+	const envsEl = el("div", "nb-envs");
+	lotEl.after(envsEl);
+	let envsLot = -1;
+	const envsIn = new Set();
+	function renderEnvs() {
+		const holdingSeal = !!myCommit && myCommit.lot === curLot() && performance.now() < sealHold;
+		const show = !!game && !over && !setup && (phase === "bid" || holdingSeal);
+		envsEl.hidden = !show;
+		if (!show) return;
+		const lot = curLot();
+		const ids = game.players.map((p) => p.id);
+		if (envsLot !== lot || envsEl.dataset.ids !== ids.join()) {
+			envsLot = lot;
+			envsIn.clear();
+			envsEl.dataset.ids = ids.join();
+			envsEl.replaceChildren(
+				...ids.map((id) => {
+					const spot = el("span", "nb-spot");
+					spot.dataset.id = id;
+					spot.style.setProperty("--seat", seatHex(id));
+					return spot;
+				}),
+			);
+		}
+		const sealed = new Set(tick.submitted ?? []);
+		if (myCommit && myCommit.lot === lot) sealed.add(self());
+		let k = 0;
+		for (const spot of envsEl.children) {
+			const id = spot.dataset.id;
+			if (!sealed.has(id) || envsIn.has(id)) continue;
+			envsIn.add(id);
+			const mini = el("span", "nb-mini", initialOf(id));
+			spot.append(mini);
+			if (reduced()) continue;
+			const mine = id === self();
+			const a = mine ? (panel.querySelector(".nb-env")?.getBoundingClientRect() ?? sealedFrom) : seatsEl.querySelector(`.nb-seat[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+			const b = mini.getBoundingClientRect();
+			if (!a || !b.width) continue;
+			const dx = a.left + a.width / 2 - (b.left + b.width / 2);
+			const dy = a.top + a.height / 2 - (b.top + b.height / 2);
+			const tilt = (Math.random() - 0.5) * 30;
+			mini.animate(
+				[
+					{ transform: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${mine ? 2.6 : 1.3})`, opacity: mine ? 1 : 0.2 },
+					{ transform: `rotate(${(tilt * 0.15).toFixed(1)}deg)`, opacity: 1, offset: 0.85 },
+					{ transform: "none", opacity: 1 },
+				],
+				{ duration: mine ? 480 : 380, delay: mine ? 340 : k++ * 70, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "backwards" },
+			);
+			if (mine) setTimeout(() => whoosh(), 340);
+		}
+		envsEl.setAttribute("aria-label", `${sealed.size} of ${ids.length} bids sealed`);
+	}
+
+	// ----------------------------------------------------------- the reveal
+	//
+	// The envelopes open one at a time, the smallest bid first: a paper tear,
+	// the credits spilling out and counting up. Before the last (the winner's)
+	// a short drum roll. Then the banner, and the gem leaves its pedestal for
+	// the winner's seat, whose credits count down by the price as chips leave
+	// it. The seats show the lot's outcome only once the reveal has ended.
+	// Under reduced motion everything is open at once.
+	let revealTimers = [];
+	let paying = null; // { id, from, to, now }: the winner's credits counting down
+	/** A seat as the seats should show it: the lot on show not yet paid while its reveal runs. */
+	function shownSeat(p) {
+		const lot = curLot();
+		const r = game?.results[lot];
+		if ((phase === "open" || phase === "show") && r?.kind === "won" && r.winner === p.id && revealDone !== lot)
+			return { ...p, credits: p.credits + r.price, hand: p.hand.map((n, c) => (c === r.colour ? n - 1 : n)) };
+		return p;
+	}
+	/** A card's number counts up to `amt`. */
+	function countUp(node, amt) {
+		const t0 = performance.now();
+		const step = (t) => {
+			const k = Math.min(1, (t - t0) / 380);
+			node.textContent = String(Math.round(amt * (1 - (1 - k) ** 3)));
+			if (k < 1 && node.isConnected) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
+	}
+	/** Chips spilling out of a card as it opens. */
+	function spill(card, amt, id) {
+		const n = Math.min(6, 2 + Math.ceil(amt / 15));
+		for (let k = 0; k < n; k++) {
+			const c = el("span", "nb-chip mini nb-spill");
+			c.style.setProperty("--seat", seatHex(id));
+			const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
+			const d = 22 + Math.random() * 18;
+			c.animate([{ transform: "translate(0, 0) scale(0.6)", opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d + 26}px) scale(1)`, opacity: 0 }], {
+				duration: 520 + Math.random() * 200,
+				delay: k * 30,
+				easing: "cubic-bezier(0.2, 0.6, 0.4, 1)",
+				fill: "both",
+			}).onfinish = () => c.remove();
+			card.append(c);
+		}
+	}
+	function openCard(card, amt, id, won) {
+		card.classList.remove("drum");
+		card.classList.add("open");
+		rip();
+		if (id === self() && won) arcade.haptic?.([20, 40, 20]);
+		const n = card.querySelector(".amt");
+		if (amt && n) {
+			countUp(n, amt);
+			spill(card, amt, id);
+		}
+	}
+	/** The reveal is over: the gem goes to its winner, who pays. */
+	function finishReveal(lot) {
+		if (revealDone === lot) return;
+		revealDone = lot;
+		const r = game?.results[lot];
+		if (!r || curLot() !== lot || (phase !== "open" && phase !== "show")) return render();
+		const ped = lotEl.querySelector(".nb-big");
+		if (r.kind !== "won") {
+			ped?.classList.add("lost");
+			return render();
+		}
+		const g = ped?.querySelector(".nb-glow");
+		const to = seatsEl.querySelector(`.nb-seat[data-id="${CSS.escape(r.winner)}"] .gems i[data-colour="${r.colour}"]`);
+		const pay = () => {
+			paying = { id: r.winner, from: r.price + (seatOf(r.winner)?.credits ?? 0), to: seatOf(r.winner)?.credits ?? 0 };
+			paying.now = paying.from;
+			renderRow();
+			renderSeats();
+			payOut(r.winner, r.price);
+		};
+		if (!g || !to || reduced()) {
+			if (g) g.style.visibility = "hidden";
+			return pay();
+		}
+		const a = g.getBoundingClientRect();
+		const b = to.getBoundingClientRect();
+		const fly = g.cloneNode(true);
+		fly.classList.add("nb-flying");
+		Object.assign(fly.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px` });
+		document.body.append(fly);
+		g.style.visibility = "hidden";
+		const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+		const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+		const k = Math.max(0.12, 12 / a.width);
+		whoosh();
+		fly.animate(
+			[
+				{ transform: "none" },
+				{ transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 40}px) rotate(160deg) scale(${(1 + k) / 2})`, offset: 0.5 },
+				{ transform: `translate(${dx}px, ${dy}px) rotate(360deg) scale(${k})` },
+			],
+			{ duration: 560, easing: "cubic-bezier(0.4, 0, 0.3, 1)", fill: "forwards" },
+		).onfinish = () => {
+			fly.remove();
+			clink(1, 1);
+			pay();
+			seatsEl.querySelector(`.nb-seat[data-id="${CSS.escape(r.winner)}"] .gems i[data-colour="${r.colour}"]`)
+				?.animate([{ transform: "scale(1.8)" }, { transform: "none" }], { duration: 300, easing: "ease-out" });
+		};
+	}
+	/** The price leaves the winner's credits: they count down, and chips float off. */
+	function payOut(id, price) {
+		const box = () => seatsEl.querySelector(`.nb-seat[data-id="${CSS.escape(id)}"]`);
+		const b = box();
+		if (b && !reduced()) {
+			const r = b.querySelector(".cr").getBoundingClientRect();
+			const tag = el("span", "nb-paid", `−${price}`);
+			Object.assign(tag.style, { left: `${r.left}px`, top: `${r.top}px` });
+			document.body.append(tag);
+			tag.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-26px)", opacity: 0 }], { duration: 900, easing: "ease-out", fill: "forwards" }).onfinish = () => tag.remove();
+			for (let k = 0; k < Math.min(5, 1 + Math.ceil(price / 10)); k++) {
+				const c = el("span", "nb-chip mini nb-paid-chip");
+				c.style.setProperty("--seat", seatHex(id));
+				Object.assign(c.style, { left: `${r.left + r.width / 2 - 6}px`, top: `${r.top}px` });
+				document.body.append(c);
+				c.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${(Math.random() - 0.5) * 50}px, ${-30 - Math.random() * 30}px)`, opacity: 0 }], { duration: 600, delay: k * 60, easing: "ease-out", fill: "both" }).onfinish = () => c.remove();
+			}
+		}
+		const t0 = performance.now();
+		const step = (t) => {
+			if (!paying || paying.id !== id) return;
+			const k = reduced() ? 1 : Math.min(1, (t - t0) / 600);
+			paying.now = Math.round(paying.from + (paying.to - paying.from) * k);
+			const cr = box()?.querySelector(".cr");
+			if (cr) cr.textContent = `${paying.now} cr`;
+			if (k < 1) requestAnimationFrame(step);
+			else paying = null;
+		};
+		requestAnimationFrame(step);
 	}
 
 	function renderReveal() {
-		const result = game.results[curLot()] ?? null;
+		const lot = curLot();
+		const result = game.results[lot] ?? null;
 		const banner = el("div", "nb-banner");
 		if (!result) {
 			banner.textContent = "Opening the bids…";
@@ -794,35 +1340,70 @@
 			banner.append(el("small", null, `the ${colour} gem is lost`));
 		}
 		const cards = el("div", "nb-cards");
-		// The envelopes open one by one, the smallest bid first and the winner's
-		// last; each sits a little askew, and a little off the beat, so no two
-		// reveals look alike. The banner waits for the last.
+		// The smallest bid opens first and the winner's last; each envelope sits
+		// a little askew, and a little off the beat, so no two reveals look alike.
 		const order = game.players.map((p) => p.id).sort((a, b) => (result.bids[a] ?? 0) - (result.bids[b] ?? 0) || (a === result.winner) - (b === result.winner));
-		const gap = Math.min(300, 1500 / Math.max(1, order.length));
-		const at = (id) => Math.round(order.indexOf(id) * gap + (order.indexOf(id) ? Math.random() * 40 : 0));
-		banner.style.animationDelay = `${Math.round(order.length * gap + 200)}ms`;
-		banner.classList.add("nb-later");
-		hearReveal(order.map((id) => ({ ms: at(id), mine: id === self(), won: id === result.winner })));
+		const byId = new Map();
 		game.players.forEach((p) => {
 			const amt = result.bids[p.id] ?? 0;
 			const card = el("div", "nb-card");
-			card.style.setProperty("--open", `${at(p.id)}ms`);
 			card.style.setProperty("--tilt", `${(Math.random() * 5 - 2.5).toFixed(1)}deg`);
+			card.style.setProperty("--seat", seatHex(p.id));
 			card.dataset.opens = String(order.indexOf(p.id));
 			if (result.winner === p.id) card.classList.add("win");
 			if (result.tied?.includes(p.id)) card.classList.add("tie");
 			const problem = result.problems?.[p.id];
 			if (problem) card.classList.add("bad");
-			card.append(el("span", "who", nameOf(p.id)), el("span", "amt", amt ? String(amt) : "–"));
+			card.append(el("span", "who", nameOf(p.id)), el("span", "amt", amt ? "0" : "–"));
 			if (problem) card.append(el("span", null, "⚠ forfeited"));
 			else if (result.winner === p.id) card.append(el("span", "pays", `pays ${result.price}`));
 			else card.append(el("span", null, amt ? "bid" : "pass"));
 			if (problem) card.title = problem;
+			byId.set(p.id, { card, amt });
 			cards.append(card);
 		});
 		panel.append(banner, cards);
 		const bad = Object.entries(result.problems ?? {});
 		if (bad.length) setNotice(bad.map(([id, why]) => `${nameOf(id)} ${why} — counted as 0`).join(" · "));
+
+		const allOpen = () => {
+			for (const [, { card, amt }] of byId) {
+				card.classList.add("open", "still");
+				const n = card.querySelector(".amt");
+				if (n && amt) n.textContent = String(amt);
+			}
+			banner.classList.add("on");
+		};
+		// Once a lot: a redraw (a theme change) shows it as it ended.
+		if (revealHeard === lot) return allOpen();
+		revealHeard = lot;
+		for (const t of revealTimers) clearTimeout(t);
+		revealTimers = [];
+		if (reduced()) {
+			allOpen();
+			rip();
+			if (result.winner === self()) arcade.haptic?.([20, 40, 20]);
+			revealDone = lot;
+			return;
+		}
+		banner.classList.add("wait");
+		// Your envelope is still on its way to the table: the opening waits for it.
+		const wait = Math.max(0, sealHold - performance.now());
+		const later = (fn, ms) => revealTimers.push(setTimeout(fn, ms + wait));
+		const n = order.length;
+		const gap = Math.min(260, 1100 / Math.max(1, n - 1));
+		const drum = n > 1 && (result.kind === "won" || result.kind === "tie");
+		const DRUM_MS = 700;
+		order.forEach((id, i) => {
+			const { card, amt } = byId.get(id);
+			const last = i === n - 1;
+			const at = last ? (n - 1) * gap + (drum ? DRUM_MS : 0) : Math.round(i * gap + (i ? Math.random() * 40 : 0));
+			if (last && drum) later(() => (card.classList.add("drum"), drumroll(DRUM_MS)), (n - 1) * gap);
+			later(() => openCard(card, amt, id, id === result.winner), at);
+		});
+		const end = (n - 1) * gap + (drum ? DRUM_MS : 0);
+		later(() => banner.classList.add("on"), end + 380);
+		later(() => finishReveal(lot), end + 650);
 	}
 
 	function renderEnd() {
@@ -833,9 +1414,7 @@
 			// in words for a screen reader), so PTS visibly adds up.
 			const hot = ci === hotOf();
 			const th = el("th", hot ? "hot" : null);
-			const t = el("span", "nb-tiny");
-			t.style.setProperty("--gem", c.hex);
-			th.append(t);
+			th.append(tinyGem(ci));
 			th.setAttribute("aria-label", hot ? `${gemName(ci)}, the hot colour: its set scores ${R.HOT_BONUS} more` : gemName(ci));
 			if (hot) th.title = `Hot colour: +${R.HOT_BONUS} for the set`;
 			return th;
@@ -938,13 +1517,20 @@
 	// rebuilt when something it shows has changed.
 	let panelKey = "";
 	function renderPanel() {
-		if (sliding) return; // rebuilt when the finger lets go
+		if (sliding || holding) return; // rebuilt when the finger lets go
 		const me = mySeat();
-		const key = JSON.stringify([phase, setup, setup ? players().length : 0, curLot(), !!over, draft, me?.credits, !!myCommit, committing,
-			phase === "bid" ? stillToBid() : 0, !!game?.results[curLot()], game?.players.length, themeNow(), isHost()]);
+		// The reveal is built once a lot (with its result), whatever the phase
+		// says meanwhile: a rebuild would open its envelopes again.
+		const revealing = (phase === "open" || phase === "show") && !!game?.results[curLot()] && !over;
+		const key = JSON.stringify(revealing ? ["reveal", curLot(), themeNow(), isHost()] : [phase, setup, setup ? players().length : 0, curLot(), !!over, draft, inEnv, me?.credits, !!myCommit, committing,
+			phase === "bid" ? stillToBid() : 0, game?.players.length, themeNow(), isHost()]);
 		if (key === panelKey) return;
 		panelKey = key;
+		// A key or a tap on a control rebuilds the panel: the focus stays on
+		// the same control (the slider's arrow keys go on working).
+		const had = panel.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
 		panel.replaceChildren();
+		if (had) queueMicrotask(() => [...panel.querySelectorAll("[aria-label]")].find((n) => n.getAttribute("aria-label") === had && !n.disabled)?.focus());
 		if (setup) return renderSetup();
 		if (!game) return;
 		if (over) renderEnd();
@@ -983,6 +1569,7 @@
 		renderSeats();
 		renderLot();
 		renderPanel();
+		renderEnvs();
 		renderHud();
 	}
 
@@ -1005,6 +1592,7 @@
 		settledLot = -1;
 		settling = false;
 		draft = 0;
+		inEnv = [];
 		setNotice("");
 		// The order goes out before anybody bids — it is public on purpose.
 		pushState();
@@ -1082,7 +1670,10 @@
 		myBid: myCommit?.bid ?? null,
 		submitted: [...(tick.submitted ?? [])],
 		draft,
+		chips: [...inEnv],
 		sliding,
+		holding,
+		revealDone,
 		over: over ? { ...over } : null,
 	});
 

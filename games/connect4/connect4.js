@@ -241,7 +241,7 @@ arcade.managed({
 		if (row < 0) return "that column is full";
 		s.board[row][col] = s.turn;
 		s.moves = (s.moves ?? 0) + 1;
-		s.last = [row, col]; // the disc dropped last, ringed on every phone
+		s.last = [row, col]; // the disc dropped last, its cell edged on every phone
 		if (checkWin(s.board, row, col, s.turn)) {
 			s.winner = s.turn;
 			s.line = winLine(s.board, row, col, s.turn);
@@ -312,25 +312,25 @@ style.textContent = `
 `;
 document.head.append(style);
 const hudEl = document.getElementById("hud");
-// The last move in words, for anyone who cannot see the ring: "Yellow dropped
+// The last move in words, for anyone who cannot see its edge: "Yellow dropped
 // in column 6". Said for a move this phone sees made; a first view says nothing.
 const movedEl = document.getElementById("moved");
 const canvas = document.getElementById("board");
 const c2d = canvas.getContext("2d");
 let view = null;
 let hoverCol = -1;
-// The last move: the disc in view.last is ringed in the accent with a dot at
-// its heart — a shape as well as a colour, so it reads in every theme and
-// without colour. A move this phone sees made falls into place first (`drop`);
-// a first view (a joiner, a new host's frame), a rematch, a jump of several
-// moves, or reduced motion draws the ring at once.
+// The last move: the cell of the disc in view.last has its edge drawn, in
+// the disc's own colour (as Tic Tac Toe's last cell; a square edge, so it
+// reads without colour too). A move this phone sees made falls into place
+// first (`drop`); a first view (a joiner, a new host's frame), a rematch, a
+// jump of several moves, or reduced motion draws the edge at once.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const FALL_MS = 260; // the longest fall, top row to bottom
-const SETTLE_MS = 220; // the ring's pulse as it lands (and the disc's bounce)
+const SETTLE_MS = 220; // the edge settling as it lands (and the disc's bounce)
 const HELD_ROOM = 0.9; // the margin above the board for the disc in hand, in cells
 let drop = null; // { row, col, t0, fall } while a disc falls and settles
 let drops = 0; // falls started, for the tests
-let marked = null; // [row, col] the ring was last painted on, for the tests
+let marked = null; // [row, col] the last move's edge was last painted on, for the tests
 let raf = 0;
 
 /** "rgba(r, g, b, a)" with its alpha replaced. */
@@ -459,34 +459,25 @@ function draw() {
 		return again();
 	}
 	marked = [row, col];
-	c2d.shadowBlur = glows ? 8 * dpr : 0;
-	c2d.shadowColor = tokens.accent;
-	c2d.lineWidth = Math.max(2, cell * 0.06);
-	c2d.strokeStyle = tokens.accent;
-	c2d.beginPath();
-	c2d.arc(cx, cy, cell * 0.455, 0, Math.PI * 2);
-	c2d.stroke();
-	c2d.shadowBlur = 0;
-	c2d.beginPath();
-	c2d.arc(cx, cy, Math.max(2.5, cell * 0.08), 0, Math.PI * 2);
-	c2d.fillStyle = tokens.accent;
-	c2d.fill();
-	c2d.lineWidth = Math.max(1.5, cell * 0.03);
-	c2d.strokeStyle = tokens.bg;
-	c2d.stroke();
+	// Its cell's edge, inset, in the disc's own colour (Lokesh, 2026-12-07:
+	// a ring over the last mark felt intrusive, "just highlight the boundary
+	// similar to tic-tac-toe"). No glow, nothing over the disc.
+	const edge = Math.max(2, cell * 0.05);
+	c2d.lineWidth = edge;
+	c2d.strokeStyle = players[sideIdx(view.board[row][col])];
+	c2d.strokeRect(col * cell + edge / 2 + 1, row * cell + edge / 2 + 1, cell - edge - 2, cell - edge - 2);
 	if (drop) {
-		// The landing: a second ring spreads out from the first and fades.
+		// The landing: the edge settles in from a little wider, fading in.
 		const q = (at - drop.fall) / SETTLE_MS;
 		if (!drop.landed) {
 			drop.landed = true;
 			clack(0.4 + 0.6 * ((row + 1) / ROWS));
 			if (view.board[row][col] === view.you) arcade.haptic?.(15);
 		}
-		c2d.lineWidth = Math.max(1.5, cell * 0.04);
-		c2d.strokeStyle = alpha(tokens.accent, 0.8 * (1 - q));
-		c2d.beginPath();
-		c2d.arc(cx, cy, cell * (0.455 + 0.12 * q), 0, Math.PI * 2);
-		c2d.stroke();
+		const grow = cell * 0.08 * (1 - q);
+		c2d.lineWidth = Math.max(1.5, cell * 0.03);
+		c2d.strokeStyle = alpha(players[sideIdx(view.board[row][col])], 0.6 * (1 - q));
+		c2d.strokeRect(col * cell + 1 - grow, row * cell + 1 - grow, cell - 2 + 2 * grow, cell - 2 + 2 * grow);
 		again();
 	}
 }
@@ -647,7 +638,7 @@ arcade.init.then(resize);
 /**
  * The board as every phone sees it, for the tests: { board, turn, winner,
  * started, red, yellow, match, moves, last, you }, with `marked` (the cell
- * ringed as the last move, [row, col] or null), `drops` (falls shown) and
+ * edged as the last move, [row, col] or null), `drops` (falls shown) and
  * `px` (the canvas: CSS cell, backing pixels per CSS px, backing size).
  */
 arcade.debug = () => ({ ...(view ?? { started: false, board: [] }), marked, drops, colors: [...sideCols], marks: [...MARKS], px: { cell, dpr, w: canvas.width, h: canvas.height } });

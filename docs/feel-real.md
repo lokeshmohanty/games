@@ -77,7 +77,7 @@ A frame can make sound but cannot remember a mute; the shell can.
 | **Battleship** | drag ships onto the grid (green or red live, a second finger or R turns it); a miss splashes, a hit bursts and shakes the board |
 | **Sudoku** | drag a digit onto a cell; it writes itself in |
 | **Neon Fission** | sparks from each burst (at most 160 in the air), a pop per wave rising in pitch, a buzz per wave for the mover |
-| **Neon Bid** | a credit slider fills your envelope (clink, tick), BID seals it; the envelopes open one by one, the winner's last |
+| **Neon Bid** | chips (1, 5, 10, 25, in your colour) dragged into the envelope and back out, the slider and −/+ moving the same chips; the envelope flicked up is sealed and slides to the table, where the others' arrive from their seats; the gem turns on a lit pedestal; the envelopes open one by one with a tear, counting up and spilling chips, the winner's last after a drum roll, then the gem flies to the winner, who pays visibly; faceted gems, a cut per colour |
 | **Neon Survival**, **Light Cycles**, **Bubble Rush** | a crash, a downed rider or ship, a pop, a gem and a win are heard and felt |
 | **Undercover** | hold the card and its edge lifts over your word (in the page only while held); drag the OUT token onto a player to vote |
 | **Tic Tac Toe** (SDK examples) | left alone: the SDK's reference, kept simple on purpose |

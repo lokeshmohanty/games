@@ -704,6 +704,8 @@ function felt(a, b) {
 		if (!q) continue;
 		if (q[2] && !p[2]) {
 			if (id === me) {
+				// The board shakes and the ship flashes (not under reduced motion).
+				hitAt = performance.now();
 				heard.crash++;
 				noise(0.45, 900, 0.5);
 				heard.buzz++;
@@ -724,6 +726,17 @@ function felt(a, b) {
 	}
 }
 addEventListener("pointerdown", () => ears(), { capture: true });
+
+// Your ship's light trail and a hit you can see (Lokesh, 2026-12-07:
+// "Survival: trail and shake"): the last TRAIL_N places it drew at, fading
+// behind it; on your hit the board shakes for SHAKE_MS, less and less, and
+// the ship flashes. Neither under reduced motion; both this phone's own.
+const TRAIL_N = 12;
+const SHAKE_MS = 360;
+const SHAKE_PX = 7; // world units
+const trail = [];
+let hitAt = -Infinity;
+const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 function sparks(x, y, color) {
 	for (let i = 0; i < 8; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 5, vy: (Math.random() - 0.5) * 5, life: 1, color });
@@ -790,6 +803,14 @@ function draw(now) {
 	c2d.fillRect(0, 0, W, H);
 	if (!cur) return;
 	const v = cur.v;
+	// A hit's shake: the whole board moves, less each frame.
+	const since = now - hitAt;
+	const shaking = since < SHAKE_MS && !stillMotion.matches;
+	if (shaking) {
+		const a = SHAKE_PX * (1 - since / SHAKE_MS); // world units, as everything drawn
+		c2d.save();
+		c2d.translate((Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * 2 * a);
+	}
 
 	for (let i = 0; i < v.g.length; i += 3) stamp(glow("dot", GEM_SIZE, tokens.good, blur), v.g[i + 1], v.g[i + 2]);
 
@@ -815,8 +836,28 @@ function draw(now) {
 		const myColor = colorFor(v.you);
 		if (me[2]) {
 			const [x, y] = pointer ? [pointer.x, pointer.y] : shipAt(v.you, me, now);
+			// The trail: older places fainter and thinner, behind the ship.
+			if (!stillMotion.matches) {
+				trail.push([x, y]);
+				if (trail.length > TRAIL_N) trail.shift();
+				c2d.lineCap = "round";
+				for (let i = 1; i < trail.length; i++) {
+					const f = i / trail.length;
+					c2d.globalAlpha = 0.45 * f;
+					c2d.strokeStyle = myColor;
+					c2d.lineWidth = PLAYER_SIZE * 0.45 * f;
+					c2d.beginPath();
+					c2d.moveTo(trail[i - 1][0], trail[i - 1][1]);
+					c2d.lineTo(trail[i][0], trail[i][1]);
+					c2d.stroke();
+				}
+				c2d.globalAlpha = 1;
+			}
 			stamp(glow(shipShape(v.you), PLAYER_SIZE, myColor, blur), x, y);
 		} else {
+			trail.length = 0;
+			// Just hit: the ship flashes in the ink before it fades to a ghost.
+			if (now - hitAt < 220 && !stillMotion.matches) stamp(glow(shipShape(v.you), PLAYER_SIZE * 1.3, tokens.ink, blur), me[0], me[1]);
 			// ghost: dim outline
 			c2d.globalAlpha = 0.3;
 			c2d.shadowBlur = blur ? 5 * px : 0;
@@ -845,6 +886,7 @@ function draw(now) {
 		c2d.fillRect(p.x, p.y, 2, 2);
 	}
 	c2d.globalAlpha = 1;
+	if (shaking) c2d.restore();
 }
 
 // -- input -------------------------------------------------------------------
