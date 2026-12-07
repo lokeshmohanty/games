@@ -140,6 +140,50 @@ a.neon-btn {
   font-size: 0.9rem;
   margin: 0;
 }
+/* The game's description under its name (lib/party.js showAbout): three
+   lines, then MORE, so the table's START GAME stays on a phone's screen. */
+.lobby-about {
+  max-width: 34rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.lobby-about[hidden] {
+  display: none;
+}
+.lobby-desc {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+.lobby-about.is-open .lobby-desc {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+}
+.lobby-more {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.lobby-more[hidden] {
+  display: none;
+}
 .lobby-row {
   display: flex;
   gap: 10px;

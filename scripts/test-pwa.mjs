@@ -312,7 +312,7 @@ const grid = await page.evaluate(() => {
 		rowPeeks: inRow.some((r) => r.left < vw && r.right > vw),
 		gridTop: Math.round(row.getBoundingClientRect().top),
 		tagged: cards.every((c) => (c.dataset.tags || "").trim().length > 0),
-		blurbHidden: getComputedStyle(document.querySelector(".game-card p:not(.game-meta)")).display === "none",
+		noBlurb: !document.querySelector(".game-card .game-desc"),
 		metaSize: parseFloat(getComputedStyle(document.querySelector(".game-card .game-meta")).fontSize),
 		metaLines: (() => {
 			const m = document.querySelector(".game-card .game-meta");
@@ -323,7 +323,7 @@ const grid = await page.evaluate(() => {
 check("a section on a phone: two whole cards, the next peeking in", grid.rowWhole === 2 && grid.rowPeeks, JSON.stringify(grid));
 check("four cards fit on screen without scrolling", grid.visible >= 4, `${grid.visible} visible, the first row starts at ${grid.gridTop}px`);
 check("the header does not eat the screen", grid.gridTop < 400, `${grid.gridTop}px above the first game`);
-check("the blurb is dropped at this width", grid.blurbHidden, "the long description is still rendering");
+check("no description on a card (it is on the game's table, 2026-12-07)", grid.noBlurb, "a card still renders its description");
 // `.game-card p` outranks a bare `.game-meta`, so every rule written for the
 // meta line was silently ignored until it was scoped. The tell was the line
 // wrapping in two.

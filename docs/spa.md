@@ -147,6 +147,11 @@ stage.
   screen over a game) and from `./?game=<id>&fresh=1&mode=bots` without
   `start`; the lobby for a game sets its seats with ADD BOT and REMOVE BOT. The design is
   docs/index.md "The party API".
+- **A game's description** is on its own screens, not its portal card
+  (2026-12-07): under the game's name on the table, the friends lobby for
+  it and a one-device game's START (party.js `showAbout`), three lines and
+  then MORE. The card keeps the name, the preview, the players and its
+  tags; the portal's search still reads the description.
 - **A first visit's name** (`src/NamePrompt.tsx`) is an in-page dialog on
   document.body, opened by the portal's view once per device, like JOIN
   WITH A CODE's (`src/JoinCode.tsx`). docs/index.md "First visit: a name".

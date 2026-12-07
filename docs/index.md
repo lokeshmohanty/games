@@ -263,15 +263,18 @@ at 80% width is a single column on a 390px screen, and a 200px image plus a
 heading plus a paragraph plus a button is taller than the viewport — you
 arrived at one card. Below 560px a row holds two cards (the search's grid two
 columns), the artwork is a
-ratio rather than a fixed height, the blurb is dropped (at that width it is four
-words a line, and the meta line already says the thing somebody standing there
-wants to know), and the header — title, tagline, party banner — is roughly
+ratio rather than a fixed height, and the header — title, tagline, party banner — is roughly
 halved. Four whole cards now fit on screen *from the top of the page*, header
-and all, which is the number the test enforces.
+and all, which is the number the test enforces. Since 2026-12-07 no card
+carries the game's description at any width (Lokesh: "Remove the game
+description from the game card, move it to the game page instead where we
+select the number of players"): a card is the name, the preview, the
+players and its tags (for the filters), and the description is under the
+name on the game's table ("The quick table").
 
 **One trap, and it had been there from the start.** `.game-card p` outranks a
 bare `.game-meta` on specificity, so every rule ever written for the meta line
-was silently ignored: it rendered at the blurb's size and margins, and on a
+was silently ignored: it rendered at the description's size and margins, and on a
 phone that wrapped it onto a second line. The rules are scoped
 `.game-card .game-meta` now, and the test checks the computed size rather than
 trusting the stylesheet.
@@ -1383,6 +1386,12 @@ select the number of players (bots/same device/online)"). A card's tap
 opens it (`./?game=<id>&fresh=1&mode=bots`), as do CHANGE PLAYERS and the
 party screen's SINGLE PLAYER. Every game with bots that is not `local`
 gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
+- **What the game is**, under its name (party.js `showAbout`; 2026-12-07,
+  moved off the portal card): the game's description, three lines and then
+  MORE (LESS folds it), so START GAME stays on a 354x696 screen. The
+  friends lobby for the game and a one-device game's START show it too;
+  any other party screen does not. test-bots "quick table" and test-portal
+  check it.
 - **Players − n +** from `seats.min` to `seats.max` (capped at the party's
   `maxMembers`). You fill seat 1 and bots the rest; each seat is listed with
   its bot's name and its seat colour (`--p1`…`--p8`). A one-seat game keeps

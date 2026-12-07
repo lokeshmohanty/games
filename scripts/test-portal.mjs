@@ -465,6 +465,20 @@ try {
 		),
 	);
 	check("no PLAY NOW on any card", (await p.locator(".game-card .play-btn").count()) === 0);
+	// The card is the name, the preview and who plays (Lokesh, 2026-12-07);
+	// the description is on the game's table (lib/party.js showAbout).
+	const anatomy = await p.evaluate(() => {
+		const cards = [...document.querySelectorAll(".game-card")];
+		return {
+			cards: cards.length,
+			described: cards.filter((c) => c.querySelector(".game-desc")).map((c) => c.dataset.game),
+			unnamed: cards.filter((c) => !c.querySelector(".card-open")?.textContent).map((c) => c.dataset.game),
+			noPlayers: cards.filter((c) => !/players?/i.test(c.querySelector(".game-meta")?.textContent ?? "")).map((c) => c.dataset.game),
+			untagged: cards.filter((c) => !(c.dataset.tags || "").trim()).map((c) => c.dataset.game),
+			noPreview: cards.filter((c) => !c.querySelector(".card-preview")).map((c) => c.dataset.game),
+		};
+	});
+	check("every card: its name, its preview, its players and its tags — no description", anatomy.cards > 0 && !anatomy.described.length && !anatomy.unnamed.length && !anatomy.noPlayers.length && !anatomy.untagged.length && !anatomy.noPreview.length, anatomy);
 	check("a bots game offers SINGLE PLAYER and MULTI-PLAYER", cardInfo.connect4?.join() === "SINGLE PLAYER,MULTI-PLAYER", cardInfo.connect4);
 	check("…a people-only game only MULTI-PLAYER", cardInfo["lokeshmohanty/draw-guess"]?.join() === "MULTI-PLAYER", cardInfo["lokeshmohanty/draw-guess"]);
 	check("…a one-device (party) game: SINGLE PLAYER / SAME DEVICE", cardInfo.undercover?.join() === "SINGLE PLAYER / SAME DEVICE", cardInfo.undercover);

@@ -1692,6 +1692,32 @@ try {
 		check("…Players − 2 +: from its minimum, − off there, + on", t.group === "Players" && t.minus === true && t.plus === false && t.labels.join() === "One player fewer,One player more", JSON.stringify(t));
 		check("…you, then the bot by name, each in their seat's colour", t.seats.length === 2 && t.seats[0].tag === "YOU" && t.seats[1].who === t.members[1].name && t.seats.every((s) => s.colour === s.want), JSON.stringify(t.seats));
 		check("…a bot seat can be a PERSON here (a same-device game), or ONLINE", t.seats[1].seg === "BOT,PERSON,ONLINE", t.seats[1].seg);
+		// The game's description, under its name (Lokesh, 2026-12-07: off the
+		// card, onto the game page): three lines, then MORE, which opens it.
+		const about = () =>
+			q.evaluate(() => {
+				const d = document.querySelector(".lobby-desc");
+				const box = document.querySelector(".lobby-about");
+				const more = document.querySelector(".lobby-more");
+				return {
+					text: box && !box.hidden ? d.textContent : null,
+					want: NeonArcade.getGame("neon-fission").description,
+					lines: Math.round(d.getBoundingClientRect().height / parseFloat(getComputedStyle(d).lineHeight)),
+					below: box.getBoundingClientRect().top >= document.querySelector(".lobby-title").getBoundingClientRect().bottom,
+					more: more.hidden ? null : more.textContent,
+					expanded: more.getAttribute("aria-expanded"),
+				};
+			});
+		let ab = await about();
+		check("…the game's description under its name, at most three lines", ab.text === ab.want && ab.below && ab.lines <= 3, JSON.stringify(ab));
+		if (ab.more) {
+			await q.locator(".lobby-more").click();
+			const open = await about();
+			check("…MORE shows the rest, and says LESS", open.more === "LESS" && open.expanded === "true" && open.lines > 3, JSON.stringify(open));
+			await q.locator(".lobby-more").click();
+			ab = await about();
+			check("…LESS folds it back to three lines", ab.more === "MORE" && ab.lines <= 3, JSON.stringify(ab));
+		}
 
 		// The keyboard: arrows on the stepper; the live region says what changed; the focus stays.
 		await q.locator('[data-qt="plus"]').focus();
@@ -1766,6 +1792,13 @@ try {
 			const s = (await tableNow()).seats[1];
 			return s.tag === null && s.seg === "BOT,ONLINE";
 		})()));
+		// The friends lobby for a game says what it is too.
+		await q.goto(url("?game=neon-fission&fresh=1&mode=bots"));
+		await q.locator(".quick-table").waitFor({ timeout: TIMEOUT });
+		await q.locator(".party-switch", { hasText: "Play with friends instead" }).click();
+		await q.locator(".quick-lobby").waitFor({ timeout: TIMEOUT });
+		const lobbyAbout = await q.evaluate(() => ({ shown: !document.querySelector(".lobby-about").hidden, text: document.querySelector(".lobby-desc").textContent, want: NeonArcade.getGame("neon-fission").description }));
+		check("the friends lobby for a game: its description under its name", lobbyAbout.shown && lobbyAbout.text === lobbyAbout.want, JSON.stringify(lobbyAbout));
 		await q.close();
 		await qctx.close();
 	}
@@ -1973,6 +2006,8 @@ try {
 					minTap: Math.min(...taps.map((b) => Math.min(b.height, b.width))),
 					stepper: r(".quick-stepper"),
 					start: r(".quick-go .neon-btn"),
+					about: !document.querySelector(".lobby-about").hidden && document.querySelector(".lobby-about").getBoundingClientRect().bottom <= document.querySelector(".quick-stepper").getBoundingClientRect().top,
+					aboutPx: parseFloat(getComputedStyle(document.querySelector(".lobby-desc")).fontSize),
 					rowsRight: Math.max(...rows.map((b) => b.right)),
 					rowsLeft: Math.min(...rows.map((b) => b.left)),
 					seats: rows.length,
@@ -1985,6 +2020,7 @@ try {
 			const where = `${w}x${h}, ${name}`;
 			check(`${where}: no sideways scroll; every control at least 44px`, l.doc <= w && l.minTap >= 44, JSON.stringify(l));
 			check(`${where}: Players and START GAME on screen with 8 seats, START at once below the stepper`, l.stepper.top >= 52 && l.start.bottom <= h && l.start.top > l.stepper.bottom, JSON.stringify({ stepper: l.stepper, start: l.start }));
+			check(`${where}: the game's description above the table, at least 12px`, l.about && l.aboutPx >= 12, JSON.stringify({ about: l.about, px: l.aboutPx }));
 			check(`${where}: the 8 seats inside the screen's width, names never spilling`, l.seats === 8 && l.rowsLeft >= 0 && l.rowsRight <= w && !l.overflow, JSON.stringify(l));
 			check(`${where}: names and the count are not the card's colour`, l.ink !== l.card && l.n !== l.card, JSON.stringify({ ink: l.ink, card: l.card, n: l.n }));
 			if (process.env.NEON_SHOTS) await lp.screenshot({ path: join(process.env.NEON_SHOTS, `quick-table-${w}x${h}-${name.replace(/\W+/g, "-")}.png`) }).catch(() => {});
