@@ -1,5 +1,5 @@
 {
   "repo": "https://github.com/lokeshmohanty/web-games",
-  "commit": "2ab6145710cacce33ddc8c118c96a785f6708ad2",
+  "commit": "12092d0ba900faf3c8ea805104834b4490cdbf48",
   "games": ["battleship", "bubble-rush", "draw-guess", "five-in-a-row", "liars-dice", "light-cycles", "ludo", "snakes-and-ladders", "sudoku"]
 }
