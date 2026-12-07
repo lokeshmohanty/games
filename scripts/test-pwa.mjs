@@ -649,17 +649,24 @@ console.log("\npwa: every game offline in single player");
 	 * without a network). Checked, then START GAME, one tap.
 	 */
 	const tables = [];
+	const opened = [];
 	const passTableOffline = async (id) => {
+		opened.push(id);
 		await page.waitForSelector(".game-frame:not([hidden]), .quick-table", { timeout: 15_000 });
 		if (!(await page.locator(".quick-table").count())) return;
 		const t = await page.evaluate(() => ({
 			n: Number(document.querySelector(".quick-n")?.textContent),
 			steps: [...document.querySelectorAll(".quick-step")].length,
-			friends: !!document.querySelector(".quick-table .party-switch"),
+			friends: !!document.querySelector(".quick-table .party-switch") || !!document.querySelector('.quick-table [data-qt$="-online"]'),
+			online: navigator.onLine,
 			members: window.__party.room.getMembers().length,
 		}));
 		tables.push(id);
-		check(`${id}: offline, its quick table shows (Players ${t.n}, − and +), bots only — no friends link`, t.steps === 2 && t.n === t.members && !t.friends, JSON.stringify(t));
+		// − and + only where the seats leave a choice (fixed seats show the
+		// count, 2026-12-06); offline, no friends link and no ONLINE seat.
+		const g = catalog.find((x) => x.id === id);
+		const steps = g && g.seats.max > g.seats.min ? 2 : 0;
+		check(`${id}: ${t.online ? "online" : "offline"}, its table shows (Players ${t.n}${steps ? ", − and +" : ""})${t.online ? "" : ", bots only — no friends link, no ONLINE seat"}`, t.steps === steps && t.n === t.members && (t.online || !t.friends), JSON.stringify(t));
 		await page.locator(".quick-table .quick-go button").click({ timeout: 8000 });
 	};
 	/** From the portal, offline: the card's SINGLE PLAYER. Null when the card has none. */
@@ -748,13 +755,12 @@ console.log("\npwa: every game offline in single player");
 		if (errors.length) check(`${g.name}: …with no page errors`, false, errors.join(" | ").slice(0, 200));
 	}
 
-	// A card's SINGLE PLAYER starts the remembered table at once (start=1,
-	// Lokesh 2026-11-21), so the table never shows from a card; the address
-	// without start (an unlisted game's, as the guide links it) still opens
-	// on it, for the games whose seats leave a choice and only those.
+	// A card's SINGLE PLAYER opens the game's table (Lokesh, 2026-12-06),
+	// offline too: every game with bots, fixed seats included; a one-device
+	// game starts at once.
 	{
-		const want = catalog.filter((g) => g.listed === false && !g.local && g.bots && g.runtime !== "python" && g.seats.max > g.seats.min).map((g) => g.id).sort();
-		check(`offline, no card's SINGLE PLAYER showed the quick table; the plain address did for exactly the unlisted games with a choice (${want.length})`, JSON.stringify([...tables].sort()) === JSON.stringify(want), `shown: ${tables.join(", ")}; want: ${want.join(", ")}`);
+		const want = opened.filter((id) => { const g = catalog.find((x) => x.id === id); return g && !g.local && g.bots; });
+		check(`offline, every SINGLE PLAYER of a game with bots showed its table (${want.length})`, want.length > 0 && JSON.stringify([...new Set(tables)].sort()) === JSON.stringify([...new Set(want)].sort()), `shown: ${tables.join(", ")}; want: ${want.join(", ")}`);
 	}
 
 	// PLAY SOMETHING (lib/portal.js quickPick), offline: the SINGLE PLAYER of

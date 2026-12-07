@@ -683,9 +683,33 @@ canvas {
   background: var(--surface-2);
   color: var(--ink);
 }
-.quick-seg-btn[data-qt$="-person"][aria-pressed="true"] {
+.quick-seg-btn[data-qt$="-person"][aria-pressed="true"],
+.quick-seg-btn[data-qt$="-online"][aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
+}
+/* BOT · PERSON · ONLINE: three choices still leave a name room at 354px. */
+.quick-seg:has(> :nth-child(3)) .quick-seg-btn {
+  min-width: 46px;
+  padding: 0 7px;
+  letter-spacing: 0.02em;
+}
+/* Fixed seats (Connect 4): the count, nothing to step. */
+.quick-stepper.is-fixed {
+  min-height: 44px;
+  font: 600 1.1rem/1 var(--font-display);
+  color: var(--ink-2);
+  letter-spacing: 1px;
+}
+/* The ONLINE seats' way in: the code, INVITE A FRIEND (party.js friendsBlock). */
+.quick-friends {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  text-align: center;
+}
+.quick-friends .lobby-row {
+  justify-content: center;
 }
 
 /* A member's player colour in the roster (party.js). */

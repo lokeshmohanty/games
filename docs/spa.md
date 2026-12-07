@@ -128,11 +128,13 @@ stage.
   service worker pins every page it takes over, a first visit included, so
   this is rare.
 - **Viewport.** It is fixed (no zoom) only while the party view shows.
-- **One tap plays** (2026-11-21): a portal card, its SINGLE PLAYER and a
-  Recently played chip are all `./?game=<id>&fresh=1&mode=bots&start=1`
-  (PLAY SOMETHING: `start=pick`, bots only) — the remembered table, started
-  at once with no room server, so it works offline. While that page plays
-  alone the address keeps those flags, so a reload is a fresh bots game;
+- **One tap opens the table** (2026-12-06; it started the game at once from
+  2026-11-21): a portal card, its SINGLE PLAYER and a Recently played chip
+  are all `./?game=<id>&fresh=1&mode=bots` — the remembered table with no
+  room server, so it works offline; START GAME plays it (PLAY SOMETHING:
+  `start=pick`, bots only, at once). A reload of the table is the table.
+  While a game plays alone the address adds `start=1` (or keeps `pick`), so
+  a reload mid-game is a fresh bots game;
   once friends are wanted party.js drops `start` with `fresh` and `mode`
   (`syncAddress`).
 - **PLAY WITH FRIENDS** is no fixed chrome: it is a button at the bottom of
