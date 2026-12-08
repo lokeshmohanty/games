@@ -44,8 +44,8 @@
 .nb-gem .glint { fill: white; opacity: 0.9; } /* theme-exempt: a glint is white in every theme */
 /* A seat: a ring in its colour around its initial. Under a gem it says who
    won it; the empty one holds the row's height. */
-.nb-mark { box-sizing: border-box; display: inline-grid; place-items: center; min-width: 20px;
-	height: 20px; padding: 0 2px; border: 2px solid var(--seat); border-radius: 10px;
+.nb-mark { box-sizing: border-box; display: inline-grid; place-items: center; min-width: 24px;
+	height: 24px; padding: 0 6px; border: 2px solid var(--seat); border-radius: 12px;
 	background: var(--panel); color: var(--ink); font: 700 12px/1 var(--font-display); }
 .nb-mark.none { visibility: hidden; }
 @keyframes nb-pulse { 50% { filter: drop-shadow(0 0 10px var(--gem)) brightness(1.25); } }
@@ -196,7 +196,7 @@
    a little askew, until its turn comes (`open`); then the flap tears up, the
    bid slides out counting up and its chips spill. The smallest opens first;
    the winner's last, after a drum roll (`drum`, a shiver). */
-.nb-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px;
+.nb-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px;
 	border: 1px solid var(--border); border-radius: 8px; background: var(--panel);
 	font-size: 0.75rem; color: var(--muted); transform: rotate(var(--tilt, 0deg)); }
 .nb-card::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; height: 62%; z-index: 1; border-radius: 8px 8px 0 0;
