@@ -852,7 +852,8 @@ function mountUndercover(init) {
 		wrap.append(actions);
 		// Still lost? New words for everybody, before anyone has said a thing.
 		// The phone goes round again from the first player; nobody is told who asked.
-		if (player.word) wrap.append(button("I DON'T KNOW MY WORD", newWords, { className: "neon-btn uc-new" }));
+		// Kept quiet (a link, not a big button): one stray tap redeals the whole table.
+		if (player.word) wrap.append(button("I DON'T KNOW MY WORD", newWords, { className: "uc-what uc-new" }));
 	}
 
 	// ----------------------------------------------------------- describe
