@@ -31,6 +31,8 @@ Had they voted out civilians instead, two wrong votes leave two against Bo. A th
 - Type names in setup; the blank types a guess.
 - **Press and hold the card** to peek under it at your word; let go and it is hidden again. Then **DONE · PASS ON**.
 - Or tap the card (**TAP TO SEE YOUR WORD**), then **HIDE & PASS ON**.
+- Don't know your word? Tap it (or **WHAT'S THIS?**) for what it means.
+- Still lost? **I DON'T KNOW MY WORD**, before anyone gives a clue: everyone gets new words and looks again. Nobody is told who asked.
 - **NEXT** for the next speaker, then **GO TO VOTE**.
 - Drag the **OUT** token onto a name, or tap a name, then confirm with **VOTE OUT**.
 - After a hand: **PLAY AGAIN**, **CHANGE PLAYERS** or **RESET SCORES**.
