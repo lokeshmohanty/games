@@ -93,14 +93,30 @@ ${ids.filter((id) => titles[id]).map((id) => `\t${JSON.stringify(id)}: ${JSON.st
 });
 `;
 
+// When each game joined the arcade (registry/released.json): All Games' New
+// Games (lib/portal.js). A game new to the table is stamped today — the
+// games-table workflow runs this on the merge that lists it — and a game no
+// longer listed drops out; a date already written never changes.
+const RELEASED = new URL("../registry/released.json", import.meta.url);
+const was = existsSync(RELEASED) ? JSON.parse(readFileSync(RELEASED, "utf8")) : {};
+const today = new Date().toISOString().slice(0, 10);
+const released = Object.fromEntries(ids.map((id) => [id, was[id] ?? today]));
+const releasedBody = JSON.stringify(released, null, "\t") + "\n";
+
 if (process.argv.includes("--check")) {
 	const now = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
 	if (now !== body) {
 		console.error("worker/api/games.js is out of date: run `just games-table` (after `just community`)");
 		process.exit(1);
 	}
+	const datesNow = existsSync(RELEASED) ? readFileSync(RELEASED, "utf8") : "";
+	if (datesNow !== releasedBody) {
+		console.error("registry/released.json is out of date (a game without its date, or one no longer listed): run `just games-table`");
+		process.exit(1);
+	}
 	console.log(`games table: ${ids.length} games, up to date`);
 } else {
 	writeFileSync(OUT, body);
-	console.log(`games table: ${ids.length} games → worker/api/games.js`);
+	writeFileSync(RELEASED, releasedBody);
+	console.log(`games table: ${ids.length} games → worker/api/games.js, registry/released.json`);
 }

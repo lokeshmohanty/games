@@ -104,3 +104,71 @@
 :where(.view-collections, .view-contributors) .fav-star[aria-pressed="true"] {
   border-color: var(--warn);
 }
+/* The search (lib/collections.js `search`), shared with Contributors: a
+   44px 🔍 beside the heading; the box only once it is pressed. */
+.find-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+.find-head > h1 {
+  color: var(--accent);
+  font-size: 1.6rem;
+  margin: 0;
+}
+.find-open,
+.find-close {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.find-open.is-on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.find-bar {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.find-bar[hidden] {
+  display: none;
+}
+.find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.find-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.find-none {
+  color: var(--ink-2);
+  text-align: center;
+  margin: 24px 0;
+}
+.collection[hidden],
+.person[hidden] {
+  display: none;
+}
