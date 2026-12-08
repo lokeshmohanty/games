@@ -179,6 +179,21 @@ try {
 	await ana.p.locator(".party-code-digits").waitFor({ timeout: TIMEOUT });
 	const invite = ana.p.locator(".party-friend button", { hasText: "INVITE" }).first();
 	check("friends online are listed with INVITE", await invite.waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+	// A friend in a game says which one, under their name (Lokesh, 2026-12-08).
+	const playing = async (want) => {
+		for (const end = Date.now() + TIMEOUT; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) {
+			const said = await ana.p.evaluate(async () => {
+				await NeonArcade.accountUi.loadFriends(true);
+				return document.querySelector(".party-friend .party-friend-game")?.textContent ?? null;
+			});
+			if (said === want) return true;
+		}
+		return false;
+	};
+	await boPortal.evaluate(() => NeonArcade.account.status("connect4"));
+	check("a friend in a game shows which: playing Connect 4", await playing("playing Connect 4"));
+	await boPortal.evaluate(() => NeonArcade.account.status(null));
+	check("…and nothing once they stop", await playing(null));
 	await invite.click();
 	check("…which says Invited, whether or not a page of theirs is open (nothing leaked)", await ana.p.locator(".neon-toast", { hasText: "Invited Bo." }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
 	const banner = boPortal.locator(".neon-invite", { hasText: "invited you to a party" });
