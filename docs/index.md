@@ -927,8 +927,8 @@ the record names a game only once it starts.
 theme's `--p1`…`--p8`, under YOU's name on the party screen when a game with
 colours is in hand (also when it is pulled up over a game) and under the
 seats on the quick table (and the fixed-seat bots screen) of a game with
-colours. Each swatch is 44px with its colour's initial on a
-chip of the surface, so it reads in every theme and without colour, and is
+colours. Each swatch is 44px, the colour alone (its initial letter came off
+2026-12-08: "just the colours are sufficient"), and is
 named to a screen reader ("Blue", "Red, taken by Ana"). Two rows of four at
 354px, one row of eight from 440px. A line under it says which colour you
 are, and when your pick is taken, by whom and what you have meanwhile. A
