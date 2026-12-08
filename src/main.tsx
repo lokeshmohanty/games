@@ -34,6 +34,7 @@ import { render } from "solid-js/web";
 import App from "./App";
 import { navigate, viewOf } from "./router";
 import changes from "./changes.json";
+import released from "../registry/released.json";
 
 // For the shell's vanilla code: it is one page now (lib/lobby.js, party.js,
 // portal.js).
@@ -43,6 +44,8 @@ NA.shellView = (href: string) => viewOf(new URL(href, location.href));
 NA.navigate = (href: string) => navigate(href);
 // The newest Recent Changes entry's date: the nav's dot (lib/nav.js).
 NA.changesLatest = changes[0]?.date ?? null;
+// The day each game joined the arcade: All Games' New Games (lib/portal.js).
+NA.RELEASED = released;
 
 /** A classic script, once (the community catalog: generated, not bundled). */
 const script = (src: string) =>

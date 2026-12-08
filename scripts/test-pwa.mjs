@@ -289,8 +289,8 @@ const registered = catalog.filter((g) => g.listed).map((g) => g.id);
 // Nine games do not fit a phone, and until 2026-08-27 the portal did not try:
 // a 300px minimum column at 80% width is one column on a 390px screen, and a
 // 200px image plus a heading plus a paragraph plus a button is taller than the
-// viewport. You arrived at one card. Now each section is a row of two cards
-// and the edge of a third, scrolling sideways inside itself.
+// viewport. You arrived at one card. Since 2026-12-08 New Games and Popular
+// Games are compact grids, three across, and both fit the first screen.
 
 const grid = await page.evaluate(() => {
 	// How many cards a screenful actually holds, from the top of the page —
@@ -310,17 +310,21 @@ const grid = await page.evaluate(() => {
 		visible: whole.length,
 		rowWhole: inRow.filter((r) => r.left >= 0 && r.right <= vw).length,
 		rowPeeks: inRow.some((r) => r.left < vw && r.right > vw),
+		rowCount: inRow.length,
+		rowCols: new Set(inRow.map((r) => Math.round(r.left))).size,
 		gridTop: Math.round(row.getBoundingClientRect().top),
 		tagged: cards.every((c) => (c.dataset.tags || "").trim().length > 0),
 		noBlurb: !document.querySelector(".game-card .game-desc"),
 		metaSize: parseFloat(getComputedStyle(document.querySelector(".game-card .game-meta")).fontSize),
+		// A full-size card's: New and Popular Games' compact ones let it wrap (2026-12-08).
 		metaLines: (() => {
-			const m = document.querySelector(".game-card .game-meta");
+			const m = document.querySelector('[data-section="rest"] .game-card .game-meta') ?? document.querySelector(".game-card .game-meta");
 			return Math.round(m.getBoundingClientRect().height / parseFloat(getComputedStyle(m).fontSize));
 		})(),
 	};
 });
-check("a section on a phone: two whole cards, the next peeking in", grid.rowWhole === 2 && grid.rowPeeks, JSON.stringify(grid));
+// All Games' first section, New Games, is three compact cards across on a phone (2026-12-08).
+check("New Games on a phone: three across, every card whole", grid.rowWhole === Math.min(3, grid.rowCount) && grid.rowCols === Math.min(3, grid.rowCount) && !grid.rowPeeks, JSON.stringify(grid));
 check("four cards fit on screen without scrolling", grid.visible >= 4, `${grid.visible} visible, the first row starts at ${grid.gridTop}px`);
 check("the header does not eat the screen", grid.gridTop < 400, `${grid.gridTop}px above the first game`);
 check("no description on a card (it is on the game's table, 2026-12-07)", grid.noBlurb, "a card still renders its description");

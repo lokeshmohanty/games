@@ -159,6 +159,10 @@
   font: inherit;
   font-size: 1rem;
 }
+/* Its own × closes and clears: not the browser's as well. */
+.find-input::-webkit-search-cancel-button {
+  display: none;
+}
 .find-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

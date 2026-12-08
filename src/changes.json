@@ -1,4 +1,8 @@
 [
+	{ "date": "2026-12-08", "game": null, "text": "All Games: New Games first, then Popular Games, then every other game; the genres are the chips above." },
+	{ "date": "2026-12-08", "game": null, "text": "A Newest sort for the game lists." },
+	{ "date": "2026-12-08", "game": null, "text": "Search Collections and Contributors: tap the 🔍 beside the heading." },
+	{ "date": "2026-12-08", "game": null, "text": "Recent Changes: this page, with a dot on Community when there's something new." },
 	{ "date": "2026-12-08", "game": null, "text": "Friends list: a friend in a game now says which one — \"playing Ludo\"." },
 	{ "date": "2026-12-08", "game": "lokeshmohanty/ludo", "text": "Sending a token home earns you another roll." },
 	{ "date": "2026-12-08", "game": "lokeshmohanty/ludo", "text": "Tokens are told apart by colour alone — no more shapes on them." },
