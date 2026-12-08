@@ -57,6 +57,14 @@ export interface Arcade {
 	input(i: Json): void;
 	/** This phone has shown the latest view (its animation is over): a held end card may show. */
 	idle(): void;
+	/** A phone shared by people beside its player: the seat its latest view is for (null otherwise). */
+	seat: MemberId | null;
+	/** …and every seat it plays, its player's among them ([] otherwise). */
+	shared: MemberId[];
+	/** The pass-the-phone cover ("Pass to <name>") until they tap: true, or false if dropped first. */
+	cover(name: string, opts?: { color?: number }): Promise<boolean>;
+	/** Drop the pass-the-phone cover. */
+	uncover(): void;
 }
 
 declare global {

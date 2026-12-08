@@ -1140,6 +1140,86 @@ canvas {
   display: none;
 }
 
+/* People on the host's phone (manifest "sameDevice", lib/sdk-managed.js):
+   the pass-the-phone cover, opaque over the game frame so nobody sees the
+   next one's private view, under the top band (50) and the turn-wait
+   banner (45) like the end card; and an open game's short "Player 2's
+   turn" notice, in that seat's colour (--seat). */
+.pass-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: calc(env(safe-area-inset-top) + 60px) 16px calc(env(safe-area-inset-bottom) + 16px);
+  background: var(--bg);
+  cursor: pointer;
+}
+.pass-cover > div {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  width: min(320px, calc(100vw - 32px));
+  padding: 24px 16px;
+  border: 2px solid var(--seat, var(--accent));
+  border-radius: 12px;
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: center;
+}
+.pass-cover-to {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.pass-cover-to strong {
+  display: block;
+  color: var(--seat, var(--accent));
+}
+.pass-cover-go {
+  min-height: 48px;
+}
+.pass-cover-hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.pass-turn {
+  position: fixed;
+  /* Mid-screen, briefly and untappable: a game's own status line (at the
+     top, under the band) and its controls (at the bottom) stay readable. */
+  left: 50%;
+  top: 50%;
+  z-index: 44;
+  transform: translate(-50%, -50%);
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 8px 16px;
+  border: 2px solid var(--seat, var(--accent));
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--seat, var(--accent));
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  animation: pass-turn 1.6s ease forwards;
+}
+@keyframes pass-turn {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pass-turn { animation: none; }
+}
+
 /* The top band of a game page (party.js): ← GAMES at the left; at the
    right FEEDBACK and FAVOURITE for the game, and PARTY mid-game — the way
    back to the party screen while a game runs. Every game keeps the top

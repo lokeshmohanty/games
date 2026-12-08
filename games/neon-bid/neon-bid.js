@@ -24,6 +24,16 @@
 // they are public there is nothing left for anybody to know that the others
 // do not.
 //
+// ## People on one phone
+//
+// "sameDevice": true (docs/sdk-v2.md "People on the host's phone"): the
+// quick table may make bot seats PERSONs, people beside the host, whose
+// members carry `local` (named "Player <n>" by the shell). The host's phone
+// bids for each of them in turn — the one holding it first — and between
+// two of them it puts up the shell's pass-the-phone cover (`arcade.cover`),
+// so nobody sees another's envelope. Their bids are committed on this phone
+// as a bot's are, and opened with the bots'.
+//
 // ## Rounds
 //
 // One round per lot on the shell's clock (`timer.*`, lib/rounds.js), three
@@ -54,6 +64,8 @@
 	const players = () => members().filter((m) => m.team && m.team !== "spectator").map((m) => m.id);
 	// A bot is a member the host plays; its id says so (lib/net.js BOT_PREFIX).
 	const isBot = (id) => typeof id === "string" && id.startsWith("bot_");
+	/** A seat a person beside the host plays on the host's phone (the quick table's PERSON). */
+	const isLocal = (id) => isHost() && isBot(id) && members().find((m) => m.id === id)?.local === true;
 
 	// ------------------------------------------------------- the shell's help
 
@@ -174,6 +186,8 @@
 			// What game.json's achievements and records read (docs/platform.md):
 			// each player's credits left and whether they hold a rainbow.
 			seatFacts: Object.fromEntries(over.rows.map((r) => [r.id, { credits: r.credits, rainbow: !!r.rainbow }])),
+			// People beside the host are bot seats to the platform: named, for this device's stats.
+			...(shared() ? { names: Object.fromEntries(hereIds().filter(isLocal).map((id) => [id, nameOf(id)])) } : {}),
 		});
 	}
 	let myCommit = null; // { lot, bid, commit }
@@ -203,7 +217,19 @@
 	const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	const seatOf = (id) => game?.players.find((p) => p.id === id) ?? null;
-	const mySeat = () => seatOf(self());
+	// On a phone shared by people beside the host: every seat it bids for
+	// (the host's own, then theirs, in seat order), the one holding it now
+	// (`actor`), and the host's own sealed bid while someone else holds it.
+	const hereIds = () => {
+		const ids = (game?.players ?? []).map((p) => p.id);
+		return ids.some(isLocal) ? ids.filter((id) => id === self() || isLocal(id)) : [];
+	};
+	const shared = () => hereIds().length > 1;
+	let actor = null; // null: this phone's own player
+	const actorId = () => (actor && hereIds().includes(actor) ? actor : self());
+	let ownCommit = null; // the host's own commitment, while the phone is in someone else's hands
+	let passing = null; // the cover is up for this id
+	const mySeat = () => seatOf(actorId());
 	// A seat's ring is its player's colour (docs/sdk-v2.md "Seat colours"),
 	// no two alike; in seat order on an older shell.
 	const seatHex = (id) => {
@@ -211,7 +237,10 @@
 		const i = Math.max(0, ids.indexOf(id));
 		return SEAT_HEX[(arcade.seatColors?.(ids)[i] ?? i) % SEAT_HEX.length];
 	};
-	const nameOf = (id) => (id === self() ? "You" : (members().find((m) => m.id === id)?.name ?? "Player"));
+	// "You" means nothing on a shared phone: everyone by name there.
+	const nameOf = (id) => (id === self() && !shared() ? "You" : (members().find((m) => m.id === id)?.name ?? "Player"));
+	/** Whether `id` is this phone's one player ("You win", not "wins"). */
+	const isYou = (id) => id === self() && !shared();
 	const themeNow = () => document.documentElement.dataset.theme || "paper";
 	const gemName = (colour) => COLOURS[colour].names?.[themeNow()] ?? COLOURS[colour].name;
 
@@ -316,7 +345,7 @@
 	 * the moment it does.
 	 */
 	function onBot(botId, info) {
-		if (!isHost()) return;
+		if (!isHost() || isLocal(botId)) return; // a person beside the host bids for it
 		// A bot added after the deal has no seat; it passes, or the phase
 		// would wait out its deadline for it every lot.
 		if (!seatOf(botId)) return clock("submitFor", { bot: botId, value: "pass" });
@@ -343,6 +372,7 @@
 
 	function beginBid(info) {
 		myCommit = null;
+		ownCommit = null;
 		committing = false;
 		opened = {};
 		digests = {};
@@ -392,7 +422,7 @@
 		// Decided from the state as it stands before the lot opens, all at
 		// once, so no bot's bid can depend on another's.
 		const bids = game.players
-			.filter((p) => isBot(p.id))
+			.filter((p) => isBot(p.id) && !isLocal(p.id))
 			.map((p) => [p.id, R.botBid(game, p.id)]);
 		const promise = (async () => {
 			for (const [id, bid] of bids) {
@@ -423,9 +453,57 @@
 		myCommit = { lot, bid, commit: c };
 		sealHold = reduced() ? 0 : performance.now() + 900;
 		setTimeout(render, reduced() ? 0 : 920);
-		keep(myCommit);
-		clock("submit", { value: c.digest });
+		const who = actorId();
+		if (who === self()) {
+			keep(myCommit);
+			clock("submit", { value: c.digest });
+		} else {
+			// A person beside the host: committed here as a bot's bid is, and
+			// opened with the bots' (beginOpen).
+			botCommits[who] = myCommit;
+			botsIn.add(who);
+			clock("submitFor", { bot: who, value: c.digest });
+		}
 		render();
+		passOn();
+	}
+
+	/** Whether `id`, bidding on this phone, has sealed a bid for the lot under way. */
+	function hasBid(id) {
+		const lot = lotNow();
+		if (id === actorId()) return myCommit?.lot === lot;
+		if (id === self()) return ownCommit?.lot === lot;
+		return botCommits[id]?.lot === lot;
+	}
+
+	/**
+	 * A shared phone: the next one here still to bid gets it, behind the
+	 * shell's pass-the-phone cover, so they see neither the last envelope
+	 * nor theirs before they hold it. Their own panel then starts empty.
+	 */
+	function passOn() {
+		if (!shared() || phase !== "bid" || passing) return;
+		const next = hereIds().find((id) => !hasBid(id));
+		if (!next || next === actorId()) return;
+		passing = next;
+		const ids = game.players.map((p) => p.id);
+		const color = arcade.seatColors?.(ids)[ids.indexOf(next)];
+		const take = () => {
+			passing = null;
+			if (disposed) return;
+			if (actorId() === self()) ownCommit = myCommit;
+			actor = next;
+			myCommit = next === self() ? ownCommit : botCommits[next]?.lot === lotNow() ? botCommits[next] : null;
+			draft = 0;
+			inEnv = [];
+			sealedFrom = null;
+			sealHold = 0;
+			panelKey = "";
+			render();
+			passOn(); // the lot moved on while the cover was up: whoever is still to bid
+		};
+		if (!arcade.cover) return take(); // an older shell: no cover to put up
+		arcade.cover(nameOf(next), Number.isInteger(color) ? { color } : {}).then(take, take);
 	}
 
 	// --------------------------------------------------------------- open
@@ -441,8 +519,11 @@
 			clearTimeout(openTimer);
 			openTimer = setTimeout(() => settle(info.round), 4_000);
 		}
-		if (myCommit && myCommit.lot === info.round) {
-			const payload = { lot: info.round, bid: myCommit.commit.value, nonce: myCommit.commit.nonce };
+		// The host's own bid, whoever holds the phone (a person beside the
+		// host's is among the bots', below).
+		const mine = actorId() === self() ? myCommit : ownCommit;
+		if (mine && mine.lot === info.round) {
+			const payload = { lot: info.round, bid: mine.commit.value, nonce: mine.commit.nonce };
 			if (isHost()) takeOpen(self(), payload);
 			else openCh.send(payload, hostId());
 		}
@@ -647,7 +728,7 @@
 		seatsEl.replaceChildren(
 			...game.players.map((p0) => {
 				const p = shownSeat(p0);
-				const box = el("div", "nb-seat" + (p.id === self() ? " me" : ""));
+				const box = el("div", "nb-seat" + (p.id === actorId() ? " me" : ""));
 				box.dataset.id = p.id;
 				const sw = seatMark(p.id);
 				const who = el("span", "who", nameOf(p.id));
@@ -840,7 +921,7 @@
 	function chipEl(v, className = "", label = true) {
 		const c = el("span", `nb-chip${className ? ` ${className}` : ""}`, label ? String(v) : null);
 		c.dataset.v = String(v);
-		c.style.setProperty("--seat", seatHex(self()));
+		c.style.setProperty("--seat", seatHex(actorId()));
 		return c;
 	}
 
@@ -1153,7 +1234,7 @@
 			);
 		}
 		const sealed = new Set(tick.submitted ?? []);
-		if (myCommit && myCommit.lot === lot) sealed.add(self());
+		if (myCommit && myCommit.lot === lot) sealed.add(actorId());
 		let k = 0;
 		for (const spot of envsEl.children) {
 			const id = spot.dataset.id;
@@ -1162,7 +1243,7 @@
 			const mini = el("span", "nb-mini", initialOf(id));
 			spot.append(mini);
 			if (reduced()) continue;
-			const mine = id === self();
+			const mine = id === actorId();
 			const a = mine ? (panel.querySelector(".nb-env")?.getBoundingClientRect() ?? sealedFrom) : seatsEl.querySelector(`.nb-seat[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();
 			const b = mini.getBoundingClientRect();
 			if (!a || !b.width) continue;
@@ -1330,7 +1411,7 @@
 		}
 		const colour = gemName(result.colour);
 		if (result.kind === "won") {
-			banner.textContent = `${nameOf(result.winner)} ${result.winner === self() ? "win" : "wins"} the ${colour} gem`;
+			banner.textContent = `${nameOf(result.winner)} ${isYou(result.winner) ? "win" : "wins"} the ${colour} gem`;
 			banner.append(el("small", null, `pays ${result.price} — the second-highest bid${result.price === R.RESERVE && Object.values(result.bids).filter((b) => b > 0).length === 1 ? " (nobody else bid: the reserve)" : ""}`));
 		} else if (result.kind === "tie") {
 			banner.textContent = `Tie at ${result.top} — nobody pays`;
@@ -1522,7 +1603,7 @@
 		// The reveal is built once a lot (with its result), whatever the phase
 		// says meanwhile: a rebuild would open its envelopes again.
 		const revealing = (phase === "open" || phase === "show") && !!game?.results[curLot()] && !over;
-		const key = JSON.stringify(revealing ? ["reveal", curLot(), themeNow(), isHost()] : [phase, setup, setup ? players().length : 0, curLot(), !!over, draft, inEnv, me?.credits, !!myCommit, committing,
+		const key = JSON.stringify(revealing ? ["reveal", curLot(), themeNow(), isHost()] : [phase, setup, setup ? players().length : 0, curLot(), !!over, draft, inEnv, me?.credits, !!myCommit, committing, actorId(),
 			phase === "bid" ? stillToBid() : 0, game?.players.length, themeNow(), isHost()]);
 		if (key === panelKey) return;
 		panelKey = key;
@@ -1544,7 +1625,7 @@
 			const w = over.winners;
 			const text = w.length > 1
 				? `Shared win: ${w.map(nameOf).join(" & ")}`
-				: w[0] === self() ? "You win" : `${nameOf(w[0])} wins`;
+				: isYou(w[0]) ? "You win" : `${nameOf(w[0])} wins`;
 			parts.push({ key: "s", text });
 		} else if (setup) {
 			parts.push({ key: "s", text: "Setting up", className: "g-muted" });
@@ -1552,6 +1633,8 @@
 			parts.push({ key: "s", text: "Laying out the gems…", className: "g-muted" });
 		} else if (phase === "bid") {
 			if (hotOf() != null) parts.push({ key: "h", text: `Hot: ${gemName(hotOf())}`, className: "nb-hot-says" });
+			// A shared phone: whose envelope this is.
+			if (shared()) parts.push({ key: "w", text: `${nameOf(actorId())}'s bid`, className: "nb-whose" });
 			parts.push({ key: "s", text: myCommit ? "Sealed" : "Bid in secret" });
 			parts.push({ key: "t", text: `${tick.secondsLeft ?? 0}s`, className: "g-muted" });
 		} else if (phase === "open") {
@@ -1668,6 +1751,10 @@
 		digests: Object.keys(digests).length,
 		committed: !!myCommit,
 		myBid: myCommit?.bid ?? null,
+		// A shared phone: whose panel this is, every seat it bids for, and whom the cover waits for.
+		actor: actorId(),
+		here: hereIds(),
+		passing,
 		submitted: [...(tick.submitted ?? [])],
 		draft,
 		chips: [...inEnv],

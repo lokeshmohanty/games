@@ -25,7 +25,9 @@ const DEV_PORT = 5190 + PORT_OFFSET;
 // hostNew leaves the party. test-party covers those paths in the shell.
 // runtime.file: only a Python game asks (test-conformance's Python example).
 // http, address: a web app's (test-webapp).
-const NOT_EXERCISED = new Set(["join", "leave", "hostNew", "runtime.file", "http", "address"]);
+// cover: only a game with manifest "sameDevice" may ask (test-managed 4c,
+// scripts/fixtures/pass-game, checks it against the schema).
+const NOT_EXERCISED = new Set(["join", "leave", "hostNew", "runtime.file", "http", "address", "cover"]);
 // Layer 2 (managed state) has its own run: scripts/test-managed.mjs.
 const LAYER2 = new Set(["act", "input", "idle", "rules", "view", "rejected"]);
 // What each peer's fixture must report, named here so a step whose event

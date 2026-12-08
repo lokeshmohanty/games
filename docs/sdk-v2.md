@@ -176,14 +176,48 @@ How it runs:
     with no move is not polled in a loop. A bot whose moves are accepted is
     asked for as long as `turn()` names it: Sudoku's racing bots poll so.
     scripts/fixtures/double-turn is the test (`just test-managed`).
-- **People on the host's phone** (2026-11-17). A game with `"sameDevice":
-  true` in game.json may get a bot seat with `local: true` in `init`: the
-  one person at SINGLE PLAYER's quick table made it a PERSON, someone beside
-  them (docs/index.md "The party API"). It is still a bot id; the game plays
-  it for that person — report their id in `turn()` on that seat's turn, so
-  no bot moves and no banner shows, and accept their `apply` for it. With
-  more than one person seated, treat it as a bot. Neon Fission is the
-  example.
+- **People on the host's phone** (2026-11-17; the platform's part and the
+  cover 2026-12-08, Lokesh: "in all games where possible allow same device
+  player"). At SINGLE PLAYER's quick table one person can make a bot seat a
+  PERSON, someone beside them (docs/index.md "The party API"). It stays a
+  bot id, marked `local: true` on its party record, and every game that
+  hears of it (a managed `init` seat, the frame's `arcade.party` members)
+  hears it named as the table names it, "Player <n>" by its place in the
+  party. Manifest `"sameDevice"` says who plays it:
+  - **`"open"` or `"private"`** (managed, turn-based): **the platform
+    does.** No bot moves for it and no banner waits on it; the host's phone
+    acts for whichever of its seats is on turn (its own player's or a
+    person's), so `apply` gets that seat in `by`, and the frame is sent
+    **that seat's view**. With several of them on turn at once (a sealed
+    choice), the one holding the phone goes first, then the next. The view
+    message then carries `seat` (whose view it is) and `shared` (every seat
+    this phone plays); the runtime keeps them as `arcade.seat` and
+    `arcade.shared`, so the draw can say "Player 2's turn" rather than
+    "your turn" (`arcade.shared.length > 1`). An open game (`"open"`) gets
+    a short notice of whose turn it is, in that seat's colour, when the
+    phone changes hands (`.pass-turn`); a game with private information
+    (`"private"`) gets the **pass-the-phone cover** instead: opaque over the
+    game, "Pass to <name>", TAP WHEN READY, and the next seat's view only
+    after the tap (`.pass-cover`, lib/sdk-managed.js `NeonArcade.passCover`).
+    The result's `names` and the end card name those seats; a win on a
+    shared phone is "<name> WINS", never "YOU WIN". Nothing else in the
+    rules changes: Connect 4, every lane's Tic Tac Toe, Five in a Row, Ludo
+    and Snakes & Ladders only flag it and name the seat on turn.
+  - **`true`**: **the game does**, as before 2026-12-08: a managed game
+    reports the person's id in `turn()` on that seat's turn and accepts
+    their `apply` for it (Neon Fission, Guess What); a Layer 1 game reads
+    `local` on its party's members and plays the seat on the host's phone
+    (Neon Bid: each local person bids in turn behind the cover). Such a game
+    may ask for the cover itself: `await arcade.cover(name, { color })` (the
+    `cover` request; true once they tap, false if dropped) and
+    `arcade.uncover()`. With more than one person seated, treat the seat
+    as a bot.
+  - PERSON and ONLINE seats still never share a table (lib/party.js
+    tidyPeople): with a friend on another phone the marked seats go back to
+    the bots. The validator (scripts/manifest.mjs) takes `true` for any
+    game with bots, and `"open"` / `"private"` only for a managed game
+    without `tick`. Tested by `just test-managed` (scripts/fixtures/pass-game)
+    and `just test-same-device` (each game, on one phone).
 - **Waiting.** When exactly one person is on turn and they have switched
   apps, are reconnecting, or have left, the shell's turn-wait banner shows.
   SKIP TURN calls `skip`; a game without `skip` says it cannot.

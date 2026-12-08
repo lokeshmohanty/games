@@ -494,6 +494,20 @@ function updateHud() {
 	if (mine) tag.style.color = `var(--p${sideIdx(mine) + 1})`;
 	tag.textContent = mine ? `${GLYPHS[mine - 1]} ${sideName(mine).toUpperCase()}` : "SPECTATOR";
 	let msg = "";
+	// One phone passed between two people (a PERSON seat at the quick table,
+	// "sameDevice": "open"; docs/sdk-v2.md): "YOUR TURN" says nothing about
+	// whose hands it is in, so the side to move is named, in its colour.
+	if ((arcade.shared?.length ?? 0) > 1 && view.red && view.yellow) {
+		const side = view.winner > 0 ? view.winner : view.turn;
+		const id = side === RED ? view.red : view.yellow;
+		const name = arcade.party?.members?.find((m) => m.id === id)?.name ?? sideName(side);
+		tag.className = "you-side";
+		tag.style.color = `var(--p${sideIdx(side) + 1})`;
+		tag.textContent = `${GLYPHS[side - 1]} ${name.toUpperCase()}`;
+		msg = view.winner === 0 ? " — DRAW" : view.winner ? " WINS!" : arcade.shared.includes(id) ? "'S TURN" : " TO MOVE";
+		hudEl.replaceChildren(tag, document.createTextNode(msg));
+		return;
+	}
 	if (view.winner !== null) msg = view.winner === 0 ? " — DRAW" : view.winner === mine ? " — YOU WIN!" : mine ? " — YOU LOSE" : "";
 	else if (!view.red || !view.yellow) msg = " — Waiting for opponent…";
 	else if (mine) msg = view.turn === mine ? " — YOUR TURN" : " — Opponent's turn";

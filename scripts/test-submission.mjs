@@ -173,15 +173,23 @@ console.log("\nmanifest: \"sameDevice\" (PERSON seats at the quick table, 2026-1
 {
 	const managed = { ...good, app: undefined, kind: "ffa", state: "managed", seats: { min: 2, max: 8 }, bots: true };
 	check('"sameDevice": true on a managed game with bots is accepted', validateManifest({ ...managed, sameDevice: true }).length === 0, validateManifest({ ...managed, sameDevice: true }));
+	// 2026-12-08: a Layer 1 game reads `local` on its party's members and plays those seats itself (Neon Bid).
+	check("…and on a Layer 1 game with bots (it reads `local` on its party's members)", validateManifest({ ...managed, state: undefined, sameDevice: true }).length === 0, validateManifest({ ...managed, state: undefined, sameDevice: true }));
+	for (const v of ["open", "private"]) check(`"sameDevice": "${v}" on a managed turn-based game is accepted`, validateManifest({ ...managed, sameDevice: v }).length === 0, validateManifest({ ...managed, sameDevice: v }));
 	for (const [what, m] of [
-		["a Layer 1 game (no managed state: nothing passes `local` or keeps it off the vs-bots board)", { ...managed, state: undefined, sameDevice: true }],
 		['a "local" game', { ...managed, kind: "local", sameDevice: true }],
 		['a "shared" web app', { ...good, sameDevice: true }],
 		["a game without bots", { ...managed, bots: false, sameDevice: true }],
+		['a game without bots ("open")', { ...managed, bots: false, sameDevice: "open" }],
 	]) check(`…refused for ${what}`, validateManifest(m).some((p) => p.includes('"sameDevice" needs')), validateManifest(m));
-	check("…and it must be a boolean", validateManifest({ ...managed, sameDevice: "yes" }).some((p) => p.includes('"sameDevice" must be true or false')));
-	const fission = (NeonArcade.CATALOG ?? []).find((g) => g.id === "neon-fission");
-	check("the catalog carries it for Neon Fission, and for no other game", fission?.sameDevice === true && (NeonArcade.CATALOG ?? []).filter((g) => g.sameDevice).length === 1);
+	for (const [what, m] of [
+		['a Layer 1 game ("private": only managed state lets the platform play those seats)', { ...managed, state: undefined, sameDevice: "private" }],
+		['a ticking game ("open")', { ...managed, tick: 30, sameDevice: "open" }],
+	]) check(`…refused for ${what}`, validateManifest(m).some((p) => p.includes("needs \"state\": \"managed\" and turns")), validateManifest(m));
+	check("…and it must be true, false, \"open\" or \"private\"", validateManifest({ ...managed, sameDevice: "yes" }).some((p) => p.includes('"sameDevice" must be true, false, "open" or "private"')));
+	const carried = Object.fromEntries([...(NeonArcade.CATALOG ?? []), ...(NeonArcade.UNLISTED ?? [])].filter((g) => g.sameDevice).map((g) => [g.id, g.sameDevice]));
+	const want = { "neon-fission": true, "neon-bid": true, connect4: "open", ...Object.fromEntries(["js", "ts", "rust", "go", "c", "python", "html"].map((l) => [`tic-tac-toe-${l}`, "open"])) };
+	check("the catalog carries it as each game says: Neon Fission and Neon Bid play their own; Connect 4 and every Tic Tac Toe the platform's", JSON.stringify(Object.entries(carried).sort()) === JSON.stringify(Object.entries(want).sort()), carried);
 }
 
 console.log("\nmanifest: \"achievements\" and \"records\" (lib/achievements.js; every operator is in test-records)");

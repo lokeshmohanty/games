@@ -49,6 +49,7 @@ questions about this project from this folder alone.
 | Test installability and offline | `node scripts/test-pwa.mjs` — checks the manifest and icons, asserts the portal's layout at 390x844, asks **Chrome itself** whether anything blocks installing, then cuts the network and loads the pages |
 | Test achievements and records | `just test-records` — every condition operator, malformed declarations refused, unlocking, records, merging and a sync, in Node; `just test-accounts` the account's copy and friends-only reads; `test-bots` an unlock after a real game against a bot, and the panels at 390x844 and 354x696 |
 | Test that every game is playable alone | `node scripts/test-bots.mjs` — starts each game with bots and no second browser, checks the bots actually play (Connect 4 is never left an open win), and checks no peer opens a connection to one |
+| Test people on one phone | `just test-same-device` — each game that seats people on the host's phone (Connect 4, Tic Tac Toe, Neon Bid, Five in a Row, Ludo, Snakes & Ladders): a quick-table seat made PERSON, both people moving on one phone, bots alongside; Neon Bid's pass-the-phone cover between bidders, hiding the last bid; the cover at 390x844 and 354x696. `just test-managed` covers the platform's part on a fixture (scripts/fixtures/pass-game) |
 | Test the private-state and round layers | `node scripts/test-plumbing.mjs` — real `Room` routing over a fake transport: a sealed message is unreadable by the peer relaying it, a tampered one is refused, commitments verify, phases advance |
 | Test Undercover | `node scripts/test-undercover.mjs` — the deal, the win conditions, and the table sizes that survive a wrong vote |
 | Test Neon Bid's rules, audit and bot | `node scripts/test-neon-bid.mjs` — second price, the reserve, tie refunds, scoring and tie-breaks, the bid audit broken six ways, and the bot measured against a random and an even-spending bidder |
@@ -1477,15 +1478,20 @@ gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
   its bot's name and its seat colour (`--p1`…`--p8`). A one-seat game keeps
   Players 1: alone, no bots. The stepper adds and removes real bots as it
   moves, so the table is the party.
-- **PERSON seats**, for a game with `"sameDevice": true` (Neon Fission): each
-  bot seat toggles BOT / PERSON — someone beside you, passed the phone on
-  their turn. A PERSON seat is a bot to the party, marked `local: true` on
-  its record (`room.setBotMeta`), shown as "Player n" (as the game names
-  it); lib/sdk-managed.js passes `local` on that seat to the game's `init`
-  (only for a game that declares `sameDevice`), and never asks for a solo
-  run against bots with one at the table (that person is no bot). The game
-  plays such a seat for the one person; with two or more people there is no
-  one phone, so it is a bot.
+- **PERSON seats**, for a game with `"sameDevice"` (Neon Fission, Neon Bid,
+  Connect 4, Tic Tac Toe, Five in a Row, Ludo, Snakes & Ladders; Guess What):
+  each bot seat toggles BOT / PERSON — someone beside you, passed the phone
+  on their turn. A PERSON seat is a bot to the party, marked `local: true`
+  on its record (`room.setBotMeta`), shown as "Player n", and named so to the
+  game too (lib/sdk-host.js `party()`, a managed `init`); lib/sdk-managed.js
+  passes `local` on that seat to the game's `init` (only for a game that
+  declares `sameDevice`), and never asks for a solo run against bots with
+  one at the table (that person is no bot). Who plays it: the game itself
+  (`true`), or the platform (`"open"`, and `"private"` with the
+  pass-the-phone cover between people: the host's phone acts for its seat on
+  turn and shows that seat's view; docs/sdk-v2.md "People on the host's
+  phone", 2026-12-08). With two or more people there is no one phone, so it
+  is a bot.
 - **PERSON seats never hide** (review, 2026-11-17). After the table the
   party screen's roster tags such a seat PERSON, not BOT, and gives every
   bot row a 44 px PERSON toggle while the host is the only person here and
@@ -1920,13 +1926,19 @@ What the flag changes is small and deliberate:
 Everything else is the ordinary game contract. The game keeps its own list of
 players and ignores the party's members entirely.
 
-**A seated game can share one phone too** (2026-11-17): with `"sameDevice":
-true` (Neon Fission) the party's seats stay the game's seats, and SINGLE
-PLAYER's quick table lets the one person make bot seats PERSON — someone
-beside them, passed the phone on their turn ([The party API](#the-party-api),
-"The quick table"). The card then says SINGLE PLAYER / SAME DEVICE, as it
-does for a `local` game; until that day every `party`-category game said so,
-including Neon Bid, whose sealed bids cannot share a screen.
+**A seated game can share one phone too** (2026-11-17): with `"sameDevice"`
+(Neon Fission first; since 2026-12-08 also Neon Bid, Connect 4, every Tic
+Tac Toe, Five in a Row, Ludo and Snakes & Ladders) the party's seats stay the
+game's seats, and SINGLE PLAYER's quick table lets the one person make bot
+seats PERSON — someone beside them, passed the phone on their turn
+([The party API](#the-party-api), "The quick table"). The card then says
+SINGLE PLAYER / SAME DEVICE, as it does for a `local` game. Hidden
+information gets the shell's **pass-the-phone cover** between two people,
+"Pass to <name> — TAP WHEN READY": Neon Bid's sealed bids are made one
+person at a time behind it (`arcade.cover`), and a managed game with
+`"sameDevice": "private"` gets it from the platform; an open board needs
+no cover, only the seat on turn named in its colour (docs/sdk-v2.md
+"People on the host's phone").
 
 **What such a game is actually responsible for** is narrower than it looks. The
 describing, the arguing and the voting happen between people; the phone deals

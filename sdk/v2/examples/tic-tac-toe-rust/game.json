@@ -16,6 +16,7 @@
     "max": 2
   },
   "bots": true,
+  "sameDevice": "open",
   "tags": [
     "alone",
     "duel",

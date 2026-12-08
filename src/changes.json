@@ -1,4 +1,9 @@
 [
+	{ "date": "2026-12-09", "game": null, "text": "Someone beside you can play a seat on your phone in Connect 4, Tic Tac Toe, Neon Bid, Five in a Row, Ludo and Snakes & Ladders — pick PERSON for their seat." },
+	{ "date": "2026-12-09", "game": "neon-bid", "text": "Bidding on one phone: a \"Pass to …\" screen between people, so nobody sees another's bid." },
+	{ "date": "2026-12-09", "game": null, "text": "Card games: you see the others play, draw, discard and lay cards aside as they do it." },
+	{ "date": "2026-12-09", "game": "lokeshmohanty/bridge", "text": "Cards you can't play are greyed, never see-through." },
+	{ "date": "2026-12-09", "game": null, "text": "More room round the numbers: card counts, bids and scores in the card games, Ludo's stacks, Snakes & Ladders' squares, Neon Bid's seats and bids." },
 	{ "date": "2026-12-08", "game": null, "text": "All Games: New Games first, then Popular Games, then every other game; the genres are the chips above." },
 	{ "date": "2026-12-08", "game": null, "text": "A Newest sort for the game lists." },
 	{ "date": "2026-12-08", "game": null, "text": "Search Collections and Contributors: tap the 🔍 beside the heading." },

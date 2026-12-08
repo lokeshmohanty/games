@@ -307,6 +307,24 @@ class Haptic(TypedDict):
     t: Literal["haptic"]
     ms: HapticMs
 
+class Cover(TypedDict):
+    """
+    `cover`, frame to shell. Request, for a game with manifest `sameDevice`
+    (people on the host's phone): the pass-the-phone cover, opaque over the
+    game, "Pass to <name>" and TAP WHEN READY. Reply `{ tapped }` once they tap
+    (true) or it is dropped (false). Without `id`, `name: null` drops the cover
+    that is up. A managed game with `"sameDevice": "private"` gets it from the
+    platform without asking.
+    """
+
+    v: Literal[2]
+    t: Literal["cover"]
+    id: NotRequired[Id]
+    # Who the phone goes to; null drops the cover.
+    name: str | None
+    # Their seat's player colour, an index into the theme's `players`. 0..7.
+    color: NotRequired[int]
+
 class TimerOpen(TypedDict):
     """
     `timer.open`, frame to shell. Every peer: open a round-and-phase clock
@@ -458,7 +476,7 @@ class Init(TypedDict):
     # What `session.set` kept.
     session: dict[str, str]
     theme: Theme
-    # Services this shell answers: timer, wait, seal, haptic, bin.
+    # Services this shell answers: timer, wait, seal, haptic, bin, cover.
     features: list[str]
     # With manifest `runtime: "wasm"`: the module's bytes, an ArrayBuffer,
     # fetched while the frame was built (sdk/v2/runtime.js also puts it on
@@ -653,7 +671,10 @@ class RulesCallSeatsItem(TypedDict):
     team: NotRequired[str | None]
     bot: bool
     # A bot seat a person on the host's phone plays (the quick table's PERSON);
-    # only for a game with manifest `sameDevice`.
+    # only for a game with manifest `sameDevice`. Its `name` is then "Player
+    # <n>". With `sameDevice` "open" or "private" the platform plays it: no
+    # `bot` call, its turn is the host phone's, and the host's acts are applied
+    # by it while it is on turn.
     local: NotRequired[bool]
     # init: the seat's player colour, an index into the theme's `players`
     # (docs/sdk-v2.md "Seat colours"). Absent from an older shell. 0..7.
@@ -722,7 +743,8 @@ class View(TypedDict):
     """
     `view`, shell to frame. Layer 2: what this phone's player may see now (the
     rules' `view({ seat })`), in `state`. Sent only when it changed. `seq`
-    numbers the views sent to this frame, for `idle`.
+    numbers the views sent to this frame, for `idle`. On a phone shared by
+    people beside its player, the view of the seat it acts for now (`seat`).
     """
 
     v: Literal[2]
@@ -736,6 +758,13 @@ class View(TypedDict):
     # (docs/sdk-v2.md "Seat colours"). On every view, so a colour picked
     # mid-game reaches the frame. Absent from an older shell.
     colors: NotRequired[dict[str, int]]
+    # A phone that plays several seats (people on the host's phone, manifest
+    # `sameDevice` "open" or "private"): the seat this view is for, the one it
+    # acts for now. Absent otherwise.
+    seat: NotRequired[MemberId]
+    # With `seat`: every seat this phone plays, its own player's among them, in
+    # seat order.
+    shared: NotRequired[list[MemberId]]
 
 class Rejected(TypedDict):
     """
@@ -838,6 +867,7 @@ ToShellType = Literal[
     "toast",
     "ask",
     "haptic",
+    "cover",
     "timer.open",
     "timer.do",
     "wait.turn",
@@ -872,6 +902,7 @@ TO_SHELL: tuple[ToShellType, ...] = (
     "toast",
     "ask",
     "haptic",
+    "cover",
     "timer.open",
     "timer.do",
     "wait.turn",
@@ -907,6 +938,7 @@ ToShell = (
     | Toast
     | Ask
     | Haptic
+    | Cover
     | TimerOpen
     | TimerDo
     | WaitTurn

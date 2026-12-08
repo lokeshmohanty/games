@@ -27,6 +27,8 @@ export function categoriesOf(m) {
 	if (tags.has("puzzle") || (tags.has("alone") && !out.length)) out.push("puzzle");
 	return out;
 }
+/** Manifest "sameDevice": who plays the seats of people on the host's phone. */
+export const SAME_DEVICE = [true, false, "open", "private"];
 // Licences that let the platform serve a copy of the game (redistribution).
 export const LICENSES = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "GPL-3.0", "AGPL-3.0", "0BSD", "Unlicense"];
 
@@ -130,13 +132,19 @@ export function validateManifest(m) {
 	// accepted, so manifests that carry it stay valid, and read by nothing.
 	if (m.leaderboard != null && typeof m.leaderboard !== "boolean") p.push('"leaderboard" must be true or false');
 	// A bot seat can be a person on the host's phone (the quick table's
-	// PERSON; seat `local` in init): only for a game that plays such seats.
-	if (m.sameDevice != null && typeof m.sameDevice !== "boolean") p.push('"sameDevice" must be true or false');
-	// Only managed state carries `local` to the game and keeps such a table
-	// off the board of wins against bots (lib/sdk-managed.js); a one-device
-	// or shared game has no bot seats to hand over.
-	if (m.sameDevice === true && (m.state !== "managed" || m.kind === "local" || m.kind === "shared" || m.bots === false)) {
-		p.push('"sameDevice" needs "state": "managed" and bots, and is not for a "local" or "shared" game');
+	// PERSON; `local` on the seat): true for a game that plays such seats
+	// itself (Neon Fission; a Layer 1 game reads `local` on its party's
+	// members, Neon Bid), "open" or "private" for a managed game whose
+	// platform plays them — the host's phone acts for whichever of its
+	// seats is on turn, and "private" covers the game between people
+	// (docs/sdk-v2.md "People on the host's phone"). A one-device or shared
+	// game has no bot seats to hand over.
+	if (m.sameDevice != null && !SAME_DEVICE.includes(m.sameDevice)) p.push('"sameDevice" must be true, false, "open" or "private"');
+	if (m.sameDevice && SAME_DEVICE.includes(m.sameDevice) && (m.kind === "local" || m.kind === "shared" || m.bots === false)) {
+		p.push('"sameDevice" needs bots, and is not for a "local" or "shared" game');
+	}
+	if ((m.sameDevice === "open" || m.sameDevice === "private") && (m.state !== "managed" || m.tick)) {
+		p.push(`"sameDevice": "${m.sameDevice}" needs "state": "managed" and turns (no "tick"): the platform plays those seats; a game that plays them itself says true`);
 	}
 	// Player colours (docs/index.md "Player colours"): a game that colours no
 	// players says "colors": false and gets no colour picker (Lokesh,

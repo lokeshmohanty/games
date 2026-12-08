@@ -311,6 +311,24 @@ export interface Haptic {
 }
 
 /**
+ * `cover`, frame to shell. Request, for a game with manifest `sameDevice`
+ * (people on the host's phone): the pass-the-phone cover, opaque over the game,
+ * "Pass to <name>" and TAP WHEN READY. Reply `{ tapped }` once they tap (true)
+ * or it is dropped (false). Without `id`, `name: null` drops the cover that is
+ * up. A managed game with `"sameDevice": "private"` gets it from the platform
+ * without asking.
+ */
+export interface Cover {
+	v: 2;
+	t: "cover";
+	id?: Id;
+	/** Who the phone goes to; null drops the cover. */
+	name: string | null;
+	/** Their seat's player colour, an index into the theme's `players`. 0..7. */
+	color?: number;
+}
+
+/**
  * `timer.open`, frame to shell. Every peer: open a round-and-phase clock
  * (lib/rounds.js). The host's runs it; everyone hears `timer` events.
  * Collecting phases end early once every seated player submitted; with `bots`,
@@ -456,7 +474,7 @@ export interface Init {
 	/** What `session.set` kept. */
 	session: Record<string, string>;
 	theme: Theme;
-	/** Services this shell answers: timer, wait, seal, haptic, bin. */
+	/** Services this shell answers: timer, wait, seal, haptic, bin, cover. */
 	features: string[];
 	/**
 	 * With manifest `runtime: "wasm"`: the module's bytes, an ArrayBuffer, fetched
@@ -647,7 +665,10 @@ export interface RulesCallSeatsItem {
 	bot: boolean;
 	/**
 	 * A bot seat a person on the host's phone plays (the quick table's PERSON);
-	 * only for a game with manifest `sameDevice`.
+	 * only for a game with manifest `sameDevice`. Its `name` is then "Player <n>".
+	 * With `sameDevice` "open" or "private" the platform plays it: no `bot` call,
+	 * its turn is the host phone's, and the host's acts are applied by it while it
+	 * is on turn.
 	 */
 	local?: boolean;
 	/**
@@ -725,7 +746,8 @@ export interface Rules {
 /**
  * `view`, shell to frame. Layer 2: what this phone's player may see now (the
  * rules' `view({ seat })`), in `state`. Sent only when it changed. `seq`
- * numbers the views sent to this frame, for `idle`.
+ * numbers the views sent to this frame, for `idle`. On a phone shared by people
+ * beside its player, the view of the seat it acts for now (`seat`).
  */
 export interface View {
 	v: 2;
@@ -743,6 +765,17 @@ export interface View {
 	 * reaches the frame. Absent from an older shell.
 	 */
 	colors?: Record<string, number>;
+	/**
+	 * A phone that plays several seats (people on the host's phone, manifest
+	 * `sameDevice` "open" or "private"): the seat this view is for, the one it
+	 * acts for now. Absent otherwise.
+	 */
+	seat?: MemberId;
+	/**
+	 * With `seat`: every seat this phone plays, its own player's among them, in
+	 * seat order.
+	 */
+	shared?: MemberId[];
 }
 
 /**
@@ -847,6 +880,7 @@ export type ToShell =
 	| Toast
 	| Ask
 	| Haptic
+	| Cover
 	| TimerOpen
 	| TimerDo
 	| WaitTurn
@@ -907,6 +941,7 @@ export const TO_SHELL: readonly ToShell["t"][] = [
 	"toast",
 	"ask",
 	"haptic",
+	"cover",
 	"timer.open",
 	"timer.do",
 	"wait.turn",

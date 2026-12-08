@@ -493,7 +493,9 @@ try {
 		};
 	});
 	check("every card: its name, its preview, its players and its tags — no description", anatomy.cards > 0 && !anatomy.described.length && !anatomy.unnamed.length && !anatomy.noPlayers.length && !anatomy.untagged.length && !anatomy.noPreview.length, anatomy);
-	check("a bots game offers SINGLE PLAYER and MULTI-PLAYER", cardInfo.connect4?.join() === "SINGLE PLAYER,MULTI-PLAYER", cardInfo.connect4);
+	check("a bots game offers SINGLE PLAYER and MULTI-PLAYER", cardInfo["neon-survival-mp"]?.join() === "SINGLE PLAYER,MULTI-PLAYER", cardInfo["neon-survival-mp"]);
+	// Since 2026-12-08 Connect 4's other seat may be someone beside you ("sameDevice": "open").
+	check("…one whose bot seats can be people here: SINGLE PLAYER / SAME DEVICE and MULTI-PLAYER", cardInfo.connect4?.join() === "SINGLE PLAYER / SAME DEVICE,MULTI-PLAYER", cardInfo.connect4);
 	check("…a people-only game only MULTI-PLAYER", cardInfo["lokeshmohanty/draw-guess"]?.join() === "MULTI-PLAYER", cardInfo["lokeshmohanty/draw-guess"]);
 	check("…a one-device (party) game: SINGLE PLAYER / SAME DEVICE", cardInfo.undercover?.join() === "SINGLE PLAYER / SAME DEVICE", cardInfo.undercover);
 	const c4card = p.locator('.game-card[data-game="connect4"]').first();
@@ -1066,8 +1068,16 @@ console.log("\nportal: My Games · All Games");
 			});
 		// The check is which tab is lit, not how soon: a CI runner sampled an
 		// empty document here more than once (2026-12-03, -07, -08).
-		await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
-		const first = await frame();
+		// Still none (CI, 2026-12-09, a third time): the page as it was, then
+		// one more load — nothing in the page removes the frame on a first
+		// visit, so a document without it is the navigation, not the app.
+		let blank = null;
+		if (!(await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).then(() => true, () => false))) {
+			blank = await pg.evaluate(() => ({ url: location.href, ready: document.readyState, home: document.documentElement.dataset.home ?? null, app: document.getElementById("app")?.innerHTML.length ?? -1 })).catch((e) => String(e));
+			await pg.goto(site.url("index.html"));
+			await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
+		}
+		const first = { ...(await frame()), ...(blank ? { blank } : {}) };
 		await pg.unroute(/\/app\/[^/]+\.js(\?|$)/);
 		await pg.goto(site.url("index.html"));
 		// The app's own row and heading, not the static frame's: that one has

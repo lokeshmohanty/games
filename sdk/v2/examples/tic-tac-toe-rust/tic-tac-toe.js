@@ -31,7 +31,9 @@ arcade.on("view", ({ state: v }) => {
 		cells[i].className = m === 2 ? "o" : "";
 	});
 	const mover = v.turn === 1 ? v.x : v.o;
-	hud.textContent = v.winner !== null ? "" : !v.you ? "SPECTATING" : v.turn === v.you ? "YOUR TURN" : `${nameOf(mover)} TO MOVE`;
+	// One phone, two people (a PERSON seat; "sameDevice": "open"): the mover by name, not "YOUR TURN".
+	const shared = (arcade.shared?.length ?? 0) > 1;
+	hud.textContent = v.winner !== null ? "" : !v.you ? "SPECTATING" : shared ? `${nameOf(mover).toUpperCase()}'S TURN` : v.turn === v.you ? "YOUR TURN" : `${nameOf(mover)} TO MOVE`;
 });
 arcade.on("rejected", (m) => arcade.toast(m.reason, "warn"));
 arcade.debug = () => arcade.view; // for tests: { board, turn, winner, x, o, you }
