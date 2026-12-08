@@ -202,7 +202,13 @@ How it runs:
     The result's `names` and the end card name those seats; a win on a
     shared phone is "<name> WINS", never "YOU WIN". Nothing else in the
     rules changes: Connect 4, every lane's Tic Tac Toe, Five in a Row, Ludo
-    and Snakes & Ladders only flag it and name the seat on turn.
+    and Snakes & Ladders only flag it and name the seat on turn. The card
+    games (29, Bridge, Rummy in lokeshmohanty/card-games) are `"private"`:
+    each person's hand shows only behind the cover; a game that keeps a
+    `bots` list must not count a `local` seat in it, or its own "a bot left
+    on turn moves on" finishes a person's turn for them (Rummy's discard
+    after a draw); and nothing animates from the last person's hand when the
+    view's `you` changes.
   - **`true`**: **the game does**, as before 2026-12-08: a managed game
     reports the person's id in `turn()` on that seat's turn and accepts
     their `apply` for it (Neon Fission, Guess What); a Layer 1 game reads
