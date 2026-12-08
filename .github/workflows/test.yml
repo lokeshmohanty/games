@@ -91,8 +91,15 @@ jobs:
           key: apps-${{ hashFiles('registry/**/*.json', 'scripts/app-build.mjs', 'scripts/py-deps.py', 'sdk/pyodide/pyodide-lock.json') }}
           restore-keys: apps-
       # Community preview gifs get poster + video twins, as on the deployed site.
+      # apt hung twice in a day (2026-12-08) and took a shard's 40 minutes:
+      # each try is held to 4 minutes, three tries.
       - name: Install ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+        run: |
+          for try in 1 2 3; do
+            timeout 240 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg' && break
+            echo "apt try $try did not finish"; sleep 5
+          done
+          command -v ffmpeg
       - name: Fetch and build community games
         env:
           NEON_APP_CACHE: ${{ runner.temp }}/app-cache
@@ -176,8 +183,15 @@ jobs:
         run: pnpm install --frozen-lockfile
       # test-scan films its fake camera's frames with ffmpeg. Every shard
       # installs it, so the groups can change without touching this file.
+      # apt hung twice in a day (2026-12-08) and took a shard's 40 minutes:
+      # each try is held to 4 minutes, three tries.
       - name: Install ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+        run: |
+          for try in 1 2 3; do
+            timeout 240 sh -c 'sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg' && break
+            echo "apt try $try did not finish"; sleep 5
+          done
+          command -v ffmpeg
       # test-conformance and test-webapp read sdk/pyodide from the repo.
       - name: Restore Pyodide
         uses: actions/cache/restore@v6

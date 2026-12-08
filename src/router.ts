@@ -7,7 +7,7 @@
 //   ./                         the portal, on its default tab (below)
 //   ./?page=games&tab=mine     the portal's tabs: My Games | All Games
 //   ./?page=games&tab=all      (and its search, ?q=, on All Games)
-//   ./?page=profile            profile | contribute | contributors | collections
+//   ./?page=profile            profile | contribute | contributors | collections | changes
 //   ./?game=connect4 …         the party (its words: game, mode, fresh, dev,
 //   ./?party  ./?party#i=…     party — and any invite or code link)
 //
@@ -25,8 +25,8 @@
 // and Back returns to the tab you left.
 import { createMemo, createRoot, createSignal } from "solid-js";
 
-export type View = "portal" | "party" | "profile" | "contribute" | "contributors" | "collections";
-const PAGES: View[] = ["profile", "contribute", "contributors", "collections"];
+export type View = "portal" | "party" | "profile" | "contribute" | "contributors" | "collections" | "changes";
+const PAGES: View[] = ["profile", "contribute", "contributors", "collections", "changes"];
 // Not ?rs= or ?mockroom= (they choose the room server and ride along on any view).
 const PARTY_KEYS = ["game", "mode", "fresh", "dev", "party"];
 
