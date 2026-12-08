@@ -405,8 +405,9 @@ profile's own and the one asking reads "(hidden)" with `id: null`, and
 their score is left out. Signed in or by code, the answer is personal
 (never cached publicly).
 
-**Party invites.** The party screen lists every friend, online first, then
-those not on now ("not on now — they'll see it next time, for 10 min"), so
+**Party invites.** The party screen lists every friend, online first (one
+in a game says which under their name, "playing Ludo", its catalog title;
+2026-12-08), then those not on now ("not on now — they'll see it next time, for 10 min"), so
 a friend who appears offline looks exactly like one who is not on, and
 either can be invited. Notices — an invite, friend requests — go in one
 stack at the bottom of the screen (`NeonArcade.account.notices()`).

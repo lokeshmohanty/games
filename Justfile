@@ -81,7 +81,7 @@ serve-lan: install
 test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-taps test-same-device
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
-test-static: check-bindings check-colours (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
+test-static: check-bindings check-colours check-changes (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
 
 # CI runs the slow suites in parallel shards (.github/workflows/test.yml),
 # grouped by time so they take about as long as each other: these are the
@@ -112,6 +112,10 @@ test-just:
 # No browser needed — the signalling codec round-trip.
 test-codec:
     node scripts/test-codec.mjs
+
+# Recent Changes' entries (src/changes.json): dated, newest first, real games.
+check-changes:
+    node scripts/check-changes.mjs
 
 # The room hub: codes, claims, rate limits, TTLs — no Cloudflare, no browser.
 test-hub:

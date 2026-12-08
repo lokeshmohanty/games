@@ -121,54 +121,58 @@ Under the brand and the party banner:
   button sits in ★ Favourites' heading instead when nothing was played yet.
   With neither, a line on how to star (★, from inside a game), PLAY
   SOMETHING and ALL GAMES.
-- **All Games** — the search, then Popular (with **PLAY SOMETHING** at its
-  right: one tap into the single player of a popular game with bots, never
-  people-only or Python, varied per visit) and the categories, each still a
-  row. Each category's heading has **SEE ALL**: the genre's own page,
-  `./?page=games&tab=all&genre=<id>` (`arcade`, `party`, `strategy`,
-  `solo`, `other`; `lib/portal.js` `GENRES`), its title, ← All Games, and
-  every game of the genre in the same grid as My Games (Lokesh,
-  2026-11-21). It is a real address: a reload or a shared link opens it, and
-  Back returns to All Games; so does ← All Games, as Back (no new history
-  entry) when SEE ALL led there (the entry's `history.state.genreFrom`). A
-  genre with no game (More games, while every game has a category) or an
-  unknown id is All Games, its address fixed. No search there.
+- **All Games** — the search with its chips and sort, then **New Games**,
+  **Popular Games** (with **PLAY SOMETHING** at its right: one tap into the
+  single player of a popular game with bots, never people-only or Python,
+  varied per visit) and **All Games**, every other game (Lokesh,
+  2026-12-08). Each game shows once; each section is a grid that scrolls
+  down, like My Games. The genre rows and their SEE ALL pages are gone: the
+  genres are chips, and an old `&genre=<id>` address opens All Games with
+  that chip on (`genreOf`); an unknown one is plain All Games, the address
+  fixed.
 
 Changing tab closes any card left open, so a row on the other tab is
 never held back as "in use" and is current when you return (review,
 2026-11-16).
 
-**The home screen is sections** (Lokesh, 2026-11-15: "show the favourites,
-then the top 3~5 games based on popularity, and then pre-defined
-categories"). Top to bottom (`lib/portal.js` `SECTIONS`, each with its
+**The home screen is sections** (`lib/portal.js` `SECTIONS`, each with its
 tab, My Games or All Games; an empty one is hidden):
 
 - **★ Favourites** (My Games) — the games starred, in the order starred,
   then the contributors and collections starred (`contributor:<login>`,
   `collection:<owner>/<repo>`) as buttons that search for their games on
   All Games.
-- **Popular** — the five most played (`/api/stats/summary`, else the public
-  snapshot), examples aside. The counts are kept on the device
-  (`neon.plays`), so the row paints at once and in the same order offline;
-  with no counts ever, the catalog's order. Counts that land late never
-  replace a row someone is using (a finger down on it, a card long-pressed
-  open, hovered with a mouse, or reached by keyboard): the row is redrawn when they leave it, at the
-  scroll it had (`lib/portal.js` `inUse`; a slow phone had the card close
-  under the finger, review 2026-11-16).
-- **Arcade · Party · Strategy · Puzzle / Single player · Examples** — the
-  catalog's `categories` (`scripts/manifest.mjs`); a game sits in every one
-  it is in. Puzzle / Single player also takes any game one person can start
-  (`seats.min ≤ 1`). **More games** catches a game no category takes.
+- **New Games** (All Games; Lokesh, 2026-12-08: "All games released last
+  week (if less than 3, add the most recent games based on release
+  date)") — every game that joined the arcade in the last seven days,
+  newest first, else the three newest. A game's day is in
+  **`registry/released.json`**, kept by `scripts/build-games-table.mjs`
+  (`just games-table`): a newly listed game is stamped the day it runs —
+  the games-table workflow runs it on the merge that lists the game and
+  commits the file — and a date once written never changes. `just
+  check-games` fails while a listed game has no date. (CI checks out
+  shallow, so the dates cannot come from git history at build time; the
+  first ones were taken from it once, by hand.)
+- **Popular Games** — the six most played of the rest
+  (`/api/stats/summary`, else the public snapshot): two rows of three
+  compact cards on a phone (`.is-compact`). The counts are kept on the
+  device (`neon.plays`), so the grid paints at once and in the same order
+  offline; with no counts ever, the catalog's order. Counts that land late
+  never replace a grid someone is using (a finger down on it, a card
+  long-pressed open, hovered with a mouse, or reached by keyboard): it is
+  redrawn when they leave it (`lib/portal.js` `inUse`; a slow phone had the
+  card close under the finger, review 2026-11-16). All Games is redrawn
+  with it, so a game never shows in both.
+- **All Games** — every game not in the two above, in the sort's order.
 
-A game therefore has several cards. Preview videos get their sources only
-when the card nears the screen and play only while at least half of it is
-on screen, so the home screen plays a handful, not dozens; on a phone each
-section is one row that scrolls sideways inside itself (two cards and the
-edge of a third), and every row (Recently played's too) scrolls to the
-screen's edges while its first card lines up with the column above, with no
-scrollbar. **Search** (or a tag chip) replaces All Games' sections with one
-grid of the matches, one card per game; the query stays in `?q=` (the chips
-in `tags=`, the order in `sort=`; "Tags, chips, search and sort" below).
+Preview videos get their sources only when the card nears the screen and
+play only while at least half of it is on screen, so the home screen plays
+a handful, not dozens. A swipe that starts on a card scrolls the page and
+opens nothing (the card's click is dropped when the press moved, or the
+row or the page scrolled under it). **Search** (or a tag chip) replaces All
+Games' sections with one grid of the matches; the query stays in `?q=` (the
+chips in `tags=`, the order in `sort=`; "Tags, chips, search and sort"
+below).
 
 **Real-device findings (Lokesh's OnePlus, 354x696 at DPR 3.5, 2026-11-15)**,
 fixed and asserted: every home tap target is at least 44px (START A PARTY
@@ -290,14 +294,13 @@ Each card carries `data-tags`, and the search reads them (`tag:quick`,
 tags are `alone` · `duel` · `party` · `one-phone` · `strategy` · `quick`
 (and, in the game repos, `cards`, `dice`, …); a new game should be given
 whichever apply.
-- **The chips** (`CHIPS`): the portal's genres — Arcade, Party, Strategy,
-  Alone (its "Puzzle / Single player": a puzzle, or seats from one) — whose
-  sections take their games from the same tests (`GENRE_CHIPS`), then the
+- **The chips** (`CHIPS`): the genres — Arcade, Party, Strategy, Alone (a
+  puzzle, or seats from one; `GENRE_CHIPS`; they were All Games' rows
+  until 2026-12-08), then the
   tags Cards, Dice, Duel, Quick, One phone. Only chips some game answers to
   are drawn. A 44px pill each, `aria-pressed`; several on keep the games
   every one takes; they combine with the search text. On All Games they sit
-  under the search, on My Games at its top (none on a genre's page: the
-  genre is the filter), in one row that scrolls sideways inside itself
+  under the search, on My Games at its top, in one row that scrolls sideways inside itself
   (wrapped, three rows pushed the games off a phone's first screen).
 - **Where they act.** On All Games a chip or a search replaces the sections
   with **one grid** of the matches, as a search did — chosen over thinning
@@ -307,9 +310,9 @@ whichever apply.
 - **The sort** (`SORTS`, a 44px select): Popular (everybody's plays, the
   summary's counts; the default once there are counts, else A–Z), A–Z,
   Recently played (this device), Players (fewest seats first, ties by
-  name). No Newest: the catalogs carry no date a game was added. It orders
-  the grids — My Games, a genre's page, All Games' search or chips — never
-  All Games' sectioned rows, which keep their own orders. My Games keeps
+  name), Newest (the day it joined, `registry/released.json`). It orders
+  All Games' own grid (New and Popular keep their orders), a search's or
+  the chips' grid, and My Games. My Games keeps
   the order its games were starred in ("Sort: Starred") until a sort is
   chosen.
 - **In the address** on the portal: `q`, `tags` (comma-separated chip ids)
@@ -367,6 +370,15 @@ collections are derived, never listed by hand (`lib/collections.js` `list`).
 A contributor (a GitHub login; `NeonArcade.CONTRIBUTORS`, merged to one per
 person) can own several.
 
+- **Search** (Lokesh, 2026-12-08: "a small search button clicking which
+  displays the search bar, so that it isn't intrusive but still fully
+  functional"): a 44px 🔍 beside each page's heading opens a search box
+  (`lib/collections.js` `search`, shared by both pages). Every word typed
+  must be in a card's `data-find` — a collection's name, repo, owner and
+  every game's title; a contributor's name, login, and their collections'
+  names and games — for it to stay. × or Esc clears and closes it; "No …
+  matches" when nothing does. The words ride in the address (`q`, in
+  place), so Back and a shared link keep them and open the box.
 - **Collections** (`./?page=collections`, `src/views/Collections.tsx`): one
   card per repo, **most played first** — the sum of its games' plays from
   `/api/stats/summary` (else the public snapshot), the same counts the
@@ -394,6 +406,28 @@ person) can own several.
   (`lib/styles.css`). Tests: `test-portal.mjs` "contributors" and
   "collections"; `test-stats`, `test-accounts`, `test-social` for the ids.
 
+
+## Recent Changes
+
+*Lokesh, 2026-12-08: "Under community, along with collections,
+contributions, add a Recent Changes tab with recent changes which affect
+the user game experience".* Community's third tab, `./?page=changes`
+(`src/views/Changes.tsx`): what changed for players, newest first, grouped
+by day, each line's game (if any) a link to its table.
+
+- **Written by hand**, in players' words, in **`src/changes.json`**
+  (`{ date, game, text }`, newest first; `game` an id from
+  `worker/api/games.js` or null) — never generated from commits, which
+  speak to developers and include changes nobody playing would notice.
+  Every shipped change a player would notice gets an entry in the same PR.
+  `just check-changes` (in `test-static`) holds the file to real dates,
+  newest first, and listed games.
+- **A dot until seen**: on Community and on its Recent Changes tab while
+  the newest entry is newer than this device last saw (`neon.changes.seen`;
+  `lib/nav.js` `dots`), gone once the page is opened (`changesSeen`). A
+  first visit has seen everything: nothing is new to it. The newest date
+  rides in the main bundle (`src/main.tsx` `changesLatest`); the list is
+  imported by both.
 ## Connecting players
 
 The handshake is carried by the players — there is no signalling server and no
@@ -928,8 +962,8 @@ the record names a game only once it starts.
 theme's `--p1`…`--p8`, under YOU's name on the party screen when a game with
 colours is in hand (also when it is pulled up over a game) and under the
 seats on the quick table (and the fixed-seat bots screen) of a game with
-colours. Each swatch is 44px with its colour's initial on a
-chip of the surface, so it reads in every theme and without colour, and is
+colours. Each swatch is 44px, the colour alone (its initial letter came off
+2026-12-08: "just the colours are sufficient"), and is
 named to a screen reader ("Blue", "Red, taken by Ana"). Two rows of four at
 354px, one row of eight from 440px. A line under it says which colour you
 are, and when your pick is taken, by whom and what you have meanwhile. A
@@ -1037,8 +1071,8 @@ seat a shape or mark as well (each game's `debug()` reports `shapes`,
 - **Undercover** — played on one phone, no player colours: untouched.
 - In web-games (branch `player-colours`, its pin to move by PR): **Ludo**
   (yard, start, home column, tokens, the die's rim), **Five in a Row**
-  (marks, with their four shapes), **Snakes & Ladders** (tokens, with their
-  glyphs), **Bubble Rush** (free-for-all only, where a player's colour marks the
+  (marks, with their four shapes), **Snakes & Ladders** (tokens; colour
+  alone, like Ludo's — their glyphs came off 2026-12-08), **Bubble Rush** (free-for-all only, where a player's colour marks the
   scores beside their name; TEAMS keeps the sides' accent colours). Ludo's
   set-up screen redraws when a colour changes. Draw & Guess
   (inks) and Sudoku colour no players.

@@ -59,7 +59,8 @@ export async function portalFilter(browser, url, check) {
 		check(`${w}: a chip plus search`, g3.length >= 0 && g3.every((id) => g2.includes(id)) && g3.length < g2.length || g3.length === 1, { g3, g2 });
 		await p.locator("[data-search]").fill("");
 		// sorts
-		for (const how of ["az", "players", "popular", "recent"]) {
+		const day = await p.evaluate(() => NeonArcade.RELEASED ?? {});
+		for (const how of ["az", "players", "popular", "recent", "newest"]) {
 			await p.locator(".filter-sort").first().selectOption(how);
 			const ids = await grid();
 			const ts = ids.map((id) => cat[id]);
@@ -68,6 +69,7 @@ export async function portalFilter(browser, url, check) {
 			if (how === "players") ok = ts.every((g, i) => !i || ts[i - 1].min <= g.min);
 			if (how === "popular") { const n = { connect4: 50, "lokeshmohanty/sudoku": 90, "neon-bid": 5 }; ok = ids.every((id, i) => !i || (n[ids[i - 1]] ?? 0) >= (n[id] ?? 0)); }
 			if (how === "recent") ok = ids.length > 0;
+			if (how === "newest") ok = ids.every((id, i) => !i || (day[ids[i - 1]] ?? "") >= (day[id] ?? ""));
 			check(`${w}: sort ${how} orders the grid, in the address`, ok && new URL(p.url()).searchParams.get("sort") === how, { ids, url: p.url() });
 		}
 		// a nothing

@@ -825,3 +825,26 @@
     font-size: 1.1rem;
   }
 }
+/* Popular Games (lib/portal.js .is-compact; Lokesh, 2026-12-08): its six
+   in two rows of three on a phone — smaller cards, text still 12px or more,
+   the players line free to wrap. */
+@media (max-width: 560px) {
+  :where(.view-portal) .section-row.is-grid.is-compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  :where(.view-portal) .is-compact .game-card h3 {
+    margin: 6px 4px 2px;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+  :where(.view-portal) .is-compact .game-card .game-meta {
+    margin: 0 4px 6px;
+    white-space: normal;
+  }
+  :where(.view-portal) .is-compact .card-actions {
+    padding: 6px;
+    gap: 6px;
+    flex-direction: column;
+  }
+}

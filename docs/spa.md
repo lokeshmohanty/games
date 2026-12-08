@@ -27,7 +27,7 @@ GitHub Pages has no rewrites, and the hash already carries invites (`#i=`,
 |---|---|
 | `./` | the portal, on the tab the router picks (below) |
 | `./?page=games&tab=mine`, `./?page=games&tab=all` (with `&q=…`, a search; `&tags=party,cards`, the tag chips on; `&sort=az`, the grids' order; `&genre=<id>`, a genre's page) | the portal's tabs, My Games and All Games |
-| `./?page=profile` (or `contribute`, `contributors`, `collections`) | that view; its own query parameters ride along. `./?page=leaderboard` (gone 2026-11-25) is replaced by `./?page=profile` as it is entered (`legacyAddress`) |
+| `./?page=profile` (or `contribute`, `contributors`, `collections`, `changes`) | that view; its own query parameters ride along. `./?page=leaderboard` (gone 2026-11-25) is replaced by `./?page=profile` as it is entered (`legacyAddress`) |
 | `./?game=connect4`, `?mode`, `?fresh`, `?dev`, `?party`, or an invite or code hash (`./?party#i=…`) | the party |
 
 These are the only addresses. The old pages (`party.html`,
@@ -52,8 +52,8 @@ may show the old portal for a new invite once, until its worker updates.
 
 *Lokesh, 2026-11-15: "All favourites land under My Games".* The portal is
 two tabs of the nav row: **My Games** (Recently played and ★ Favourites:
-games, contributors, collections) and **All Games** (PLAY SOMETHING, the
-search, Popular and the categories). They were a Games tab's sub-tabs until
+games, contributors, collections) and **All Games** (the search, New
+Games, Popular Games with PLAY SOMETHING, and All Games; 2026-12-08). They were a Games tab's sub-tabs until
 2026-11-26 (Lokesh: "keep them separate tabs"); the addresses did not
 change. lib/portal.js draws only the sections of the tab showing.
 

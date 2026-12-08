@@ -45,39 +45,51 @@ try {
 		}));
 	await p.waitForFunction(() => document.querySelector('[data-section="popular"] .game-card')?.dataset.game === "lokeshmohanty/sudoku", null, { timeout: TIMEOUT }).catch(() => {});
 	let h = await home();
+	const innerWidthOf = (pg) => pg.viewportSize()?.width ?? 0;
 	check("a first visit opens on All Games, and the address says so", new URL(p.url()).searchParams.get("page") === "games" && new URL(p.url()).searchParams.get("tab") === "all", p.url());
-	check("All Games: Popular and the categories, in order (no favourites there)", h.order.join() === "popular,arcade,party,strategy,solo", h.order);
-	check("…titled Popular, Arcade, Party, Strategy, Puzzle / Single player", h.titles.join() === "Popular,Arcade,Party,Strategy,Puzzle / Single player", h.titles);
+	// All Games (Lokesh, 2026-12-08): New Games, Popular Games, then the rest.
+	check("All Games: New Games, Popular Games and All Games, in order (no favourites there)", h.order.join() === "new,popular,rest", h.order);
+	check("…titled New Games, Popular Games, All Games", h.titles.join() === "New Games,Popular Games,All Games", h.titles);
 	const ttt = await p.evaluate(() => ({ listed: NeonArcade.CATALOG.filter((g) => g.path?.startsWith("sdk/v2/examples/")).map((g) => [g.id, g.title, g.categories.join()]), unlisted: (NeonArcade.UNLISTED ?? []).map((g) => g.id), cards: [...document.querySelectorAll(".game-card")].map((c) => c.dataset.game).filter((id) => id.startsWith("tic-tac-toe")) }));
-	check("one Tic Tac Toe, under Strategy; the other six examples on no list", ttt.listed.length === 1 && ttt.listed[0].join() === "tic-tac-toe-js,Tic Tac Toe,strategy" && ttt.unlisted.length === 6 && new Set(ttt.cards).size === 1 && ttt.cards[0] === "tic-tac-toe-js" && h.rows.strategy.includes("tic-tac-toe-js"), ttt);
-	check("Popular: 3 to 5 games", h.rows.popular.length >= 3 && h.rows.popular.length <= 5, h.rows.popular);
-	const nonExamples = h.catalog.map((g) => g.id);
-	check("…the most played first, then the catalog's order", h.rows.popular.join() === ["lokeshmohanty/sudoku", "undercover", "connect4", ...nonExamples.filter((id) => !["lokeshmohanty/sudoku", "undercover", "connect4"].includes(id))].slice(0, 5).join(), h.rows.popular);
-	const belongs = { arcade: (g) => g.cats.includes("arcade"), party: (g) => g.cats.includes("party"), strategy: (g) => g.cats.includes("strategy"), solo: (g) => g.cats.includes("puzzle") || g.min <= 1 };
-	for (const [id, fits] of Object.entries(belongs)) {
-		const want = h.catalog.filter(fits).map((g) => g.id);
-		check(`${id}: exactly its games, in the catalog's order`, want.length > 0 && h.rows[id].join() === want.join(), { got: h.rows[id], want });
-	}
-	check("a game sits in every section it belongs to (Neon Bid: party and strategy)", h.rows.party.includes("neon-bid") && h.rows.strategy.includes("neon-bid"));
+	check("one Tic Tac Toe listed; the other six examples on no list", ttt.listed.length === 1 && ttt.listed[0].join() === "tic-tac-toe-js,Tic Tac Toe,strategy" && ttt.unlisted.length === 6 && new Set(ttt.cards).size === 1 && ttt.cards[0] === "tic-tac-toe-js", ttt);
+	// New Games from the page's own dates (registry/released.json): this week's, else the three newest.
+	const released = await p.evaluate(() => NeonArcade.RELEASED);
+	const newWant = (() => {
+		const dated = h.catalog.filter((g) => released[g.id]).sort((a, b) => released[b.id].localeCompare(released[a.id]));
+		const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+		const week = dated.filter((g) => released[g.id] >= since);
+		return (week.length >= 3 ? week : dated.slice(0, 3)).map((g) => g.id);
+	})();
+	check("every listed game has the day it joined (registry/released.json)", h.catalog.every((g) => /^\d{4}-\d{2}-\d{2}$/.test(released[g.id] ?? "")), h.catalog.filter((g) => !released[g.id]).map((g) => g.id));
+	check("New Games: the last week's, else the three newest, newest first", h.rows.new.join() === newWant.join(), { got: h.rows.new, want: newWant });
+	check("Popular Games: six", h.rows.popular.length === 6, h.rows.popular);
+	const nonExamples = h.catalog.map((g) => g.id).filter((id) => !newWant.includes(id));
+	check("…the most played of the rest first, then the catalog's order", h.rows.popular.join() === ["lokeshmohanty/sudoku", "undercover", "connect4", ...nonExamples.filter((id) => !["lokeshmohanty/sudoku", "undercover", "connect4"].includes(id))].slice(0, 6).join(), h.rows.popular);
+	const shownIds = [...h.rows.new, ...h.rows.popular, ...h.rows.rest];
+	check("All Games: every other game — each listed game shown exactly once", shownIds.length === h.catalog.length && new Set(shownIds).size === h.catalog.length && h.catalog.every((g) => shownIds.includes(g.id)), { shown: shownIds.length, catalog: h.catalog.length });
 	const uncategorised = await p.evaluate(() => {
 		const c4 = NeonArcade.CATALOG.find((g) => g.id === "connect4");
 		NeonArcade.CATALOG.push({ ...c4, id: "no-category", title: "No Category", categories: [] });
 		NeonArcade.portal.draw();
-		const got = { shown: !document.querySelector('[data-section="other"]').hidden, row: [...document.querySelectorAll('[data-section="other"] .game-card')].map((c) => c.dataset.game) };
+		const row = [...document.querySelectorAll('[data-section="rest"] .game-card')].map((c) => c.dataset.game);
 		NeonArcade.CATALOG.pop();
 		NeonArcade.portal.draw();
-		return { ...got, after: document.querySelector('[data-section="other"]').hidden };
+		return { row };
 	});
-	check("a game no category takes is under More games (hidden while there is none)", uncategorised.shown && uncategorised.row.join() === "no-category" && uncategorised.after, uncategorised);
-	check("Puzzle / Single player: Sudoku, and what one person can start alone", h.rows.solo.includes("lokeshmohanty/sudoku") && h.rows.solo.includes("neon-survival-mp") && !h.rows.solo.includes("connect4"), h.rows.solo);
-	const rows = await p.evaluate(() => ({
-		sideways: document.documentElement.scrollWidth > innerWidth,
-		widest: [...document.querySelectorAll(".portal-section:not([hidden]) .section-row")].map(({ scrollWidth, clientWidth }) => ({ scrollWidth, clientWidth })).sort((a, b) => b.scrollWidth - a.scrollWidth)[0],
-		inside: [...document.querySelectorAll(".portal-section")].every((s) => s.getBoundingClientRect().right <= innerWidth && s.getBoundingClientRect().left >= 0),
-		cards: [...document.querySelectorAll(".game-card")].every((c) => c.dataset.tags.trim().length > 0),
-	}));
-	check("on a phone a section is one row that scrolls sideways inside itself", rows.widest.scrollWidth > rows.widest.clientWidth, rows.widest);
-	check("…and the page never does", !rows.sideways && rows.inside, rows);
+	check("a game no category takes is still under All Games", uncategorised.row.includes("no-category"), uncategorised);
+	const rows = await p.evaluate(() => {
+		const tops = [...document.querySelectorAll('[data-section="popular"] .game-card')].map((c) => Math.round(c.getBoundingClientRect().top));
+		return {
+			sideways: document.documentElement.scrollWidth > innerWidth,
+			scrolls: [...document.querySelectorAll(".portal-section:not([hidden]) .section-row")].some(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth + 1),
+			inside: [...document.querySelectorAll(".portal-section")].every((s) => s.getBoundingClientRect().right <= innerWidth && s.getBoundingClientRect().left >= 0),
+			cards: [...document.querySelectorAll(".game-card")].every((c) => c.dataset.tags.trim().length > 0),
+			popularRows: [...new Set(tops)].length,
+			small: [...document.querySelectorAll('[data-section="popular"] .game-card *')].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && n.getClientRects().length && parseFloat(getComputedStyle(n).fontSize) < 12).length,
+		};
+	});
+	check("on a phone Popular Games' six are two rows of three, text 12px or more", innerWidthOf(p) > 560 || (rows.popularRows === 2 && rows.small === 0), rows);
+	check("…every section a grid that scrolls down, and the page never sideways", !rows.scrolls && !rows.sideways && rows.inside, rows);
 	// Only what is on screen plays: a card per game per section is dozens.
 	// 1.5 s for any off-screen clip to start (it must not), then until the
 	// on-screen ones have.
@@ -94,7 +106,8 @@ try {
 		(vs) => vs.some((v) => v.playing),
 	);
 	check("only the cards on screen play their previews", playing.filter((v) => v.playing).length > 0 && playing.every((v) => !v.playing || v.half), { videos: playing.length, playing: playing.filter((v) => v.playing).length });
-	check("…the rest wait", playing.filter((v) => !v.playing).length >= 10);
+	// New and Popular Games' compact cards put nine on the first screen (2026-12-08).
+	check("…the rest wait", playing.filter((v) => !v.playing).length >= 5, playing.filter((v) => !v.playing).length);
 	// Counts kept on this device: with the server gone, Popular paints the same.
 	await p.unroute("**/api/stats/summary");
 	await p.route("**/api/stats/summary", (route) => route.abort());
@@ -107,7 +120,7 @@ try {
 	await p.reload();
 	await p.waitForSelector('[data-section="popular"] .game-card');
 	await p.evaluate(() => NeonArcade.catalogs);
-	check("no counts at all (offline, first visit): the catalog's first five", (await home()).rows.popular.join() === nonExamples.slice(0, 5).join(), (await home()).rows.popular);
+	check("no counts at all (offline, first visit): the catalog's first six after New Games'", (await home()).rows.popular.join() === nonExamples.slice(0, 6).join(), (await home()).rows.popular);
 	await p.unroute("**/api/stats/summary");
 	await p.unroute("**/summary.json");
 	// Favourites: games starred (lib/stats.js), in the order starred; a starred
@@ -564,47 +577,51 @@ try {
 		await tp.goto(site.url(ALL));
 		await tp.waitForSelector(".game-card:visible");
 		await longPress(tcard);
-		await longPress(tp.locator('[data-section="popular"] .game-card[data-game="neon-bid"]'));
+		// A full-size card (All Games' grid): Popular's compact ones are all
+		// buttons when open, with no corner off them. On screen first: a
+		// scroll closes an open card.
+		const bid = tp.locator('[data-section="rest"] .game-card').first();
+		await bid.scrollIntoViewIfNeeded();
+		await longPress(bid);
 		check(`${at}: …a long press on another card closes the first`, !(await isOpen()));
-		const bid = tp.locator('[data-section="popular"] .game-card[data-game="neon-bid"]');
 		await bid.tap({ position: { x: 6, y: 6 } }); // its corner: not one of its buttons
 		check(`${at}: …a tap off the buttons of an open card closes it, and stays`, !(await bid.evaluate((c) => c.classList.contains("is-open"))) && new URL(tp.url()).searchParams.get("tab") === "all", tp.url());
-		// A sideways swipe along a row, starting on a card: the row scrolls,
-		// and no game opens. Real touch events (CDP), as a finger sends them.
-		const row = tp.locator('[data-section="popular"] .section-row');
-		await row.evaluate((r) => (r.scrollLeft = 0));
+		// A swipe up the page, starting on a card: the page scrolls, and no
+		// game opens. Real touch events (CDP), as a finger sends them. (All
+		// Games' sections are grids that scroll with the page, 2026-12-08.)
+		await tp.evaluate(() => scrollTo(0, 0));
 		const box = await tcard.boundingBox();
 		const cdp = await touch.newCDPSession(tp);
-		const y = box.y + box.height / 2;
-		let x = Math.min(box.x + box.width - 10, w - 20);
+		const x = box.x + box.width / 2;
+		let y = Math.min(box.y + box.height - 10, h - 20);
 		await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
 		for (let i = 0; i < 10; i++) {
-			x -= 18;
+			y -= 18;
 			await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
 			await tp.waitForTimeout(16);
 		}
 		await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 		await tp.waitForTimeout(600);
-		const swiped = { x: await row.evaluate((r) => r.scrollLeft), url: tp.url(), view: await tp.evaluate(() => document.body.dataset.view) };
-		check(`${at}: a sideways swipe that starts on a card scrolls its row and opens nothing`, swiped.x > 0 && swiped.view === "portal" && new URL(swiped.url).searchParams.get("tab") === "all", swiped);
-		// The same for a click that ends a drag: the row moved under the
+		const swiped = { y: await tp.evaluate(() => scrollY), url: tp.url(), view: await tp.evaluate(() => document.body.dataset.view) };
+		check(`${at}: a swipe that starts on a card scrolls the page and opens nothing`, swiped.y > 0 && swiped.view === "portal" && new URL(swiped.url).searchParams.get("tab") === "all", swiped);
+		// The same for a click that ends a scroll: the page moved under the
 		// pointer between its down and its click (a slow swipe a browser
 		// still reports as a click).
 		const dragged = await tp.evaluate(() => {
+			scrollTo(0, 0);
 			const c = document.querySelector('[data-section="popular"] .game-card[data-game="connect4"]');
-			const r = c.parentElement;
 			const at = c.getBoundingClientRect();
 			const opt = { bubbles: true, clientX: at.left + 20, clientY: at.top + 20, pointerType: "touch" };
 			c.dispatchEvent(new PointerEvent("pointerdown", opt));
-			const from = r.scrollLeft;
-			r.scrollLeft = from + r.children[1].offsetLeft - r.children[0].offsetLeft; // a snap point: the row really moves
-			const moved = r.scrollLeft - from;
+			const from = scrollY;
+			scrollBy(0, 120);
+			const moved = scrollY - from;
 			c.dispatchEvent(new MouseEvent("click", { ...opt, detail: 1, clientX: at.left + 22 }) /* a tap's click: detail 1 */);
 			c.dispatchEvent(new PointerEvent("pointerup", opt));
 			return { moved, view: document.body.dataset.view };
 		});
 		await tp.waitForTimeout(300);
-		check(`${at}: …and a click that ends a scroll of its row opens nothing`, dragged.moved > 0 && dragged.view === "portal" && (await tp.evaluate(() => document.body.dataset.view)) === "portal", { dragged, url: tp.url() });
+		check(`${at}: …and a click that ends a scroll of the page opens nothing`, dragged.moved > 0 && dragged.view === "portal" && (await tp.evaluate(() => document.body.dataset.view)) === "portal", { dragged, url: tp.url() });
 		await touch.close();
 	}
 	// A mouse: a click on the card (off its buttons) does the same, and a
@@ -669,12 +686,13 @@ try {
 	await p.mouse.move(pb.x + 30, Math.max(2, pb.y - 120), { steps: 4 });
 	await p.mouse.up();
 	check("a press on a row released outside it lets the row go", (await prow.evaluate((r) => r.dataset.pressed ?? null)) === null);
-	// A slow phone: the play counts land after a card was long-pressed open. The
-	// row is not replaced under the finger (it closed the card, or slid
-	// another game beneath it); it is redrawn once the card closes, where
-	// it had been scrolled to.
+	// A slow device: the play counts land after a card was long-pressed open.
+	// The row is not replaced under the finger (it closed the card, or slid
+	// another game beneath it); it is redrawn once the card closes. A tablet's
+	// width: on a phone Popular's cards are compact, all buttons when open,
+	// with no corner to tap off them.
 	{
-		const slow = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+		const slow = await browser.newContext({ viewport: { width: 900, height: 900 }, hasTouch: true, isMobile: true });
 		let release;
 		const held = new Promise((r) => (release = r));
 		await slow.route("**/api/stats/summary", async (route) => {
@@ -688,7 +706,6 @@ try {
 		await sp.locator('[data-section="popular"] .game-card').first().waitFor({ timeout: TIMEOUT });
 		const row = sp.locator('[data-section="popular"] .section-row');
 		const before = await row.evaluate((r) => {
-			r.scrollLeft = r.children[1].offsetLeft - r.children[0].offsetLeft; // a snap point: the second card first
 			const c = r.querySelector('.game-card[data-game="neon-bid"]');
 			c.__tapped = true;
 			return { ids: r.dataset.ids, x: r.scrollLeft };
@@ -699,11 +716,11 @@ try {
 		await sp.waitForFunction(() => !!localStorage.getItem("neon.plays"), null, { timeout: TIMEOUT });
 		await sp.waitForTimeout(400);
 		const during = await row.evaluate((r) => ({ ids: r.dataset.ids, x: r.scrollLeft, open: r.querySelector(".game-card.is-open")?.dataset.game ?? null, same: !!r.querySelector('.game-card[data-game="neon-bid"]').__tapped }));
-		check("a card long-pressed open stays open when the play counts land late (same card, same row, same scroll)", before.x > 0 && during.open === "neon-bid" && during.same && during.ids === before.ids && during.x === before.x, { before, during });
+		check("a card long-pressed open stays open when the play counts land late (same card, same row)", during.open === "neon-bid" && during.same && during.ids === before.ids && during.x === before.x, { before, during });
 		await bid.tap({ position: { x: 6, y: 6 } }); // its corner: not one of its two buttons
 		await sp.waitForFunction(() => document.querySelector('[data-section="popular"] .game-card')?.dataset.game === "lokeshmohanty/sudoku", null, { timeout: TIMEOUT }).catch(() => {});
 		const after = await row.evaluate((r) => ({ ids: r.dataset.ids, x: r.scrollLeft, pending: r.dataset.pending ?? null }));
-		check("…closed, the row takes the new order (most played first), keeping its scroll", after.ids.startsWith("lokeshmohanty/sudoku undercover connect4") && after.x === before.x && !after.pending, { before, after });
+		check("…closed, the row takes the new order (most played first)", after.ids.startsWith("lokeshmohanty/sudoku undercover connect4") && !after.pending, { before, after });
 		await slow.close();
 	}
 
@@ -713,13 +730,14 @@ try {
 	// All Games "separate tabs"). Only Community has sub-tabs.
 	// A device with nothing of its own: ./ is All Games.
 	await p.evaluate(() => localStorage.removeItem("neon.recent"));
-	const SUBS = { Community: "Collections,Contributors" };
+	const SUBS = { Community: "Collections,Contributors,Recent Changes" };
 	for (const [page, tab, sub] of [
 		["index.html", "All Games", null],
 		["./?page=games&tab=mine", "My Games", null],
 		["./?page=games&tab=all", "All Games", null],
 		["./?page=contributors", "Community", "Contributors"],
 		["./?page=collections", "Community", "Collections"],
+		["./?page=changes", "Community", "Recent Changes"],
 		["./?page=contribute", null, null],
 		["./?page=profile", null, null],
 	]) {
@@ -758,6 +776,61 @@ try {
 		check(`${page}: fits the phone`, !nav.sideways);
 		await p.keyboard.press("Escape");
 		check(`${page}: Esc closes it, focus back on ☰`, await p.evaluate(() => document.querySelector(".site-menu-list").hidden && document.activeElement === document.querySelector(".site-menu-btn")));
+	}
+
+	// Recent Changes (Lokesh, 2026-12-08): newest first, by day; a dot on
+	// Community and on its tab while something is newer than this device
+	// saw, gone once the page is opened. A first visit has nothing new.
+	{
+		const dots = () => p.evaluate(() => [...document.querySelectorAll("[data-nav] .site-dot")].map((d) => d.parentElement.dataset.tab).join());
+		await p.evaluate(() => localStorage.removeItem("neon.changes.seen"));
+		await p.goto(site.url("./?page=collections"));
+		await p.locator("[data-nav] .site-tab").first().waitFor({ timeout: TIMEOUT });
+		check("Recent Changes: a first visit shows no dot (nothing is new to it)", (await dots()) === "", await dots());
+		await p.evaluate(() => localStorage.setItem("neon.changes.seen", "2000-01-01"));
+		await p.goto(site.url("./?page=collections"));
+		await p.locator("[data-nav] .site-tab").first().waitFor({ timeout: TIMEOUT });
+		check("…something newer than last seen: a dot on Community and on Recent Changes", (await dots()) === "community,changes", await dots());
+		await p.goto(site.url("./?page=changes"));
+		await p.locator(".changes-day li").first().waitFor({ timeout: TIMEOUT });
+		await p.evaluate(() => NeonArcade.catalogs);
+		const ch = await p.evaluate(() => ({
+			days: [...document.querySelectorAll(".changes-day h2")].map((h) => h.textContent),
+			items: document.querySelectorAll(".changes-day li").length,
+			links: [...document.querySelectorAll(".changes-game")].map((a) => ({ href: a.getAttribute("href"), h: Math.round(a.getBoundingClientRect().height) })),
+			small: [...document.querySelectorAll(".view-changes *")].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(n).fontSize) < 12).length,
+			sideways: document.documentElement.scrollWidth > innerWidth,
+		}));
+		check("…the page lists every entry by day, newest first, each game a link to its table", ch.items >= 10 && ch.days.length >= 3 && ch.links.length > 0 && ch.links.every((l) => l.href.startsWith("./?game=") && l.h >= 44), ch);
+		check("…text 12px or more, no sideways scroll", ch.small === 0 && !ch.sideways, ch);
+		check("…and opening it clears the dot", (await dots()) === "", await dots());
+		await p.goto(site.url("./?page=collections"));
+		await p.locator("[data-nav] .site-tab").first().waitFor({ timeout: TIMEOUT });
+		check("…and it stays gone", (await dots()) === "", await dots());
+	}
+
+	// Collections and Contributors: a search behind a 🔍 (Lokesh, 2026-12-08:
+	// "a small search button clicking which displays the search bar").
+	for (const [page, card, word] of [["collections", ".collection", "ludo"], ["contributors", ".person", "ludo"]]) {
+		await p.goto(site.url(`./?page=${page}`));
+		await p.locator(`${card}`).first().waitFor({ timeout: TIMEOUT });
+		await p.evaluate(() => NeonArcade.catalogs);
+		const all = await p.locator(card).count();
+		const btn = await p.locator(".find-open").boundingBox();
+		check(`${page}: a 🔍 44px beside the heading; no search box until it is pressed`, btn && btn.width >= 44 && btn.height >= 44 && (await p.locator(".find-bar").isHidden()), btn);
+		await p.locator(".find-open").click();
+		check(`${page}: …pressed, the box shows with the focus in it`, (await p.locator(".find-bar").isVisible()) && (await p.evaluate(() => document.activeElement?.classList.contains("find-input"))));
+		await p.keyboard.type(word);
+		const shown = await p.locator(`${card}:not([hidden])`).count();
+		check(`${page}: …typing keeps only what matches (a game's name finds its ${page === "collections" ? "collection" : "contributor"}), and the address keeps it`, shown >= 1 && shown <= all && new URL(p.url()).searchParams.get("q") === word, { shown, all, url: p.url() });
+		await p.locator(".find-input").fill("zzzz-nothing");
+		check(`${page}: …nothing matching says so`, (await p.locator(".find-none:not([hidden])").count()) === 1 && (await p.locator(`${card}:not([hidden])`).count()) === 0);
+		await p.keyboard.press("Escape");
+		check(`${page}: …Esc clears and closes it: everything again, the address without q`, (await p.locator(".find-bar").isHidden()) && (await p.locator(`${card}:not([hidden])`).count()) === all && !new URL(p.url()).searchParams.has("q"));
+		await p.goto(site.url(`./?page=${page}&q=${word}`));
+		await p.locator(`${card}`).first().waitFor({ state: "attached", timeout: TIMEOUT });
+		await p.evaluate(() => NeonArcade.catalogs);
+		check(`${page}: …and a link with q opens it searched`, (await p.locator(".find-bar").isVisible()) && (await p.locator(".find-input").inputValue()) === word && (await p.locator(`${card}:not([hidden])`).count()) >= 1);
 	}
 	await p.goto(site.url(ALL));
 	await p.locator("[data-nav] .site-menu-list").waitFor({ state: "attached", timeout: TIMEOUT }); // not the static first frame's ☰
@@ -1163,7 +1236,8 @@ console.log("\nportal: My Games · All Games");
 					.map((n) => ({ what: n.className || n.tagName, size: parseFloat(getComputedStyle(n).fontSize) }));
 				const row = document.querySelector(".portal-section:not([hidden]) .section-row");
 				const inRow = [...row.children].map(r);
-				const meta = cards[0].querySelector(".game-meta");
+				// A full-size card's: New and Popular Games' compact ones let it wrap (2026-12-08).
+				const meta = (cards.find((c) => !c.closest(".is-compact")) ?? cards[0]).querySelector(".game-meta");
 				const list = document.querySelector(".recent:not([hidden]) .recent-list");
 				let recent = null;
 				if (list) {
@@ -1223,9 +1297,10 @@ console.log("\nportal: My Games · All Games");
 			check(`${at}: every tap target 44px tall (START A PARTY, JOIN WITH A CODE, tabs, chips, PLAY SOMETHING…)`, L.targets.length >= 8 && L.targets.every((x) => x.h >= 44), L.targets.filter((x) => x.h < 44));
 			check(`${at}: every line on a card 12px or more`, L.text.length > 0 && L.text.every((x) => x.size >= 12), L.text.filter((x) => x.size < 12));
 			check(`${at}: …and the meta line still on one line`, L.metaLines <= 1, L.metaLines);
-			if (t === "all") check(`${at}: a row is two whole cards and the edge of the next, scrolling to the screen's edges`, L.rowWhole === 2 && L.rowPeeks && L.rowEdges[0] === 0 && L.rowEdges[1] === L.vw, L);
-			// My Games is a grid going down (Lokesh, 2026-11-21): two columns, every card whole.
-			else check(`${at}: ★ Favourites is a grid of two columns, every card whole, none past the edge`, L.cols === 2 && L.rowWhole === L.rowCount && !L.rowPeeks, L);
+			// Both tabs are grids going down (My Games: Lokesh, 2026-11-21; All
+			// Games: 2026-12-08), every card whole: ★ Favourites two columns,
+			// New Games three compact ones.
+			check(`${at}: ${t === "all" ? "New Games is a grid of three columns" : "★ Favourites is a grid of two columns"}, every card whole, none past the edge`, L.cols === (t === "all" ? Math.min(3, L.rowCount) : 2) && L.rowWhole === L.rowCount && !L.rowPeeks, L);
 			check(`${at}: the cards line up with their heading`, Math.abs(L.card - L.title) <= 1, { card: L.card, title: L.title });
 			if (t === "all") check(`${at}: the search lines up with the cards`, Math.abs(L.search - L.card) <= 1, { search: L.search, card: L.card });
 			if (t === "mine") {
@@ -1513,7 +1588,8 @@ console.log("\nportal: My Games · All Games");
 		return Object.entries(by).filter(([id]) => cards(id) > 1).map(([id, srcs]) => [id, cards(id), srcs.size]);
 	});
 	check("every card scrolled past: each clip fetched once, however many sections show its game", Object.keys(clipRequests).length >= 5 && !twice.length, { fetched: Object.keys(clipRequests).length, twice });
-	check("…and a game in several sections plays one shared copy in all of them", shared.length > 0 && shared.every(([, , srcs]) => srcs === 1), shared);
+	// All Games shows each game once now (2026-12-08); any shown twice still shares one copy.
+	check("…and a game shown more than once plays one shared copy", shared.every(([, , srcs]) => srcs === 1), shared);
 	await cp.close();
 
 	// ------------------------------------------------- one tap, against bots
@@ -1547,7 +1623,7 @@ console.log("\nportal: My Games · All Games");
 		await op.waitForSelector(".game-card:visible");
 		await op.evaluate(() => NeonArcade.catalogs);
 		await op.evaluate(() => (window.__samePage = true));
-		const fcard = op.locator('[data-section="party"] .game-card[data-game="neon-fission"]');
+		const fcard = op.locator('.portal-section .game-card[data-game="neon-fission"]');
 		const tapped = Date.now();
 		await fcard.locator("h3").tap();
 		const tabled = await op.locator(".quick-table .quick-go button").waitFor({ timeout: TIMEOUT }).then(() => Date.now() - tapped, () => null);
@@ -1624,7 +1700,7 @@ console.log("\nportal: My Games · All Games");
 		// The next tap on the card starts that remembered table.
 		await op.goto(site.url(ALL));
 		await op.waitForSelector(".game-card:visible");
-		await op.locator('[data-section="party"] .game-card[data-game="neon-fission"] h3').tap();
+		await op.locator('.portal-section .game-card[data-game="neon-fission"] h3').tap();
 		await op.waitForFunction(() => window.__party?.game === "neon-fission", null, { timeout: TIMEOUT }).catch(() => {});
 		const again = await op.evaluate(() => window.__party?.room?.getMembers().length ?? 0);
 		check(`${at}: …and the next tap on the card plays that table at once (${more.members} players)`, again === more.members, again);
@@ -1741,55 +1817,35 @@ console.log("\nportal: My Games · All Games");
 		check(`${at}: My Games' favourites are a grid: two columns, rows going down, no sideways scroll, every card whole and at least 44px`, mine.isGrid && mine.cols === 2 && mine.rows === Math.ceil(mine.n / 2) && !mine.sideways && mine.whole, mine);
 		const mineFloors = await phoneFloors(gp, '[data-section="favs"] .section-row');
 		check(`${at}: …its text at least 12px`, !mineFloors.text.length, mineFloors.text);
-		// All Games: the rows stay rows; each genre has SEE ALL, its own page.
+		// All Games (Lokesh, 2026-12-08): New Games, Popular Games and All
+		// Games, each a grid going down; Popular's six are two rows of three.
 		await gp.goto(site.url(ALL));
-		await gp.waitForSelector('[data-section="party"]:not([hidden]) .game-card');
-		const partyRow = await grid('[data-section="party"] .section-row');
-		check(`${at}: All Games' sections stay one row each`, !partyRow.isGrid && partyRow.rows === 1, partyRow);
-		const seeAll = gp.locator('[data-section="party"] [data-see-all]');
-		const sab = await seeAll.boundingBox();
-		check(`${at}: …each genre's heading has SEE ALL, 44px tall (Popular has PLAY SOMETHING instead)`, sab && sab.height >= 44 && sab.x + sab.width <= w && (await gp.locator('[data-section="popular"] [data-see-all]').count()) === 0, sab);
-		await seeAll.tap();
-		await gp.waitForFunction(() => new URLSearchParams(location.search).get("genre") === "party", null, { timeout: TIMEOUT }).catch(() => {});
-		const page = await gp.evaluate(() => ({
+		await gp.waitForSelector('[data-section="rest"]:not([hidden]) .game-card');
+		await gp.evaluate(() => NeonArcade.catalogs);
+		const fresh = await grid('[data-section="new"] .section-row');
+		const pop = await grid('[data-section="popular"] .section-row');
+		const rest = await grid('[data-section="rest"] .section-row');
+		check(`${at}: All Games' New Games is a grid three across, All Games two: no sideways scroll, every card whole`, fresh.isGrid && fresh.cols === Math.min(3, fresh.n) && fresh.rows === Math.ceil(fresh.n / 3) && rest.isGrid && rest.cols === 2 && rest.rows === Math.ceil(rest.n / 2) && [fresh, rest].every((g) => !g.sideways && g.whole), { fresh, rest });
+		const sortAt = await gp.evaluate(() => ({ inHead: !!document.querySelector('[data-section="rest"] .section-head [data-rest-sort] .filter-sort'), barShown: [...document.querySelectorAll("[data-chips] .sort-row")].some((r) => !r.hidden) }));
+		check(`${at}: …All Games' sort sits at its heading's right, not in a row of its own`, sortAt.inHead && !sortAt.barShown, sortAt);
+		check(`${at}: …Popular Games' six are two rows of three`, pop.isGrid && pop.n === 6 && pop.cols === 3 && pop.rows === 2 && !pop.sideways && pop.whole, pop);
+		const popFloors = await phoneFloors(gp, '[data-section="popular"] .section-row');
+		check(`${at}: …its text at least 12px`, !popFloors.text.length, popFloors.text);
+		check(`${at}: …no SEE ALL: the genres are the chips now`, (await gp.locator("[data-see-all]").count()) === 0);
+		// An old genre page's address: All Games with that genre's chip on.
+		await gp.goto(site.url("index.html?page=games&tab=all&genre=party"));
+		await gp.waitForSelector(".games-grid:not([hidden]) .game-card:not([hidden])", { timeout: TIMEOUT }).catch(() => {});
+		const was = await gp.evaluate(() => ({
 			url: location.search,
-			shown: [...document.querySelectorAll("[data-section]:not([hidden])")].map((s) => s.dataset.section),
-			title: document.querySelector('[data-section="party"] .section-title')?.textContent,
-			back: !document.querySelector("[data-genre-back]").hidden,
-			search: document.querySelector(".search").hidden,
-			seeAll: document.querySelector('[data-section="party"] [data-see-all]').hidden,
+			on: [...document.querySelectorAll("[data-chips] [aria-pressed='true']")].map((b) => b.textContent),
+			shown: [...document.querySelectorAll(".games-grid .game-card:not([hidden])")].map((c) => c.dataset.game),
+			party: NeonArcade.CATALOG.filter((g) => (g.categories ?? []).includes("party")).map((g) => g.id),
 		}));
-		check(`${at}: SEE ALL opens the genre's page at its own address: its title, only its games, a way back, no search`, /genre=party/.test(page.url) && page.shown.join() === "party" && page.title === "Party" && page.back && page.search && page.seeAll, page);
-		const genre = await grid('[data-section="party"] .section-row');
-		const want = await gp.evaluate(() => NeonArcade.CATALOG.filter((g) => (g.categories ?? []).includes("party")).length);
-		check(`${at}: …a grid: two columns, every party game, no sideways scroll, every card whole and at least 44px`, genre.isGrid && genre.cols === 2 && genre.n === want && !genre.sideways && genre.whole, { genre, want });
-		const back = await gp.locator("[data-genre-back]").boundingBox();
-		check(`${at}: …its way back is 44px tall`, back && back.height >= 44, back);
-		await gp.reload();
-		await gp.waitForSelector('[data-section="party"]:not([hidden]) .game-card');
-		const reloaded = await gp.evaluate(() => [...document.querySelectorAll("[data-section]:not([hidden])")].map((s) => s.dataset.section).join());
-		check(`${at}: …a reload opens the same page (a real address)`, reloaded === "party", reloaded);
-		const allShown = () => gp.evaluate(() => ({ url: location.search, len: history.length, shown: [...document.querySelectorAll("[data-section]:not([hidden])")].map((s) => s.dataset.section), back: !document.querySelector("[data-genre-back]").hidden }));
-		const okAll = (a) => a.shown.includes("popular") && a.shown.includes("party") && a.shown.includes("strategy") && !a.back && /tab=all/.test(a.url) && !/genre=/.test(a.url);
-		// "← All Games" after SEE ALL is Back, not a new entry (review, 2026-11-22).
-		const lenBefore = await gp.evaluate(() => history.length);
-		await gp.locator("[data-genre-back]").tap();
-		await gp.waitForFunction(() => !new URLSearchParams(location.search).has("genre"), null, { timeout: TIMEOUT }).catch(() => {});
-		const after = await allShown();
-		check(`${at}: …"← All Games" returns to All Games, every section, as Back: no new history entry`, okAll(after) && after.len === lenBefore, { after, lenBefore });
-		await gp.goForward();
-		await gp.waitForFunction(() => new URLSearchParams(location.search).get("genre") === "party", null, { timeout: TIMEOUT }).catch(() => {});
-		await gp.goBack();
-		await gp.waitForFunction(() => !new URLSearchParams(location.search).has("genre"), null, { timeout: TIMEOUT }).catch(() => {});
-		check(`${at}: …and the browser's Back does the same`, okAll(await allShown()), await allShown());
-		// A genre with no game (More games, while every game has a category)
-		// or an unknown one: All Games, and the address fixed (review, 2026-11-22).
-		for (const id of ["other", "nope"]) {
-			await gp.goto(site.url(`index.html?page=games&tab=all&genre=${id}`));
-			await gp.waitForSelector('[data-section="party"]:not([hidden]) .game-card');
-			const fell = await settled(allShown, okAll, 5000);
-			check(`${at}: genre=${id} (${id === "other" ? "no games" : "unknown"}) is All Games, not a blank page, and the address drops it`, okAll(fell), fell);
-		}
+		check(`${at}: an old genre=party address is All Games with the Party chip on, and the address says so`, !/genre=/.test(was.url) && /tags=party/.test(was.url) && was.on.includes("Party") && was.shown.length === was.party.length && was.party.every((id) => was.shown.includes(id)), was);
+		await gp.goto(site.url("index.html?page=games&tab=all&genre=nope"));
+		await gp.waitForSelector('[data-section="rest"]:not([hidden]) .game-card');
+		const nope = await gp.evaluate(() => ({ url: location.search, on: document.querySelectorAll("[data-chips] [aria-pressed='true']").length }));
+		check(`${at}: …an unknown genre is plain All Games, the address without it`, !/genre=|tags=/.test(nope.url) && nope.on === 0, nope);
 		await gc.close();
 	}
 	{

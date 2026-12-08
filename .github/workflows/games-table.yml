@@ -54,13 +54,13 @@ jobs:
         run: node scripts/build-games-table.mjs
       - name: Commit it to main if it changed
         run: |
-          if git diff --quiet -- worker/api/games.js; then
-            echo "worker/api/games.js is up to date"
+          if git diff --quiet -- worker/api/games.js registry/released.json; then
+            echo "worker/api/games.js and registry/released.json are up to date"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add worker/api/games.js
+          git add worker/api/games.js registry/released.json
           git commit -m "worker: games table regenerated for ${GITHUB_SHA::7} (games-table.yml)"
           # main may have moved while this ran: rebase onto it and try again.
           pushed=""

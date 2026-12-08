@@ -803,18 +803,6 @@ canvas {
   box-shadow: 0 0 0 1px var(--rule);
   cursor: pointer;
 }
-.color-glyph {
-  position: relative;
-  z-index: 1; /* over a taken swatch's stroke */
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--ink);
-  font: 700 0.75rem/1 var(--font-display);
-}
 .color-swatch[aria-pressed="true"] {
   box-shadow: 0 0 0 3px var(--ink), 0 0 10px var(--glow);
 }
@@ -2340,4 +2328,15 @@ body:has(.back-to-game) #app {
 .filter-bar .filter-sort {
   flex: 0 1 auto;
   max-width: 50%;
+}
+/* Recent Changes newer than this device saw (lib/nav.js `dots`): a dot on
+   Community and on the Recent Changes tab, until the page is opened. */
+.site-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: super;
 }
