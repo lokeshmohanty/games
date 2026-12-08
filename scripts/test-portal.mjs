@@ -1068,8 +1068,16 @@ console.log("\nportal: My Games · All Games");
 			});
 		// The check is which tab is lit, not how soon: a CI runner sampled an
 		// empty document here more than once (2026-12-03, -07, -08).
-		await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
-		const first = await frame();
+		// Still none (CI, 2026-12-09, a third time): the page as it was, then
+		// one more load — nothing in the page removes the frame on a first
+		// visit, so a document without it is the navigation, not the app.
+		let blank = null;
+		if (!(await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).then(() => true, () => false))) {
+			blank = await pg.evaluate(() => ({ url: location.href, ready: document.readyState, home: document.documentElement.dataset.home ?? null, app: document.getElementById("app")?.innerHTML.length ?? -1 })).catch((e) => String(e));
+			await pg.goto(site.url("index.html"));
+			await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
+		}
+		const first = { ...(await frame()), ...(blank ? { blank } : {}) };
 		await pg.unroute(/\/app\/[^/]+\.js(\?|$)/);
 		await pg.goto(site.url("index.html"));
 		// The app's own row and heading, not the static frame's: that one has
