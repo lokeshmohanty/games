@@ -91,8 +91,8 @@ async function startGame(pages) {
 }
 
 /** Click column `col` of a 7-wide board, in canvas-relative coordinates. */
-async function dropPiece(page, col, cols = 7) {
-	const box = await page.locator("#board").boundingBox();
+async function dropPiece(page, scope, col, cols = 7) {
+	const box = await scope.locator("#board").boundingBox();
 	if (!box) return;
 	await page.mouse.click(box.x + ((col + 0.5) * box.width) / cols, box.y + box.height / 2);
 }
@@ -471,8 +471,12 @@ const GAMES = {
 		async play([a, b], seconds) {
 			// Both people bid what the game's own bot would, entered through the
 			// stepper a person would use, so the clip shows sensible prices.
+			// Framed (SDK v2): the game's DOM is in each page's game frame.
+			const F = new Map([[a, await gameScope(a, 20_000)], [b, await gameScope(b, 20_000)]]);
+			// The first game opens on the host's setup (hot colour or not): START it.
+			await F.get(a).locator(".nb-start").click({ timeout: 20_000 }).catch(() => {});
 			const act = (page) =>
-				page.evaluate(() => {
+				F.get(page).evaluate(() => {
 					const d = window.__game.handle.debug();
 					if (d.phase !== "bid" || d.committed) return;
 					const go = document.querySelector(".nb-go:not([disabled])");
@@ -498,7 +502,7 @@ const GAMES = {
 				await act(a);
 				await sleep(500);
 				await act(b);
-				const done = await a.evaluate(() => !!window.__game.handle.debug().over).catch(() => false);
+				const done = await F.get(a).evaluate(() => !!window.__game.handle.debug().over).catch(() => false);
 				if (done) break;
 			}
 			await sleep(800);
@@ -567,11 +571,14 @@ const GAMES = {
 			// both peers is safe: only the one to move acts on it.
 			const cols = [3, 3, 4, 2, 4, 5, 2, 1, 5, 0, 6, 3];
 			const per = Math.max(500, (seconds * 1000) / cols.length);
-			const won = () => a.locator("#overlay").isVisible().catch(() => false);
+			// Framed (SDK v2): the board is in each page's game frame.
+			const [A, B] = await Promise.all([a, b].map((p) => gameScope(p, 20_000)));
+			await A.locator("#board").waitFor({ timeout: 20_000 });
+			const won = () => A.evaluate(() => window.__game.handle.debug()?.winner != null).catch(() => false);
 			for (const col of cols) {
-				await dropPiece(a, col);
+				await dropPiece(a, A, col);
 				await sleep(per / 2);
-				await dropPiece(b, col);
+				await dropPiece(b, B, col);
 				await sleep(per / 2);
 				// A win ends the interesting part; hold the overlay briefly, then stop
 				// rather than filling the rest of the gif with it.
