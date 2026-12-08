@@ -2500,9 +2500,9 @@ try {
 		let v = await debug(page);
 		const fair = await G.evaluate(() => window.snakesAndLaddersRules.unfair(window.__game.handle.debug().board));
 		check("three seats, two of them bots, everyone off the board, on a fair board", v.seats.length === 3 && v.seats.filter((id) => id.startsWith("bot_")).length === 2 && v.pos.join() === "0,0,0" && fair === null, JSON.stringify({ seats: v.seats, pos: v.pos, fair }));
-		// Each seat's token and chip carry their own mark, not only a colour (review, 2026-11-23).
-		const glyphs = await G.evaluate(() => [...document.querySelectorAll(".sl-player svg")].map((s) => s.dataset.glyph));
-		check(`each seat's chip shows its token's own mark (${glyphs.join(", ")})`, glyphs.length === 3 && new Set(glyphs).size === 3 && glyphs.every(Boolean), JSON.stringify(glyphs));
+		// Colours alone tell the seats apart, no marks (Lokesh, 2026-12-08: "the colors are sufficient").
+		const glyphs = await G.evaluate(() => [...document.querySelectorAll(".sl-player svg")].map((s) => s.dataset.glyph ?? null));
+		check("each seat's chip is its colour alone, no mark", glyphs.length === 3 && glyphs.every((g) => g === null), JSON.stringify(glyphs));
 		await phoneSizes(page, G, "snakes & ladders, the board and the die");
 		// A roll lost on its way must not leave the die dead: it comes back after 4 s.
 		await G.waitForFunction(() => window.__game.handle.debug().myTurn, null, { timeout: TIMEOUT });
@@ -2608,9 +2608,9 @@ try {
 		check("four at the table (last time two): the setup, the last board (6) still picked, free-for-all", v.seats[v.you] === self && v.seats.filter((id) => id.startsWith("bot_")).length === 3 && v.phase === "setup" && v.board === 6 && v.mode === "ffa", JSON.stringify({ seats: v.seats, phase: v.phase, board: v.board }));
 		await G.locator('.lu-setup button[data-board="4"]').click();
 		await G.waitForFunction(() => window.__game.handle.debug().board === 4, null, { timeout: TIMEOUT });
-		// Each seat's chip carries its token's own mark, not only a colour.
-		const glyphs = await G.evaluate(() => [...document.querySelectorAll(".lu-player svg")].map((s) => s.dataset.glyph));
-		check(`each seat's chip shows its token's own mark (${glyphs.join(", ")})`, glyphs.length === 4 && new Set(glyphs).size === 4 && glyphs.every(Boolean), JSON.stringify(glyphs));
+		// Colours alone tell the seats apart, no marks (Lokesh, 2026-12-08).
+		const glyphs = await G.evaluate(() => [...document.querySelectorAll(".lu-player svg")].map((s) => s.dataset.glyph ?? null));
+		check("each seat's chip is its colour alone, no mark", glyphs.length === 4 && glyphs.every((g) => g === null), JSON.stringify(glyphs));
 		await G.locator('.lu-setup button[data-mode="pairs"]').click();
 		await G.waitForFunction(() => window.__game.handle.debug().mode === "pairs", null, { timeout: TIMEOUT });
 		v = await debug(page);
