@@ -1036,8 +1036,8 @@ seat a shape or mark as well (each game's `debug()` reports `shapes`,
 - **Undercover** — played on one phone, no player colours: untouched.
 - In web-games (branch `player-colours`, its pin to move by PR): **Ludo**
   (yard, start, home column, tokens, the die's rim), **Five in a Row**
-  (marks, with their four shapes), **Snakes & Ladders** (tokens, with their
-  glyphs), **Bubble Rush** (free-for-all only, where a player's colour marks the
+  (marks, with their four shapes), **Snakes & Ladders** (tokens; colour
+  alone, like Ludo's — their glyphs came off 2026-12-08), **Bubble Rush** (free-for-all only, where a player's colour marks the
   scores beside their name; TEAMS keeps the sides' accent colours). Ludo's
   set-up screen redraws when a colour changes. Draw & Guess
   (inks) and Sudoku colour no players.
