@@ -16,6 +16,8 @@ function TicTacToe() {
 		const v = view();
 		if (!v || v.winner !== null) return "";
 		if (!v.you) return "SPECTATING";
+		// One phone, two people (a PERSON seat; "sameDevice": "open"): the mover by name.
+		if ((arcade.shared?.length ?? 0) > 1) return `${nameOf(v.turn === 1 ? v.x : v.o).toUpperCase()}'S TURN`;
 		return v.turn === v.you ? "YOUR TURN" : `${nameOf(v.turn === 1 ? v.x : v.o)} TO MOVE`;
 	};
 	return (

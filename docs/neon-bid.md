@@ -124,6 +124,21 @@ throws the gem away. That repeated every lot from about lot 4, in every 7–8
 seat game, until the 2026-11-14 fix. `test-neon-bid` now checks every table
 size from 2 to 8: most lots sell and no game stalls on ties.
 
+## People on one phone (2026-12-08)
+
+`"sameDevice": true`: at SINGLE PLAYER's quick table a bot seat can be a
+PERSON, someone beside the host (its member carries `local`, named "Player
+<n>"). The host's phone bids for each of them in turn, the one holding it
+first; after each bid, if someone here has still to bid, the shell's
+pass-the-phone cover goes up ("Pass to Player 2 — TAP WHEN READY",
+`arcade.cover`), and only after the tap does the panel show the next
+person's credits and an empty envelope — never the bid before. Their bids
+are committed on the host's phone as a bot's are (`submitFor`, opened with
+the bots'), and no bot bids for them. The next lot starts with whoever holds
+the phone. On a shared phone nobody is "You": the HUD says whose bid it is
+and the banners name the winner. `debug()` has `actor`, `here` and
+`passing`; `just test-same-device` plays it.
+
 ## Screens (390×844 first)
 
 - **Top:** the row of twelve gems (current one raised and pulsing; won gems

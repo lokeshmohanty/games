@@ -14,6 +14,23 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-08)
+
+**People on one phone in more games (2026-12-08, branch `same-device`, not
+pushed; web-games `same-device` too).** Lokesh: "in all games where possible
+allow same device player (bot/person/online)". Manifest `"sameDevice"` now
+takes `"open"` / `"private"` besides `true`: the platform plays the PERSON
+seats of a managed turn-based game (the host's phone acts for its seat on
+turn and is sent that seat's view, `view.seat` / `view.shared`), and
+`"private"` adds the pass-the-phone cover; any game may ask for the cover
+(`cover` request, `arcade.cover`). Flagged: Connect 4, all seven Tic Tac
+Toe lanes, Five in a Row, Ludo, Snakes & Ladders (`"open"`), Neon Bid
+(`true`, Layer 1: each local person bids behind the cover). Card games
+(29, Bridge, Rummy) come later, on `"private"` or the cover. PERSON and
+ONLINE still never share a table (tidyPeople) — **VERIFY with Lokesh**
+whether mixing them is wanted. The web-games pin moves after its PR merges.
+Suites: `just test-same-device` (new), test-managed's pass-game section.
+
 ## Now (2026-12-07)
 
 **Four games removed (2026-12-07, branch `remove-games`, not merged).**

@@ -1077,7 +1077,8 @@ try {
 		code: !!document.querySelector(".party-code-digits"),
 		roster: !!document.querySelector(".party-member"),
 	}));
-	check("a game page opens on two choices: SINGLE PLAYER, MULTI-PLAYER", choice.buttons.join() === "SINGLE PLAYER,MULTI-PLAYER", choice.buttons.join());
+	// Connect 4 seats a person beside you since 2026-12-08 ("sameDevice": "open").
+	check("a game page opens on two choices: SINGLE PLAYER / SAME DEVICE, MULTI-PLAYER", choice.buttons.join() === "SINGLE PLAYER / SAME DEVICE,MULTI-PLAYER", choice.buttons.join());
 	check("…with no party code or roster until friends are chosen", !choice.code && !choice.roster, JSON.stringify(choice));
 	await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click();
 	await page.locator("button", { hasText: "START GAME" }).first().waitFor({ timeout: TIMEOUT });
@@ -1775,11 +1776,12 @@ try {
 
 		// Fixed seats (Connect 4: 2 and 2) open on the table too (Lokesh,
 		// 2026-12-06): no stepper, only who plays the other seat — a bot, or
-		// a friend online (not a same-device game: no PERSON).
+		// someone beside you (PERSON, a same-device game since 2026-12-08), or
+		// a friend online.
 		await q.goto(url("?game=connect4&fresh=1&mode=bots"));
 		await q.locator(".quick-table").waitFor({ timeout: TIMEOUT });
 		t = await tableNow();
-		check("Connect 4 opens on the table: 2 players, no stepper, the other seat BOT or ONLINE", t.n === 2 && t.minus === undefined && (await q.locator(".quick-table .quick-step").count()) === 0 && t.seats[1].seg === "BOT,ONLINE", JSON.stringify({ n: t.n, seg: t.seats[1]?.seg }));
+		check("Connect 4 opens on the table: 2 players, no stepper, the other seat BOT, PERSON or ONLINE", t.n === 2 && t.minus === undefined && (await q.locator(".quick-table .quick-step").count()) === 0 && t.seats[1].seg === "BOT,PERSON,ONLINE", JSON.stringify({ n: t.n, seg: t.seats[1]?.seg }));
 		await q.locator(".quick-table button", { hasText: "START GAME" }).click();
 		await q.waitForFunction(() => window.__party?.game === "connect4", null, { timeout: TIMEOUT });
 		check("…START GAME plays it against one bot", (await q.evaluate(() => window.__party.room.getMembers().length)) === 2);

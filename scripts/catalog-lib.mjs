@@ -56,8 +56,9 @@ export function catalogEntries(files, root) {
 			players: m.players ?? null,
 			bots: m.bots !== false && m.kind !== "shared",
 			local: m.kind === "local",
-			// Bot seats may be people on the host's phone (the quick table's PERSON); omitted when not.
-			...(m.sameDevice === true && m.bots !== false ? { sameDevice: true } : {}),
+			// Bot seats may be people on the host's phone (the quick table's PERSON): true (the
+			// game plays them), "open" or "private" (the platform does); omitted when not.
+			...([true, "open", "private"].includes(m.sameDevice) && m.bots !== false ? { sameDevice: m.sameDevice } : {}),
 			kind: m.kind,
 			// No player colours, so no colour picker (lib/party.js hasColors); omitted when it has them.
 			...(m.colors === false || m.kind === "shared" ? { colors: false } : {}),

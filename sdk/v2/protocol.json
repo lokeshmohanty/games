@@ -283,6 +283,9 @@
           "$ref": "#/$defs/haptic"
         },
         {
+          "$ref": "#/$defs/cover"
+        },
+        {
           "$ref": "#/$defs/timer.open"
         },
         {
@@ -792,6 +795,44 @@
         }
       }
     },
+    "cover": {
+      "description": "Request, for a game with manifest `sameDevice` (people on the host's phone): the pass-the-phone cover, opaque over the game, \"Pass to <name>\" and TAP WHEN READY. Reply `{ tapped }` once they tap (true) or it is dropped (false). Without `id`, `name: null` drops the cover that is up. A managed game with `\"sameDevice\": \"private\"` gets it from the platform without asking.",
+      "type": "object",
+      "required": [
+        "v",
+        "t",
+        "name"
+      ],
+      "properties": {
+        "v": {
+          "const": 2
+        },
+        "t": {
+          "const": "cover"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 24
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who the phone goes to; null drops the cover."
+        },
+        "color": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "description": "Their seat's player colour, an index into the theme's `players`."
+        }
+      }
+    },
     "timer.open": {
       "description": "Every peer: open a round-and-phase clock (lib/rounds.js). The host's runs it; everyone hears `timer` events. Collecting phases end early once every seated player submitted; with `bots`, a bot seat's turn arrives as a `timer` `bot` event for the host to answer with `submitFor`.",
       "type": "object",
@@ -1114,7 +1155,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Services this shell answers: timer, wait, seal, haptic, bin."
+          "description": "Services this shell answers: timer, wait, seal, haptic, bin, cover."
         },
         "wasm": {
           "$ref": "#/$defs/json",
@@ -1505,7 +1546,7 @@
               },
               "local": {
                 "type": "boolean",
-                "description": "A bot seat a person on the host's phone plays (the quick table's PERSON); only for a game with manifest `sameDevice`."
+                "description": "A bot seat a person on the host's phone plays (the quick table's PERSON); only for a game with manifest `sameDevice`. Its `name` is then \"Player <n>\". With `sameDevice` \"open\" or \"private\" the platform plays it: no `bot` call, its turn is the host phone's, and the host's acts are applied by it while it is on turn."
               },
               "color": {
                 "type": "integer",
@@ -1610,7 +1651,7 @@
       }
     },
     "view": {
-      "description": "Layer 2: what this phone's player may see now (the rules' `view({ seat })`), in `state`. Sent only when it changed. `seq` numbers the views sent to this frame, for `idle`.",
+      "description": "Layer 2: what this phone's player may see now (the rules' `view({ seat })`), in `state`. Sent only when it changed. `seq` numbers the views sent to this frame, for `idle`. On a phone shared by people beside its player, the view of the seat it acts for now (`seat`).",
       "type": "object",
       "required": [
         "v",
@@ -1640,6 +1681,17 @@
             "maximum": 7
           },
           "description": "Each seat's player colour, an index into the theme's `players`, by id (docs/sdk-v2.md \"Seat colours\"). On every view, so a colour picked mid-game reaches the frame. Absent from an older shell."
+        },
+        "seat": {
+          "$ref": "#/$defs/memberId",
+          "description": "A phone that plays several seats (people on the host's phone, manifest `sameDevice` \"open\" or \"private\"): the seat this view is for, the one it acts for now. Absent otherwise."
+        },
+        "shared": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/memberId"
+          },
+          "description": "With `seat`: every seat this phone plays, its own player's among them, in seat order."
         }
       }
     },

@@ -42,6 +42,7 @@ const (
 	TypeToast          = "toast"
 	TypeAsk            = "ask"
 	TypeHaptic         = "haptic"
+	TypeCover          = "cover"
 	TypeTimerOpen      = "timer.open"
 	TypeTimerDo        = "timer.do"
 	TypeWaitTurn       = "wait.turn"
@@ -93,6 +94,7 @@ var ToShellTypes = [...]string{
 	TypeToast,
 	TypeAsk,
 	TypeHaptic,
+	TypeCover,
 	TypeTimerOpen,
 	TypeTimerDo,
 	TypeWaitTurn,
@@ -574,6 +576,24 @@ type Haptic struct {
 	Ms HapticMs `json:"ms"`
 }
 
+// Cover: `cover`, frame to shell. Request, for a game with manifest
+// `sameDevice` (people on the host's phone): the pass-the-phone cover, opaque
+// over the game, "Pass to <name>" and TAP WHEN READY. Reply `{ tapped }` once
+// they tap (true) or it is dropped (false). Without `id`, `name: null` drops
+// the cover that is up. A managed game with `"sameDevice": "private"` gets it
+// from the platform without asking.
+type Cover struct {
+	// Version.
+	V int `json:"v"`
+	// TypeCover.
+	T  string `json:"t"`
+	ID *ID    `json:"id,omitempty"`
+	// Who the phone goes to; null drops the cover.
+	Name *string `json:"name"`
+	// Their seat's player colour, an index into the theme's `players`. 0..7.
+	Color *int `json:"color,omitempty"`
+}
+
 // TimerOpen: `timer.open`, frame to shell. Every peer: open a round-and-phase
 // clock (lib/rounds.js). The host's runs it; everyone hears `timer` events.
 // Collecting phases end early once every seated player submitted; with `bots`,
@@ -738,7 +758,7 @@ type Init struct {
 	// What `session.set` kept.
 	Session map[string]string `json:"session"`
 	Theme   Theme             `json:"theme"`
-	// Services this shell answers: timer, wait, seal, haptic, bin.
+	// Services this shell answers: timer, wait, seal, haptic, bin, cover.
 	Features []string `json:"features"`
 	// With manifest `runtime: "wasm"`: the module's bytes, an ArrayBuffer, fetched
 	// while the frame was built (sdk/v2/runtime.js also puts it on `arcade.wasm`).
@@ -962,7 +982,10 @@ type RulesCallSeatsItem struct {
 	Team *string  `json:"team,omitempty"`
 	Bot  bool     `json:"bot"`
 	// A bot seat a person on the host's phone plays (the quick table's PERSON);
-	// only for a game with manifest `sameDevice`.
+	// only for a game with manifest `sameDevice`. Its `name` is then "Player <n>".
+	// With `sameDevice` "open" or "private" the platform plays it: no `bot` call,
+	// its turn is the host phone's, and the host's acts are applied by it while it
+	// is on turn.
 	Local *bool `json:"local,omitempty"`
 	// init: the seat's player colour, an index into the theme's `players`
 	// (docs/sdk-v2.md "Seat colours"). Absent from an older shell. 0..7.
@@ -1027,7 +1050,8 @@ type Rules struct {
 
 // View: `view`, shell to frame. Layer 2: what this phone's player may see now
 // (the rules' `view({ seat })`), in `state`. Sent only when it changed. `seq`
-// numbers the views sent to this frame, for `idle`.
+// numbers the views sent to this frame, for `idle`. On a phone shared by people
+// beside its player, the view of the seat it acts for now (`seat`).
 type View struct {
 	// Version.
 	V int `json:"v"`
@@ -1042,6 +1066,13 @@ type View struct {
 	// (docs/sdk-v2.md "Seat colours"). On every view, so a colour picked mid-game
 	// reaches the frame. Absent from an older shell.
 	Colors map[string]int `json:"colors,omitempty"`
+	// A phone that plays several seats (people on the host's phone, manifest
+	// `sameDevice` "open" or "private"): the seat this view is for, the one it
+	// acts for now. Absent otherwise.
+	Seat *MemberID `json:"seat,omitempty"`
+	// With `seat`: every seat this phone plays, its own player's among them, in
+	// seat order.
+	Shared []MemberID `json:"shared,omitempty"`
 }
 
 // Rejected: `rejected`, shell to frame. Layer 2: the host's rules refused this
@@ -1183,6 +1214,8 @@ func DecodeToShell(b []byte) (any, error) {
 		m = &Ask{}
 	case TypeHaptic:
 		m = &Haptic{}
+	case TypeCover:
+		m = &Cover{}
 	case TypeTimerOpen:
 		m = &TimerOpen{}
 	case TypeTimerDo:

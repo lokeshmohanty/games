@@ -29,6 +29,10 @@
 //   1b. Who starts (scripts/fixtures/turns-game, three seats): `first` in
 //      init is the next seat on every PLAY AGAIN, and the heir carries the
 //      rotation on after the host leaves mid-series.
+//   4c. People on the host's phone (scripts/fixtures/pass-game, "sameDevice":
+//      "private"): the PERSON seat named and `local` in init, never a bot's;
+//      the host's phone acts and is shown as the seat on turn; the pass
+//      cover between people, opaque, and a game's own `cover` request.
 //   5. The end card waits for the last move's replay (Neon Fission, whose
 //      frame says `idle`): held while the winning chain plays, at once on a
 //      tap, at most HOLD_MS when the frame goes quiet, at once under reduced
@@ -732,6 +736,110 @@ try {
 		await P.collect();
 		await P.context.close();
 		fx4.stop();
+	}
+
+	// ---------------------------------------------------------------- 4c
+	console.log("\nmanaged: people on the host's phone, played by the platform (scripts/fixtures/pass-game)");
+	// "sameDevice": "private" (docs/sdk-v2.md "People on the host's phone"):
+	// a PERSON seat is a bot id no bot plays; the host's phone acts for the
+	// seat of its own on turn and shows that seat's view, and between two
+	// people it puts up the pass cover. A sealed phase (everyone on turn at
+	// once) then turns, host / bot / person.
+	{
+		const fx6 = await devServer("scripts/fixtures", 5196, "pass-game");
+		const P = await party(fx6.base, 1);
+		const [pp] = P.pages;
+		for (const n of [1, 2]) {
+			await pp.locator("button", { hasText: "ADD BOT" }).first().click({ timeout: TIMEOUT });
+			await pp.locator(".party-member").nth(n).waitFor({ timeout: TIMEOUT });
+		}
+		await pp.locator(".party-member").nth(2).locator(".party-person").click({ timeout: TIMEOUT });
+		await pp.waitForFunction(() => window.__party.room.getMembers()[2].local === true, null, { timeout: TIMEOUT });
+		await pp.evaluate(() => {
+			const r = window.__party.room;
+			for (const m of r.getMembers()) r.setTeam(m.id, "A");
+		});
+		const [me, bot, person] = await pp.evaluate(() => window.__party.room.getMembers().map((m) => m.id));
+		const myName = await pp.evaluate(() => window.__party.room.getMembers()[0].name);
+		await pp.locator(".party-game", { hasText: "PASS CHECK" }).first().click({ timeout: TIMEOUT });
+		const pf = await gameFrame(pp, TIMEOUT);
+		const rules = () => pf.evaluate(() => window.rules());
+		const views = () => pf.evaluate(() => window.views);
+		await viewUntil(pf, (v) => v.phase === "seal");
+		const r0 = await rules();
+		const seat = (id) => r0.seats.find((p) => p.id === id);
+		check("the PERSON seat is in init with `local` and named as the table names it (Player 3); the bot is not local", seat(person)?.local === true && seat(person)?.name === "Player 3" && seat(bot)?.bot === true && !seat(bot)?.local, r0.seats);
+		const v0 = await views();
+		check("…the frame's first view is the host's own, and says whose it is: seat and shared", v0.at(-1)?.state.you === me && v0.at(-1)?.seat === me && JSON.stringify(v0.at(-1)?.shared) === JSON.stringify([me, person]), v0.at(-1));
+		check("…and no cover while the host holds the phone", (await pp.locator(".pass-cover").count()) === 0);
+
+		// The sealed phase: the host seals, then the cover for Player 3.
+		await pf.evaluate(() => window.arcade.act({ t: "seal", n: 41 }));
+		const cover = pp.locator(".pass-cover");
+		await cover.waitFor({ timeout: TIMEOUT });
+		const said = (await cover.textContent()).replace(/\s+/g, " ");
+		check("after the host seals, the pass cover: \"Pass to Player 3\", TAP WHEN READY", said.includes("Pass to Player 3") && said.includes("TAP WHEN READY"), said);
+		const geo = await pp.evaluate(() => {
+			const c = document.querySelector(".pass-cover").getBoundingClientRect();
+			const f = document.querySelector(".game-frame").getBoundingClientRect();
+			const bg = getComputedStyle(document.querySelector(".pass-cover")).backgroundColor;
+			return { covers: c.left <= f.left && c.top <= f.top && c.right >= f.right && c.bottom >= f.bottom, bg, top: document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2)?.closest(".pass-cover") != null };
+		});
+		check("…opaque, over the whole frame", geo.covers && geo.top && !/rgba\(.*, 0(\.\d+)?\)$|transparent/.test(geo.bg), geo);
+		await pp.waitForTimeout(1500); // the bot seals meanwhile
+		const under = await views();
+		check("…under it the frame still shows the host's view, and no view before the tap carried the person's", under.at(-1)?.state.you === me && under.every((v) => v.state.you !== person && v.seat !== person), under.map((v) => [v.state.you, v.seat]));
+		const blocked = await pf.evaluate(() => window.arcade.act({ t: "seal", n: 99 })).then(() => pp.waitForTimeout(600)).then(rules);
+		check("…and an act from under the cover is not applied for anyone", blocked.applied.filter((a) => a.by !== bot).length === 1, blocked.applied);
+		await cover.click();
+		const vp = await viewUntil(pf, (v) => v.you === person);
+		const last = (await views()).at(-1);
+		check("a tap on the cover: the frame's view is the person's (seat, shared), their secret not yet set", vp?.you === person && vp.mine === null && last.seat === person && JSON.stringify(last.shared) === JSON.stringify([me, person]), last);
+		await pf.evaluate(() => window.arcade.act({ t: "seal", n: 5 }));
+		await viewUntil(pf, (v) => v.phase === "turns");
+		const r1 = await rules();
+		check("…the host's act is applied by the person's seat; the bot sealed its own", r1.secret[person] === 5 && r1.secret[me] === 41 && r1.secret[bot] === 7 && r1.applied.some((a) => a.by === person && a.t === "seal"), { secret: r1.secret, applied: r1.applied });
+
+		// Turns: host, bot, person. The cover goes up for each change of hands, never for the bot.
+		const covers = [];
+		for (let k = 0; k < 12; k++) {
+			const now = await rules();
+			if (now.order.some((id) => now.score[id] >= 3)) break;
+			const at = now.order[now.at];
+			if (at === bot) {
+				check(`…no cover on the bot's turn (${k})`, (await pp.locator(".pass-cover").count()) === 0);
+				await pf.waitForFunction((n) => window.rules().applied.length > n, now.applied.length, { timeout: TIMEOUT });
+				continue;
+			}
+			// Host and person alternate here (the bot between): every one of their turns changes hands.
+			await pp.locator(".pass-cover").waitFor({ timeout: TIMEOUT });
+			covers.push((await pp.locator(".pass-cover strong").textContent()).trim());
+			await pp.locator(".pass-cover").click();
+			await viewUntil(pf, (v) => v.you === at);
+			await pf.evaluate(() => window.arcade.act({ t: "step" }));
+			await pf.waitForFunction((n) => window.rules().applied.length > n, now.applied.length, { timeout: TIMEOUT });
+		}
+		const r2 = await rules();
+		const steps = r2.applied.filter((a) => a.t === "step").map((a) => a.by);
+		check("the turns play to the end, each seat stepping as itself", r2.score[me] === 3 && steps.includes(person) && steps.includes(bot) && steps.every((id, i) => id === r2.order[i % 3]), steps);
+		check("…with the cover at each change of hands, by name (the host's, then Player 3's)", covers.length >= 4 && covers.every((c, i) => c === (i % 2 ? "Player 3" : myName)), covers);
+		check("…no bot was ever asked to play the person's seat", !r2.asked[person] && r2.asked[bot] >= 3, r2.asked);
+		const end = await cardText(pp);
+		check("the end card names the winner, not YOU WIN, on a shared phone", !!end && end === `${myName.toUpperCase()} WINS`, end);
+
+		// The frame's own request (a Layer 1 game's way): cover, then tap; cover, then uncover.
+		await pp.locator(".managed-over button", { hasText: "SEE THE BOARD" }).click().catch(() => {});
+		const tapped = pf.evaluate(() => window.arcade.cover("Player 9", { color: 2 }));
+		await pp.locator(".pass-cover", { hasText: "Player 9" }).waitFor({ timeout: TIMEOUT });
+		await pp.locator(".pass-cover").click();
+		check("a game's own cover request: \"Pass to Player 9\", and the tap answers true", (await tapped) === true);
+		const dropped = pf.evaluate(() => window.arcade.cover("Player 8"));
+		await pp.locator(".pass-cover", { hasText: "Player 8" }).waitFor({ timeout: TIMEOUT });
+		await pf.evaluate(() => window.arcade.uncover());
+		check("…and uncover drops it, answering false", (await dropped) === false && (await pp.locator(".pass-cover").count()) === 0);
+		await P.collect();
+		await P.context.close();
+		fx6.stop();
 	}
 
 	// ---------------------------------------------------------------- 5

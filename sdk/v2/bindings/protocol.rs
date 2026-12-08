@@ -369,6 +369,23 @@ pub struct Haptic {
     pub ms: HapticMs,
 }
 
+/// `cover`, frame to shell. Request, for a game with manifest `sameDevice` (people on the host's
+/// phone): the pass-the-phone cover, opaque over the game, "Pass to <name>" and TAP WHEN READY.
+/// Reply `{ tapped }` once they tap (true) or it is dropped (false). Without `id`, `name: null`
+/// drops the cover that is up. A managed game with `"sameDevice": "private"` gets it from the
+/// platform without asking.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Cover {
+    pub v: V2,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub id: Option<Id>,
+    /// Who the phone goes to; null drops the cover.
+    pub name: Option<String>,
+    /// Their seat's player colour, an index into the theme's `players`. 0..7.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub color: Option<i64>,
+}
+
 /// `timer.open`, frame to shell. Every peer: open a round-and-phase clock (lib/rounds.js). The
 /// host's runs it; everyone hears `timer` events. Collecting phases end early once every seated
 /// player submitted; with `bots`, a bot seat's turn arrives as a `timer` `bot` event for the host
@@ -518,7 +535,7 @@ pub struct Init {
     /// What `session.set` kept.
     pub session: BTreeMap<String, String>,
     pub theme: Theme,
-    /// Services this shell answers: timer, wait, seal, haptic, bin.
+    /// Services this shell answers: timer, wait, seal, haptic, bin, cover.
     pub features: Vec<String>,
     /// With manifest `runtime: "wasm"`: the module's bytes, an ArrayBuffer, fetched while the frame
     /// was built (sdk/v2/runtime.js also puts it on `arcade.wasm`). May carry ArrayBuffers (see
@@ -724,7 +741,9 @@ pub struct RulesCallSeatsItem {
     pub team: Option<String>,
     pub bot: bool,
     /// A bot seat a person on the host's phone plays (the quick table's PERSON); only for a game
-    /// with manifest `sameDevice`.
+    /// with manifest `sameDevice`. Its `name` is then "Player <n>". With `sameDevice` "open" or
+    /// "private" the platform plays it: no `bot` call, its turn is the host phone's, and the host's
+    /// acts are applied by it while it is on turn.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub local: Option<bool>,
     /// init: the seat's player colour, an index into the theme's `players` (docs/sdk-v2.md "Seat
@@ -800,7 +819,8 @@ pub struct Rules {
 
 /// `view`, shell to frame. Layer 2: what this phone's player may see now (the rules' `view({ seat
 /// })`), in `state`. Sent only when it changed. `seq` numbers the views sent to this frame, for
-/// `idle`.
+/// `idle`. On a phone shared by people beside its player, the view of the seat it acts for now
+/// (`seat`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct View {
     pub v: V2,
@@ -815,6 +835,13 @@ pub struct View {
     /// older shell.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub colors: Option<BTreeMap<String, i64>>,
+    /// A phone that plays several seats (people on the host's phone, manifest `sameDevice` "open"
+    /// or "private"): the seat this view is for, the one it acts for now. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub seat: Option<MemberId>,
+    /// With `seat`: every seat this phone plays, its own player's among them, in seat order.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub shared: Option<Vec<MemberId>>,
 }
 
 /// `rejected`, shell to frame. Layer 2: the host's rules refused this player's `act`.
@@ -930,6 +957,8 @@ pub enum ToShell {
     Ask(Ask),
     #[serde(rename = "haptic")]
     Haptic(Haptic),
+    #[serde(rename = "cover")]
+    Cover(Cover),
     #[serde(rename = "timer.open")]
     TimerOpen(TimerOpen),
     #[serde(rename = "timer.do")]
@@ -1029,6 +1058,7 @@ pub const TO_SHELL: &[&str] = &[
     "toast",
     "ask",
     "haptic",
+    "cover",
     "timer.open",
     "timer.do",
     "wait.turn",

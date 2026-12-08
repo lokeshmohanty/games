@@ -29,9 +29,13 @@
 //   arcade.settings                       { sound, haptics }: the player's switches, kept current
 //   arcade.setSettings({ sound })         ask the page to change them (a game's own 🔊)
 //   arcade.haptic(ms)                     a buzz (ms, or a pattern), unless vibration is off
+//   await arcade.cover(name, { color })   people on one phone: "Pass to <name>" over the
+//                                         game until they tap (true); arcade.uncover() drops it
 //
 // Layer 2, managed state: `arcade.managed(rules)`, `arcade.act(a)`,
-// `arcade.input(i)`, `arcade.on("view", …)`, `arcade.idle()`, and
+// `arcade.input(i)`, `arcade.on("view", …)`, `arcade.idle()`, `arcade.seat`
+// and `arcade.shared` (a phone that plays several seats: whose view it shows,
+// and all of them; docs/sdk-v2.md "People on the host's phone"), and
 // data-arcade-* bindings for a game written as markup (lib/sdk-managed.js
 // runs the rest).
 //
@@ -107,6 +111,9 @@
 				break;
 			case "view":
 				if (m.colors && typeof m.colors === "object") Object.assign(arcade.colors, m.colors);
+				// A phone shared by people beside its player: whose view this is, and every seat it plays.
+				arcade.seat = typeof m.seat === "string" ? m.seat : null;
+				arcade.shared = Array.isArray(m.shared) ? m.shared : [];
 				break;
 			case "theme.set":
 				applyTheme(m.theme);
@@ -196,6 +203,19 @@
 		toast: (text, kind = "") => post({ t: "toast", text: String(text).slice(0, 200), kind }),
 		setSettings: (patch) => post({ t: "settings.change", settings: { ...patch } }),
 		haptic: (ms) => arcade.settings.haptics !== false && post({ t: "haptic", ms }),
+		/**
+		 * The pass-the-phone cover (a game with manifest "sameDevice"): "Pass
+		 * to <name>" over the game, opaque, until they tap — true then, false
+		 * if it was dropped first. `color`: their seat's, an index into
+		 * theme.players. A managed "private" game gets it without asking.
+		 */
+		cover: (name, { color } = {}) =>
+			arcade.request("cover", { name: String(name).slice(0, 24), ...(Number.isInteger(color) ? { color } : {}) }).then((r) => r?.tapped === true),
+		uncover: () => post({ t: "cover", name: null }),
+		/** A managed view's seat on a phone that plays several (`view.seat`); null otherwise. */
+		seat: null,
+		/** Every seat a shared phone plays, its player's among them (`view.shared`); [] otherwise. */
+		shared: [],
 		channel(ch, onMessage) {
 			post({ t: "listen", ch });
 			const off = arcade.on("msg", (m) => m.ch === ch && onMessage?.(m.d, m.from));

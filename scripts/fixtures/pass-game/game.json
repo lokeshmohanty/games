@@ -1,0 +1,17 @@
+{
+  "sdk": 2,
+  "id": "pass-game",
+  "name": "PASS CHECK",
+  "blurb": "A fixture for scripts/test-managed.mjs: people on the host's phone, a sealed phase and a turn phase.",
+  "entry": "index.html",
+  "kind": "ffa",
+  "tags": ["test"],
+  "shape": "free",
+  "seats": { "min": 2, "max": 4 },
+  "bots": true,
+  "sameDevice": "private",
+  "state": "managed",
+  "license": "MIT",
+  "author": "lokeshmohanty",
+  "repo": "https://github.com/lokeshmohanty/games"
+}

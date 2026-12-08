@@ -248,6 +248,8 @@
 	background: var(--accent); box-shadow: 0 0 6px var(--accent-glow); }
 .nb-table th.hot { box-shadow: inset 0 -3px 0 var(--accent); }
 .g-hud .nb-hot-says { color: var(--ink); text-shadow: none; }
+/* A shared phone: whose envelope the panel is (people beside the host, "sameDevice"). */
+.g-hud .nb-whose { color: var(--ink); font-weight: bold; text-shadow: none; }
 
 /* The setup (friends' first game), and the end's "Next game · CHANGE". */
 .nb-setup-title { margin: 8px 0 0; font-family: var(--font-display); font-size: 1.4rem; letter-spacing: 0.06em; color: var(--accent); }
