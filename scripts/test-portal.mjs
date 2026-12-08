@@ -991,6 +991,9 @@ console.log("\nportal: My Games · All Games");
 					h1: box(document.querySelector("h1")),
 				};
 			});
+		// The check is which tab is lit, not how soon: a CI runner sampled an
+		// empty document here more than once (2026-12-03, -07, -08).
+		await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
 		const first = await frame();
 		await pg.unroute(/\/app\/[^/]+\.js(\?|$)/);
 		await pg.goto(site.url("index.html"));
