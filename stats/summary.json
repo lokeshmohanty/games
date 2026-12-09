@@ -1,5 +1,5 @@
 {
- "at": "2026-12-09T09:07:15.748Z",
+ "at": "2026-12-09T10:07:15.638Z",
  "games": {
   "neon-survival-mp": {
    "played": 186
@@ -14,7 +14,7 @@
    "played": 2
   },
   "neon-bid": {
-   "played": 22
+   "played": 26
   },
   "lokeshmohanty/draw-guess": {
    "played": 2
@@ -35,15 +35,18 @@
    "played": 8
   },
   "tic-tac-toe-js": {
-   "played": 6
+   "played": 7
   },
   "lokeshmohanty/bubble-rush": {
    "played": 4
   },
   "lokeshmohanty/five-in-a-row": {
-   "played": 3
+   "played": 5
   },
   "lokeshmohanty/glowdown": {
+   "played": 1
+  },
+  "lokeshmohanty/ludo": {
    "played": 1
   }
  }
