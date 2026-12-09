@@ -14,6 +14,19 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-09)
+
+**Joins that hang when changing parties (branch `fix-join-stuck`, not
+pushed).** Lokesh: "some times joining a party gets stuck … primarily in
+mobile phones (especially when changing parties)". Cause reproduced: a
+party link opened in a new tab beside the old party's tab ended on "open in
+another tab" with only a way back into the OLD party. Fixed (JOIN PARTY
+<code> HERE; the old tab leaves or, frozen, is hung up on), plus RETRY on a
+first code join nobody answered, UPDATE for an older build, a JOINING screen
+while an old seat is released, and a bounded IndexedDB open. Details and
+verdicts: docs/room-server.md "A link to ANOTHER party offers that party";
+test-worker 16. iOS IndexedDB hang: VERIFY on a real iPhone.
+
 ## Now (2026-12-08)
 
 **People on one phone in more games (2026-12-08, branch `same-device`, not
