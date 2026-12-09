@@ -18,7 +18,11 @@
  *   - a hidden-information game (Neon Bid's sealed bids) puts up the pass
  *     cover between two people, every lot, never for a bot, and the next
  *     person's envelope starts empty;
- *   - the cover's taps are 44px and its text 12px at 390x844 and 354x696.
+ *   - the cover's taps are 44px and its text 12px at 390x844 and 354x696;
+ *   - the card games (29, Bridge, Rummy) pass the phone behind the cover too:
+ *     after each tap the hand on screen is the new holder's alone, 29's
+ *     hidden trump stays the bidder's, a person beside you can declare at
+ *     Bridge and play the dummy, and Rummy's draw and discard are one turn.
  *
  * Screenshots (390x844) go to $NEON_SHOTS when it is set.
  */
@@ -349,6 +353,161 @@ try {
 			"ludo-same-device-turn.png",
 		);
 		check("ludo: …the status names whose roll it is, never \"YOUR ROLL\"", hud.length && hud.every((h) => !/YOUR ROLL/.test(h)), hud);
+	}
+
+	// ------------------------------------------------- the card games
+	/**
+	 * 29, Bridge and Rummy (lokeshmohanty/card-games, "sameDevice": "private"):
+	 * you and a person beside you, bots in the other seats, on one phone. The
+	 * platform's cover goes up each time the phone passes between the two;
+	 * after the tap the frame holds the next person's view, and no card of the
+	 * last person's hand may be left in it. `act(F, v)` plays the seat on turn
+	 * through the game's own controls (or arcade.act); `extra(F, before, after)`
+	 * runs after each pass for the game's own checks. Stops after `passes`.
+	 */
+	async function cardsOnePhone(id, n, person, passes, act, { extra = null, shotName = null, onTurn = null } = {}) {
+		await table(page, `lokeshmohanty/${id}`, n, [person]);
+		const F = await start(page);
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		const all = await members(page);
+		const turns = [];
+		const covers = [];
+		const leaks = [];
+		const status = new Set();
+		const handSel = ".tn-hand [data-card], .br-hand-cards [data-card], .br-hand [data-card], .rm-hand [data-card]";
+		const end = Date.now() + 180_000;
+		while (covers.length < passes && Date.now() < end) {
+			if (await page.locator(".pass-cover").count()) {
+				const was = await debug(F);
+				const said = (await page.locator(".pass-cover").textContent()).replace(/\s+/g, " ");
+				if (!covers.length && shotName) await shot(page, `${shotName}-cover.png`);
+				await page.locator(".pass-cover").click();
+				await F.waitForFunction((s) => window.__game.handle.debug().seat !== s, was.seat, { timeout: TIMEOUT }).catch(() => {});
+				await page.locator(".pass-cover").waitFor({ state: "detached", timeout: TIMEOUT }).catch(() => {});
+				await sleep(300);
+				const now = await debug(F);
+				const dom = await F.evaluate((q) => [...document.querySelectorAll(q)].map((e) => Number(e.dataset.card)), handSel);
+				const left = was.cards.filter((c) => dom.includes(c) && !now.cards.includes(c));
+				if (left.length) leaks.push({ from: was.you, to: now.you, left });
+				covers.push({ said, from: was.you, to: now.you, mine: dom.length > 0 && dom.every((c) => now.cards.includes(c) || c === -1) });
+				if (extra) await extra(F, was, now);
+				continue;
+			}
+			const v = await debug(F);
+			if (v.myTurn ?? v.myMove) {
+				turns.push(v.you);
+				status.add(await F.evaluate(() => document.querySelector("[role=status]")?.textContent ?? ""));
+				if (onTurn) await onTurn(F, v, turns.length);
+				await act(F, v);
+				await sleep(350);
+			} else await sleep(150);
+		}
+		await page.emulateMedia({ reducedMotion: null });
+		const d = await debug(F);
+		const seen = new Set(turns);
+		check(`${id}: ${turns.length} turns on one phone, by you and Player ${person + 1} (bots between)`, seen.has(0) && seen.has(person) && [...seen].every((s) => s === 0 || s === person), { turns });
+		check(`${id}: …the person's seat is the one the table marked, not counted a bot by the game`, all[person]?.local === true && d.bots[person] === false && d.shared?.length === 2, { local: all[person], bots: d.bots, shared: d.shared });
+		check(`${id}: …the cover between them each time the phone passed (${covers.length}), naming who to pass to`, covers.length >= passes && covers.every((c) => /Pass to .+TAP WHEN READY/.test(c.said) && c.from !== c.to), covers);
+		check(`${id}: …after each tap, the hand on screen is the new holder's own`, covers.every((c) => c.mine), covers);
+		check(`${id}: …and no card of the last person's hand is left in it`, leaks.length === 0, leaks);
+		check(`${id}: …the status names the seat acting, never "YOUR …"`, status.size > 0 && [...status].every((t) => !/YOUR (TURN|BID|CALL|CARD)/.test(t)), [...status]);
+		return { F, d, covers };
+	}
+
+	if (pinned("twenty-nine")) {
+		console.log("\nsame device: 29, you and a person beside you (partners), two bots: the cover, and the hidden trump");
+		const secrets = [];
+		await cardsOnePhone(
+			"twenty-nine",
+			4,
+			2,
+			5,
+			(F, v) =>
+				v.phase === "bid"
+					? F.evaluate((m) => document.querySelector(m ? ".tn-bids .tn-btn" : ".tn-bids .tn-btn:last-child")?.click(), v.mustBid)
+					: v.phase === "trump"
+						? F.evaluate(() => document.querySelector(".tn-card")?.click())
+						: F.evaluate((c) => document.querySelector(`.tn-card[data-card="${c}"]`)?.click(), v.legal[0]),
+			{
+				shotName: "twenty-nine",
+				// The bidder's trump is theirs alone: passed to anyone else here, the badge is face down.
+				extra: async (F, was, now) => {
+					if (now.phase !== "play" || now.revealed || now.bidder < 0) return;
+					const badge = await F.evaluate(() => document.querySelector(".tn-trump")?.dataset.trump ?? null);
+					secrets.push({ to: now.you, bidder: now.bidder, badge, aside: now.aside });
+				},
+			},
+		);
+		const others = secrets.filter((x) => x.to !== x.bidder);
+		check("29: …the trump stays the bidder's: passed to another person here, the badge is face down and no card laid aside is shown", others.every((x) => x.badge === "hidden" && (x.aside === null || x.aside === -1)), secrets);
+	}
+
+	if (pinned("bridge")) {
+		console.log("\nsame device: Bridge, you and a person beside you (East), two bots: the cover, a local declarer playing the dummy");
+		let bid = false;
+		const dummyTurns = [];
+		const afterPass = [];
+		await cardsOnePhone(
+			"bridge",
+			4,
+			1,
+			6,
+			async (F, v) => {
+				if (v.phase === "auction") {
+					// The person beside you declares: 7NT on their first call, everyone else passes.
+					if (v.you === 1 && !bid) {
+						bid = true;
+						return F.evaluate(() => window.arcade.act({ bid: { level: 7, strain: "nt" } }));
+					}
+					return F.evaluate(() => document.querySelector('.br-btn[data-call="pass"]')?.click());
+				}
+				if (v.phase === "play") return F.evaluate((c) => document.querySelector(`.br-card[data-card="${c}"]`)?.click(), v.legal[0]);
+			},
+			{
+				shotName: "bridge",
+				onTurn: async (F, v) => {
+					if (v.phase === "play" && v.playFrom === v.dummy && v.dummy !== v.you) {
+						dummyTurns.push({ you: v.you, declarer: v.declarer, shown: await F.evaluate(() => !document.querySelector(".br-dummy").hidden) });
+						if (dummyTurns.length === 1) await shot(page, "bridge-local-declarer-dummy.png");
+					}
+				},
+				extra: async (F, was, now) => {
+					if (now.phase !== "play" || !Array.isArray(now.dummyCards)) return;
+					const row = await F.evaluate(() => [...document.querySelectorAll(".br-dummy [data-card]")].map((e) => Number(e.dataset.card)));
+					afterPass.push({ to: now.you, declarer: now.declarer, dummyRow: row.length && row.every((c) => now.dummyCards.includes(c)), declarerHidden: now.you === now.declarer || !was.cards.some((c) => row.includes(c)) });
+				},
+			},
+		);
+		check("Bridge: the person beside you declared, and played the dummy from their own view (the dummy row on screen)", dummyTurns.length > 0 && dummyTurns.every((t) => t.you === 1 && t.declarer === 1 && t.shown), dummyTurns);
+		check("Bridge: …passed back to you in the play, the dummy is face up for you too, the declarer's own hand not", afterPass.length > 0 && afterPass.every((x) => x.dummyRow && x.declarerHidden), afterPass);
+	}
+
+	if (pinned("rummy")) {
+		console.log("\nsame device: Rummy, you, a person beside you and a bot: draw and discard, the cover between you");
+		const draws = [];
+		await cardsOnePhone(
+			"rummy",
+			3,
+			1,
+			4,
+			async (F, v) => {
+				if (!v.drawn) {
+					await F.evaluate(() => document.querySelector("#rm-stock").click());
+					const after = await F.waitForFunction((n) => {
+						const d = window.__game.handle.debug();
+						return d.drawn && d.cards.length > n && d;
+					}, v.cards.length, { timeout: TIMEOUT }).then((h) => h.jsonValue(), () => null);
+					draws.push({ you: v.you, kept: after?.you === v.you && after?.turn === v.you, cover: await page.locator(".pass-cover").count() });
+					if (draws.length === 2) await shot(page, "rummy-local-draw.png");
+					return;
+				}
+				const c = v.cards.at(-1);
+				await F.evaluate((c) => document.querySelector(`.rm-card[data-card="${c}"]`)?.click(), c);
+				await F.evaluate(() => [...document.querySelectorAll(".rm-btn")].find((b) => b.textContent === "DISCARD")?.click());
+			},
+			{ shotName: "rummy" },
+		);
+		check("Rummy: each person's draw stays theirs to discard: no cover, no bot move between their draw and their discard", draws.some((x) => x.you === 1) && draws.every((x) => x.kept && x.cover === 0), draws);
 	}
 } catch (err) {
 	check("the run completes", false, err.stack?.split("\n").slice(0, 4).join(" ") ?? String(err));
