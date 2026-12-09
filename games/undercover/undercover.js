@@ -200,6 +200,34 @@
 		};
 	}
 
+	// What each word means (meanings.js): for a player who does not know
+	// theirs (Lokesh, 2026-12-08). `{ word: [meaning, emoji?] }`.
+	const MEANINGS = window.undercoverMeanings ?? {};
+	/** A word's meaning and its emoji ("" where none is clear): `{ text, emoji }`, or null (the blank's word). */
+	const meaningOf = (word) => {
+		const m = word != null ? MEANINGS[word] : null;
+		return m ? { text: m[0], emoji: m[1] ?? "" } : null;
+	};
+
+	/**
+	 * NEW WORDS (Lokesh, 2026-12-08): somebody did not know their word, before
+	 * the first clue. The same table — the same undercovers, the same blank —
+	 * on a fresh pair, its halves flipped at random again.
+	 */
+	function reword(deal, pair, rng = Math.random) {
+		const flip = rng() < 0.5;
+		const civilianWord = flip ? pair.words[0] : pair.words[1];
+		const spyWord = flip ? pair.words[1] : pair.words[0];
+		return {
+			...deal,
+			civilianWord,
+			spyWord,
+			category: labelOf(pair.category),
+			level: pair.level,
+			players: deal.players.map((p) => ({ ...p, word: p.role === "civilian" ? civilianWord : p.role === "spy" ? spyWord : null })),
+		};
+	}
+
 	/**
 	 * Who has won, if anybody has. `null` means play on.
 	 *
@@ -219,7 +247,7 @@
 	// The rules on their own, for scripts/test-undercover.mjs.
 	window.undercoverRules = {
 		PAIRS, CATEGORIES, SIMPLE, LEVELS, MIN_PLAYERS, MAX_PLAYERS, POINTS, defaultSpies, maxOthers, maxSpies, blankAllowed,
-		shuffle, pairPool, pairKey, drawPair, dealRoles, winner, handPoints, wordChoice, playerChoice,
+		shuffle, pairPool, pairKey, drawPair, dealRoles, winner, handPoints, wordChoice, playerChoice, MEANINGS, meaningOf, reword,
 	};
 })();
 
@@ -234,7 +262,7 @@ if (window.arcade) arcade.init.then(mountUndercover);
 function mountUndercover(init) {
 	const {
 		CATEGORIES, SIMPLE, LEVELS, MIN_PLAYERS, MAX_PLAYERS, maxSpies, blankAllowed, shuffle, pairPool, pairKey, drawPair,
-		dealRoles, winner, handPoints, wordChoice, playerChoice,
+		dealRoles, winner, handPoints, wordChoice, playerChoice, meaningOf, reword,
 	} = window.undercoverRules;
 
 	const el = (tag, className, text) => {
@@ -292,6 +320,17 @@ function mountUndercover(init) {
 		.uc-word { font-size: clamp(2.2rem, 12vw, 3.4rem); color: var(--accent);
 			text-shadow: 0 0 18px var(--accent-glow); text-align: center; line-height: 1.1;
 			word-break: break-word; }
+		/* The word is a button: a tap shows what it means (meanings.js). */
+		.uc-wordbtn { display: inline-flex; align-items: center; justify-content: center; gap: 0.25em; min-height: 44px;
+			padding: 2px 10px; background: none; border: 0; border-radius: 10px; font-family: inherit; cursor: pointer; }
+		.uc-wordbtn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+		.uc-wordline { display: inline-flex; align-items: center; justify-content: center; gap: 0.3em; max-width: 100%; }
+		.uc-emoji { font-size: clamp(1.8rem, 9vw, 2.6rem); line-height: 1; }
+		.uc-what { min-height: 44px; padding: 8px 14px; background: none; border: 0; color: var(--muted); font: inherit;
+			font-size: 0.8rem; letter-spacing: 0.06em; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+		.uc-meaning { max-width: 32ch; padding: 8px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
+			color: var(--ink); font-size: 0.9rem; line-height: 1.4; text-align: center; }
+		.uc-note { color: var(--accent); font-size: 0.9rem; text-align: center; }
 		.uc-hint { font-size: 0.76rem; color: var(--muted); text-align: center;
 			max-width: 30ch; line-height: 1.45; }
 		.uc-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
@@ -404,6 +443,8 @@ function mountUndercover(init) {
 	let picked = null; // who the table has tapped, before it is confirmed
 	let peeking = false; // a finger is holding the card's corner up over the word
 	let peeked = false; // this hand's player has peeked, so may pass on
+	let showMeaning = false; // the word's meaning is open on the word screen
+	let renewed = false; // NEW WORDS was asked for this deal: everyone looks again
 
 	// What to deal from, and which pairs this phone has dealt already. Both
 	// are kept on the device, so a group that plays every week keeps getting
@@ -639,6 +680,8 @@ function mountUndercover(init) {
 		deal = dealRoles(list, Math.min(spies, maxSpies(list.length, blank)), blank, Math.random, draw.pair);
 		handIndex = 0;
 		revealed = false;
+		showMeaning = false;
+		renewed = false;
 		round = 1;
 		lastOut = null;
 		done = null;
@@ -646,10 +689,33 @@ function mountUndercover(init) {
 		render();
 	}
 
+	/**
+	 * I DON'T KNOW MY WORD, on the word screen before the first clue: a fresh
+	 * pair for the whole table, the same roles, and the phone goes round again
+	 * from the first player. Nobody is told who asked. The pair skipped stays
+	 * in `seen`, so it is not dealt again soon.
+	 */
+	function newWords() {
+		let pool = pairPool(categories, level);
+		if (!pool.length) pool = pairPool(allIds, "mixed");
+		const draw = drawPair(pool, seen);
+		seen = draw.seen;
+		storage.set("seen", seen);
+		deal = reword(deal, draw.pair);
+		handIndex = 0;
+		revealed = false;
+		showMeaning = false;
+		peeking = false;
+		peeked = false;
+		renewed = true;
+		render();
+	}
+
 	const HOLD_MS = 220; // a press held this long is a peek, not a tap
 	function renderPass() {
 		const player = deal.players[handIndex];
 		wrap.replaceChildren();
+		if (renewed) wrap.append(el("div", "uc-note", "New words — everyone look again."));
 		wrap.append(el("div", "uc-big", `Pass to ${player.name}`));
 		wrap.append(el("div", "uc-hint", "Everyone else: look away."));
 		// A deliberate act, not an automatic reveal. The screen has just been
@@ -667,7 +733,11 @@ function mountUndercover(init) {
 		let press = null; // { id, timer, held }
 		const lift = () => {
 			// The word goes under the card only now, and comes out again on release.
-			under.replaceChildren(el("div", "uc-hint", `Topic: ${deal.category}`), el("div", "uc-word", player.word ?? "—"));
+			const word = el("div", "uc-wordline");
+			word.append(el("span", "uc-word", player.word ?? "—"));
+			const emoji = meaningOf(player.word)?.emoji;
+			if (emoji) word.append(el("span", "uc-emoji", emoji));
+			under.replaceChildren(el("div", "uc-hint", `Topic: ${deal.category}`), word);
 			if (!player.word) under.append(el("div", "uc-hint", "You are the blank. Bluff."));
 			// Never the same twice: the corner comes up a little higher or lower, twisted a little either way.
 			card.style.setProperty("--lift", `${56 + Math.random() * 12}deg`);
@@ -720,6 +790,14 @@ function mountUndercover(init) {
 			const actions = el("div", "uc-actions");
 			actions.append(button(handIndex === deal.players.length - 1 ? "DONE · START" : "DONE · PASS ON", () => passOn(), { accent: true }));
 			wrap.append(actions);
+			// Not sure what it was? The word screen, its meaning open (and NEW WORDS there).
+			if (player.word) {
+				wrap.append(button("WHAT'S THIS?", () => {
+					revealed = true;
+					showMeaning = true;
+					render();
+				}, { className: "uc-what" }));
+			}
 		}
 	}
 	/** This hand's player has seen their word: the next one, or the describing. */
@@ -727,7 +805,9 @@ function mountUndercover(init) {
 		revealed = false;
 		peeking = false;
 		peeked = false;
+		showMeaning = false;
 		if (handIndex === deal.players.length - 1) {
+			renewed = false;
 			// A fresh speaking order each hand, so the same person is not
 			// always first to give something away.
 			order = shuffle(deal.players.filter((p) => !p.out).map((p) => p.name));
@@ -745,7 +825,23 @@ function mountUndercover(init) {
 		wrap.append(el("div", "uc-hint", player.name));
 		wrap.append(el("div", "uc-hint", `Topic: ${deal.category}`));
 		if (player.word) {
-			wrap.append(el("div", "uc-word", player.word));
+			// The word is a button: a tap says what it means, with an emoji
+			// where a clear one exists (meanings.js).
+			const m = meaningOf(player.word);
+			const toggle = () => {
+				showMeaning = !showMeaning;
+				render();
+			};
+			const word = el("button", "uc-wordbtn uc-wordline");
+			word.type = "button";
+			word.append(el("span", "uc-word", player.word));
+			if (m?.emoji) word.append(el("span", "uc-emoji", m.emoji));
+			word.setAttribute("aria-label", `${player.word}: tap for what it means`);
+			word.setAttribute("aria-expanded", String(showMeaning));
+			word.addEventListener("click", toggle);
+			wrap.append(word);
+			if (showMeaning && m) wrap.append(el("div", "uc-meaning", m.text));
+			else if (m) wrap.append(button("WHAT'S THIS?", toggle, { className: "uc-what" }));
 		} else {
 			wrap.append(el("div", "uc-word", "—"));
 			wrap.append(el("div", "uc-hint", "You are the blank. You have no word. Bluff."));
@@ -754,6 +850,10 @@ function mountUndercover(init) {
 		const last = handIndex === deal.players.length - 1;
 		actions.append(button(last ? "HIDE & START" : "HIDE & PASS ON", passOn, { accent: true }));
 		wrap.append(actions);
+		// Still lost? New words for everybody, before anyone has said a thing.
+		// The phone goes round again from the first player; nobody is told who asked.
+		// Kept quiet (a link, not a big button): one stray tap redeals the whole table.
+		if (player.word) wrap.append(button("I DON'T KNOW MY WORD", newWords, { className: "uc-what uc-new" }));
 	}
 
 	// ----------------------------------------------------------- describe
@@ -1019,7 +1119,7 @@ function mountUndercover(init) {
 
 	function saveHand() {
 		const hand = { phase, deals };
-		if (deal) Object.assign(hand, { deal, handIndex, order, speaker, round, done, gained, lastOut: deal.players.indexOf(lastOut) });
+		if (deal) Object.assign(hand, { deal, handIndex, order, speaker, round, done, gained, renewed, lastOut: deal.players.indexOf(lastOut) });
 		arcade.send("session.set", { key: "hand", value: JSON.stringify(hand) });
 	}
 
@@ -1057,6 +1157,7 @@ function mountUndercover(init) {
 		done = h.done ?? null;
 		lastOut = h.lastOut >= 0 ? deal.players[h.lastOut] : null;
 		gained = h.gained && typeof h.gained === "object" ? h.gained : {};
+		renewed = h.renewed === true && h.phase === "pass";
 		phase = h.phase;
 	}
 
@@ -1095,5 +1196,7 @@ function mountUndercover(init) {
 		// worth asserting about a game whose whole job is not showing it.
 		onScreen: (revealed || peeking) && deal ? deal.players[handIndex].name : null,
 		peeking,
+		meaningShown: showMeaning && (revealed || false),
+		renewed,
 	});
 }
