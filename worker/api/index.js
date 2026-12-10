@@ -22,6 +22,7 @@ import {
 	deleteGroup,
 	dismissInvite,
 	getGroup,
+	groupBoard,
 	invite,
 	isFriendCode,
 	joinGroup,
@@ -158,6 +159,7 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			if (method === "PATCH") return send(await renameGroup(env, await me(), b, request));
 			if (method === "DELETE") return send(await deleteGroup(env, await me(), b));
 		}
+		if (a === "groups" && b && c === "board" && !d && method === "GET") return send(await groupBoard(env, await me(), b));
 		if (a === "groups" && b && c === "code" && !d && method === "POST") return send(await rotateGroupCode(env, await me(), b));
 		if (a === "groups" && b && c === "owner" && !d && method === "POST") return send(await transferGroup(env, await me(), b, request));
 		if (a === "groups" && b && c === "members" && d && method === "DELETE") return send(await removeMember(env, await me(), b, d));

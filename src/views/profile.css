@@ -234,3 +234,39 @@
 .view-profile .even {
   color: var(--ink-2);
 }
+/* A group's leaderboard (lib/profile.js boardSection): a block per game,
+   a row per member — place, name, wins / played or a best. */
+.view-profile .board-toggle[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.view-profile .board-game {
+  margin-top: 14px;
+}
+.view-profile .board-game h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.view-profile .board-game > p.muted {
+  margin: 2px 0 4px;
+}
+.view-profile .board-list h4 {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.view-profile .item.board-row {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.view-profile .board-rank {
+  min-width: 2ch;
+  color: var(--muted);
+}
+.view-profile .item.board-row.is-you .grow {
+  color: var(--accent);
+  font-weight: 600;
+}
