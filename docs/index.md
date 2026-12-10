@@ -1411,7 +1411,16 @@ later, only if friends are wanted (`ensureCode`).
   stays where the seat itself is wanted: START A PARTY, a code link (`#c=`),
   JOIN WITH A CODE, a reconnect, a seat displaced by another tab. Otherwise
   the seat is handed back in the background once the room server answers.
-  Offline, or with no server, the token stays: nothing released it.
+  Offline, or with no server, the token stays: nothing released it. A code
+  link or JOIN WITH A CODE for a **different** party is not stuck there
+  (2026-12-09): the screen offers JOIN PARTY <code> HERE, which asks, has
+  the other tab leave its party (or hangs up a frozen one), and joins —
+  docs/room-server.md "A link to ANOTHER party offers that party".
+- **Every join ends** — in the party, or with what went wrong and a way on:
+  RETRY where trying again can help (the network, a party that did not
+  answer), UPDATE when this page is an older build than the party's (it
+  waits for the new service worker before reloading), and always START A
+  NEW PARTY and GAMES. Timings: docs/room-server.md.
 - **PLAY WITH FRIENDS** (party.js `playWithFriends`; Lokesh, 2026-11-22:
   "Bottom, between rounds"). It sits where nothing else needs the space:
   the bottom of the end card (lib/sdk-managed.js, after PLAY AGAIN, CHANGE
