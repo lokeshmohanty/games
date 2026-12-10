@@ -756,6 +756,22 @@ off in production, the room server (`just test-live`). Not yet seen live: a
 real person signing in, a ranked game between two real accounts, a posted
 comment, the first `stats` commit (at :07 past the hour).
 
+**2026-12-09: GitHub sign-in 404s for everyone but Lokesh.** The App
+(*Acade Games Bot*, client id `Iv23ctOe9FPXNpvJFDIL`) was registered
+private ("Only on this account", GitHub's default), and a private App can
+be authorized only by its owner. The Worker's half is right — `/auth/github/start`
+sends the browser to `https://github.com/login/oauth/authorize?client_id=…&redirect_uri=…/auth/github/callback`
+— but after logging in, any other GitHub account gets GitHub's own 404 on
+that authorize page and never reaches the callback; Lokesh's own account
+works (his feedback comment of 2026-12-08). "Connect GitHub" is the same
+flow and fails the same way. Fix, outside the repo: make the App public
+(step 3). Public only means anyone may *authorize* it, or install it on
+their own account; the Worker uses only its installation on
+`lokeshmohanty/games` (`GH_REPO`), and a player's user token still reaches
+only repositories the App is installed on that the player can reach. `just test-live <url>` checks it
+(section `auth`: `GET https://api.github.com/apps/acade-games-bot` is 200
+only for a public App, and its `client_id` must be the Worker's).
+
 Before that: the site works without it — signed out, every page
 behaves as before — but `wrangler.toml` now declares the D1 binding, so the
 **room server cannot be redeployed until step 1 gives it a real database id**.
@@ -770,7 +786,9 @@ the snapshot are skipped.
 3. **GitHub sign-in = the GitHub App** (since 2026-11-13; the OAuth app of
    the first setup is retired): in the App's settings set **Callback URL**
    `https://neon-arcade-room.lokeshmohanty.workers.dev/auth/github/callback`,
-   keep **Expire user authorization tokens** ticked, **Generate a new client
+   keep **Expire user authorization tokens** ticked, make the App
+   **public** (Advanced → *Make public*; at creation, "Where can this
+   GitHub App be installed?" → **Any account**), **Generate a new client
    secret**, then `wrangler secret put GH_APP_CLIENT_ID` (the App's *Client
    ID*, not its App ID) and `GH_APP_CLIENT_SECRET`. Then
    `wrangler secret delete GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`, and
@@ -780,7 +798,8 @@ the snapshot are skipped.
    `…/auth/google/callback`, consent screen with scopes `openid`, `profile`;
    `wrangler secret put GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 5. **GitHub App** (Settings → Developer settings → GitHub Apps → New): no
-   webhook; repository permissions **Discussions: read & write** and
+   webhook; **public** (step 3 — a private App can be authorized only by
+   its owner: everyone else gets GitHub's 404 after logging in); repository permissions **Discussions: read & write** and
    **Contents: read & write**; install it on `lokeshmohanty/games` only.
    `wrangler secret put GH_APP_ID`, and the downloaded private key:
    `wrangler secret put GH_APP_KEY < key.pem` (PKCS#1 as GitHub gives it is

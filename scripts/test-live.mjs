@@ -5,7 +5,7 @@
  *
  *   RS_URL=https://<worker>.workers.dev node scripts/test-live.mjs
  *   just test-live https://<worker>.workers.dev
- *   … --only=ping,oracle,flows,hib,redraw,alarm,gate (default: ping,flows,hib,redraw; oracle and gate each run alone, 5 min after any other run)
+ *   … --only=ping,auth,oracle,flows,hib,redraw,alarm,gate (default: ping,auth,flows,hib,redraw; oracle and gate each run alone, 5 min after any other run)
  *
  * Every other suite runs the worker under `wrangler dev`, which is the real
  * code but not Cloudflare's edge: no hibernation, no real CF-Connecting-IP,
@@ -13,6 +13,13 @@
  * `just test` — it needs a deploy, and it waits out real idle periods.
  *
  *   ping    GET /ping: 204, readable cross-origin.
+ *   auth    each sign-in's start (GitHub, Google) sends the browser to its
+ *           provider with this deployment's callback, and the GitHub App
+ *           that GitHub sign-in uses is public: a private App can only be
+ *           authorized by its owner, and GitHub answers everyone else a
+ *           404 after they log in (2026-12-09). Read-only; signs nobody in.
+ *           GH_APP_SLUG names the App (default acade-games-bot); LIVE_BACK
+ *           the page to come back to (default the arcade's own).
  *   oracle  time to WebSocket 101 and to a first (uncharged) reply for a
  *           live code vs a never-used one — the timing-oracle question
  *           (docs/room-server.md). Measured and reported; the check is only
@@ -66,11 +73,11 @@ const NO_ANSWER_WAIT = 50_000;
 const args = process.argv.slice(2);
 const RS = (process.env.RS_URL || args.find((a) => /^https?:\/\//.test(a)) || "").replace(/\/+$/, "");
 if (!RS) {
-	console.error("usage: RS_URL=https://<worker>.workers.dev node scripts/test-live.mjs [--only=ping,oracle,flows,hib,redraw,alarm,gate]");
+	console.error("usage: RS_URL=https://<worker>.workers.dev node scripts/test-live.mjs [--only=ping,auth,oracle,flows,hib,redraw,alarm,gate]");
 	process.exit(2);
 }
 const only = (args.find((a) => a.startsWith("--only=")) ?? "").slice(7);
-const SECTIONS = only ? new Set(only.split(",")) : new Set(["ping", "flows", "hib", "redraw"]);
+const SECTIONS = only ? new Set(only.split(",")) : new Set(["ping", "auth", "flows", "hib", "redraw"]);
 // gate counts exactly ten wrong guesses from this IP, so it must start with
 // a clean 5-min budget: oracle spends all DIAL_FAILS (10) dials, and hib's
 // claim probes (a join with a wrong secret) are guesses too. Run gate on its
@@ -466,6 +473,30 @@ try {
 		check("a room path without an upgrade is 426", room.status === 426, String(room.status));
 		const nope = await fetch(`${RS}/nothing`);
 		check("anything else is 404", nope.status === 404, String(nope.status));
+	}
+
+	if (SECTIONS.has("auth")) {
+		section = "auth";
+		console.log("\nlive: sign-in starts (read-only; nobody signs in)");
+		const back = process.env.LIVE_BACK || "https://www.lokeshmohanty.in/games/";
+		const start = async (provider, b = back) => fetch(`${RS}/auth/${provider}/start?${new URLSearchParams({ back: b })}`, { redirect: "manual" });
+		const gh = await start("github");
+		const to = new URL(gh.headers.get("location") ?? "about:blank");
+		check("GitHub: 302 to GitHub's authorize page", gh.status === 302 && to.href.startsWith("https://github.com/login/oauth/authorize?"), `${gh.status} ${to.href.slice(0, 80)}`);
+		check("GitHub: back to this deployment's callback", to.searchParams.get("redirect_uri") === `${RS}/auth/github/callback`, to.searchParams.get("redirect_uri") ?? "");
+		// GET /apps/<slug> answers anyone for a public App, 404 for a private
+		// one; its client_id must be the one the Worker signs in with.
+		const slug = process.env.GH_APP_SLUG || "acade-games-bot";
+		const app = await fetch(`https://api.github.com/apps/${slug}`, { headers: { Accept: "application/vnd.github+json", "User-Agent": "neon-arcade-test-live" } });
+		const info = app.ok ? await app.json() : {};
+		check(`the GitHub App (${slug}) is public: anyone can authorize it`, app.status === 200, `${app.status}: private — make it public (docs/accounts.md, setup step 3)`);
+		if (app.ok) check("and it is the App the Worker signs in with", info.client_id === to.searchParams.get("client_id"), `${info.client_id} vs ${to.searchParams.get("client_id")}`);
+		const go = await start("google");
+		const gto = new URL(go.headers.get("location") ?? "about:blank");
+		check("Google: 302 to Google's consent page, back to this deployment", go.status === 302 && gto.origin === "https://accounts.google.com" && gto.searchParams.get("redirect_uri") === `${RS}/auth/google/callback`, `${go.status} ${gto.href.slice(0, 80)}`);
+		check("a back page off the arcade is refused (400)", (await start("github", "https://example.com/")).status === 400);
+		const test = await fetch(`${RS}/auth/test?name=x&back=${encodeURIComponent(back)}`, { redirect: "manual" });
+		check("test sign-in is off (404)", test.status === 404, String(test.status));
 	}
 
 	if (SECTIONS.has("oracle")) {

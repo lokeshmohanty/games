@@ -145,7 +145,8 @@ Two suites run against a *deployed* worker (first verified on a
 permanent deployment, https://neon-arcade-room.lokeshmohanty.workers.dev):
 
 - `just test-live <url>` — `scripts/test-live.mjs`, from the host's own
-  network: `ping`, `flows`, `hib` by default; `alarm` (opt-in, ~16 min);
+  network: `ping`, `auth` (each sign-in's start, and that the GitHub App
+  is public; read-only), `flows`, `hib` by default; `alarm` (opt-in, ~16 min);
   `oracle` and `gate` each **alone**, 5 min after any other run — `gate`
   counts exactly ten wrong guesses and `hib`'s claim probes (a join with a
   wrong secret) and `oracle`'s dials spend the same per-IP budget (10
