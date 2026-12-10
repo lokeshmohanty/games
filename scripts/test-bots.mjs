@@ -679,7 +679,7 @@ try {
 			labels: btns.map((b) => b.textContent),
 			teamsOff: !!document.querySelector('.br-setup button[data-mode="teams"]')?.disabled,
 			startOff: !!document.querySelector(".br-setup .br-start")?.disabled,
-			picked: btns.filter((b) => b.getAttribute("aria-pressed") === "true").length,
+			picked: btns.filter((b) => b.dataset.mode && b.getAttribute("aria-pressed") === "true").length,
 			minH: Math.min(...boxes.map((b) => b.height)),
 			right: Math.max(...boxes.map((b) => b.right)),
 			bottom: Math.max(...boxes.map((b) => b.bottom)),
@@ -687,7 +687,7 @@ try {
 			doc: document.documentElement.scrollWidth,
 		};
 	});
-	check("the host picks the mode, then START", brSetup.labels.join() === "FREE-FOR-ALL,TEAMS,START", brSetup.labels.join());
+	check("the host picks the mode, then START", brSetup.labels.join() === "FREE-FOR-ALL,TEAMS,30 S,60 S,90 S,ON,OFF,START", brSetup.labels.join());
 	// Lokesh (2026-11-18): the game asks every round — no mode picked for them.
 	check("…nothing is picked for the host, and START waits for the pick", brSetup.picked === 0 && brSetup.startOff, JSON.stringify(brSetup));
 	// One person and bots in a free game are dealt out as a team game is
