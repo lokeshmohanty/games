@@ -30,6 +30,12 @@ that speaks the same messages), over a `MessageChannel`, and
 `lib/sdk-host.js` answers on the shell's side. `lib/bridge.js` builds the
 frame.
 
+**No `allow-forms` either: a `<form>` never submits in a game.** No submit
+event fires, by a submit button or by Enter, so a game that sends from a
+form's `submit` handler sends nothing. Listen for the button's `click` and
+the field's `keydown` Enter instead. (Guess What's typed clues never reached
+the table until card-games fixed this, 2026-12-10.)
+
 **Why `srcdoc`, and one bundle per script** (spikes, 2026-11-13, headless
 Chrome):
 
