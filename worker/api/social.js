@@ -47,6 +47,9 @@
 //                                          owns it next, and the last one out
 //                                          deletes it
 //   DELETE /api/groups/<id>/bans/<acct>    the owner lets someone back
+//   GET    /api/groups/<id>/board          members only: wins in the games two or
+//                                          more of them played together, and their
+//                                          personal bests (groupBoard)
 
 import { GAMES, TITLES } from "./games.js";
 import { GAME_ID, HttpError, body, now, randomId, testing } from "./http.js";
@@ -493,14 +496,102 @@ export async function getGroup(env, me, id) {
 		env.DB.prepare("SELECT a.id, a.name, a.avatar, gm.joined FROM group_members gm JOIN accounts a ON a.id = gm.account WHERE gm.grp = ? ORDER BY gm.joined, a.id").bind(id),
 	);
 	if (!members.some((m) => m.id === me.id)) throw new HttpError(403, "you are not in that group");
-	// No group boards since 2026-11-25 (casual, not competitive): a group is
-	// its members, to find and invite.
+	// A group is its members, to find and invite; its leaderboard is a call
+	// of its own (groupBoard, 2026-12-10), so this answer stays small.
 	const mine = g.owner === me.id;
 	const out = { ...g, mine, members };
 	if (mine) {
 		out.bans = await all(env.DB.prepare("SELECT a.id, a.name, b.at FROM group_bans b JOIN accounts a ON a.id = b.account WHERE b.grp = ? ORDER BY b.at DESC LIMIT 100").bind(id));
 	}
 	return out;
+}
+
+// The group's own leaderboard (Lokesh, 2026-12-10: "the group page should
+// show the leaderboard of the games and group players … with a toggle … for
+// single player games"). Only the group's members see it, and it ranks
+// nobody outside it — the "No boards" rule (2026-11-25) still holds for
+// everything else (docs/accounts.md "The group's leaderboard").
+const BOARD_GAMES = 50; // games in either view
+const BOARD_RECORD_ROWS = 2000; // (member, game) rows of records read
+const GAME_LIST = JSON.stringify(Object.keys(GAMES));
+
+/**
+ * GET /api/groups/<id>/board, members only:
+ *   { games: [{ game, last, players: [{ id, name, wins, played }] }],
+ *     records: [{ game, players: [{ id, name, r: { [record]: { b, v } } }] }] }
+ * `games`: the matches at least two members were recorded in together (others
+ * at the table fine; co-op never — as head-to-head), per game the members in
+ * them, most recently played game first. A win is first place in a match with
+ * more than one place (a draw is none; a team's win is each of its players').
+ * `records`: each member's synced personal records (records.js), the `r` of
+ * each game's state — the page ranks them by the manifest's `best`.
+ * Privacy as on a profile (people.js): records only of the asker and their
+ * friends; a hidden member's matches only to them and their friends.
+ */
+export async function groupBoard(env, me, id) {
+	const members = await all(
+		env.DB.prepare(
+			`SELECT a.id, a.name, a.hide_public AS hidden,
+			   (a.id = ? OR (EXISTS (SELECT 1 FROM friends f WHERE f.state = 'friends' AND ((f.a = ? AND f.b = a.id) OR (f.b = ? AND f.a = a.id)))
+			     AND NOT EXISTS (SELECT 1 FROM friends f WHERE f.state = 'blocked' AND ((f.a = ? AND f.b = a.id) OR (f.b = ? AND f.a = a.id))))) AS close
+			 FROM group_members gm JOIN accounts a ON a.id = gm.account WHERE gm.grp = ?`,
+		).bind(me.id, me.id, me.id, me.id, me.id, id),
+	);
+	if (!members.some((m) => m.id === me.id)) {
+		if (!(await env.DB.prepare("SELECT 1 FROM groups WHERE id = ?").bind(id).first())) throw new HttpError(404, "no such group");
+		throw new HttpError(403, "you are not in that group");
+	}
+	const who = new Map(members.map((m) => [m.id, m]));
+	// One pass over the members' matches (match_players_account), kept where
+	// two or more of them played; then those matches' members, per game.
+	const rows = await all(
+		env.DB.prepare(
+			`WITH mem AS (SELECT account FROM group_members WHERE grp = ?),
+			 together AS (SELECT p.match FROM match_players p JOIN mem ON mem.account = p.account GROUP BY p.match HAVING COUNT(*) >= 2)
+			 SELECT m.game, p.account, COUNT(*) AS played, SUM(p.place = 0 AND json_array_length(m.ranking) > 1) AS wins, MAX(m.at) AS last
+			 FROM together t JOIN matches m ON m.id = t.match JOIN match_players p ON p.match = t.match JOIN mem ON mem.account = p.account
+			 WHERE m.kind <> 'coop' AND m.game IN (SELECT value FROM json_each(?))
+			 GROUP BY m.game, p.account`,
+		).bind(id, GAME_LIST),
+	);
+	const games = new Map();
+	for (const r of rows) {
+		const m = who.get(r.account);
+		if (!m || (m.hidden && !m.close)) continue;
+		const g = games.get(r.game) ?? { game: r.game, last: 0, players: [] };
+		g.last = Math.max(g.last, r.last);
+		g.players.push({ id: m.id, name: m.name, wins: r.wins ?? 0, played: r.played });
+		games.set(r.game, g);
+	}
+	const byWins = (x, y) => y.wins - x.wins || x.played - y.played || x.name.localeCompare(y.name);
+	const board = [...games.values()].sort((x, y) => y.last - x.last).slice(0, BOARD_GAMES);
+	for (const g of board) g.players.sort(byWins);
+
+	// Records: only the `r` of each game's state, cut out by D1 rather than
+	// parsed here whole (a row is up to 8 KB, mostly achievements and stats).
+	const close = members.filter((m) => m.close).map((m) => m.id);
+	const recs = await all(
+		env.DB.prepare(
+			`SELECT account, game, json_extract(data, '$.r') AS r FROM records
+			 WHERE account IN (SELECT value FROM json_each(?)) AND game <> '*' AND json_extract(data, '$.r') IS NOT NULL
+			 ORDER BY game LIMIT ?`,
+		).bind(JSON.stringify(close), BOARD_RECORD_ROWS),
+	);
+	const solo = new Map();
+	for (const row of recs) {
+		let r;
+		try {
+			r = JSON.parse(row.r);
+		} catch {
+			continue;
+		}
+		if (!r || typeof r !== "object" || Array.isArray(r) || !Object.keys(r).length) continue;
+		const g = solo.get(row.game) ?? { game: row.game, players: [] };
+		g.players.push({ id: row.account, name: who.get(row.account).name, r });
+		solo.set(row.game, g);
+	}
+	const records = [...solo.values()].sort((x, y) => y.players.length - x.players.length || x.game.localeCompare(y.game)).slice(0, BOARD_GAMES);
+	return { games: board, records };
 }
 
 /** The group, if `me` owns it; else 404 or 403. */

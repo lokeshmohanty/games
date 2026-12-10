@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-10", "game": null, "text": "Groups have a leaderboard: who won most in the games you played together, and SOLO BESTS puts your personal records beside your friends' in the group. Only the group's members see it." },
 	{ "date": "2026-12-10", "game": null, "text": "Turn timer: the host can give every turn 15, 30 or 60 seconds in Connect 4, Tic Tac Toe and Neon Fission. When time runs out, the others can vote to skip the turn." },
 	{ "date": "2026-12-10", "game": "connect4", "text": "Bigger boards (8×7 and 9×7), and five in a row to win on them — the host picks before the game." },
 	{ "date": "2026-12-10", "game": "tic-tac-toe-js", "text": "A 4×4 grid, four in a row to win — the host picks before the game." },

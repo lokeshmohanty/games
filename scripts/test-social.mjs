@@ -4,7 +4,7 @@
 // a pushed invite, a Connect 4 game between two signed-in people and the
 // head-to-head it makes (on the end card and both profiles, at 390x844 and
 // 354x696), nothing sent alone or against bots (no boards since 2026-11-25),
-// groups, the feedback sheet, and deleting the account.
+// groups and their leaderboard, the feedback sheet, and deleting the account.
 //
 // Needs wrangler (scripts/wrangler.mjs); skips with a message without it.
 
@@ -585,11 +585,57 @@ try {
 	await bo.p.goto(page(`?page=profile&join=${gcode}`));
 	check("a join link joins it", await bo.p.locator(".neon-toast", { hasText: "Joined" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
 	const gid = await ana.p.locator("[data-group]").getAttribute("data-group");
-	// The group's own page: members (no boards since 2026-11-25); the owner removes someone.
+	// Personal bests to rank under SOLO BESTS: Bo's beats anything Ana's
+	// device may hold (the server keeps the better of the two).
+	const putBest = (p, v) => p.evaluate((x) => NeonArcade.account.api("/api/me/records", { method: "PUT", body: { games: { "neon-fission": { r: { fastest: { b: "min", v: { 2: x } } } } } } }), v);
+	await putBest(bo.p, 1);
+	await putBest(ana.p, 99);
+	// The group's own page: its leaderboard (2026-12-10), members; the owner removes someone.
 	await ana.p.goto(page(`?page=profile&group=${encodeURIComponent(gid)}`));
 	await ana.p.locator(`[data-section="members"] [data-member="${boId}"]`).waitFor({ timeout: TIMEOUT });
 	check("a group page lists its members, the owner first", (await ana.p.locator("[data-member]").count()) === 2 && (await ana.p.locator("[data-member]").first().textContent()).includes("owner"));
-	check("…and no boards", (await ana.p.locator('[data-section="boards"]').count()) === 0 && !(await ana.p.locator("[data-profile]").textContent()).includes("BOARDS"));
+	// The leaderboard: the games Ana and Bo played together (Connect 4 and
+	// Neon Fission, both Ana's), not Kit's game with Ana (Kit is not in it).
+	const board = ana.p.locator('[data-section="board"]');
+	await board.locator('[data-board-game] [data-player]').first().waitFor({ timeout: TIMEOUT });
+	const boardRead = () =>
+		ana.p.evaluate(() => {
+			const s = document.querySelector('[data-section="board"]');
+			const rows = [...s.querySelectorAll(".board-row")];
+			return {
+				pressed: s.querySelector("[data-board-toggle]").getAttribute("aria-pressed"),
+				view: s.querySelector("[data-view]")?.dataset.view,
+				games: [...s.querySelectorAll("[data-board-game]")].map((g) => ({
+					game: g.dataset.boardGame,
+					lists: [...g.querySelectorAll("[data-record]")].map((l) => ({ record: l.dataset.record, title: l.querySelector("h4").textContent, rows: [...l.querySelectorAll(".board-row")].map((r) => ({ id: r.dataset.player, value: r.lastElementChild.textContent })) })),
+					rows: [...g.querySelectorAll(".board-row")].map((r) => ({ id: r.dataset.player, value: r.lastElementChild.textContent })),
+				})),
+				short: rows.filter((r) => r.getBoundingClientRect().height < 44).length,
+				small: rows.filter((r) => [...r.children].some((c) => parseFloat(getComputedStyle(c).fontSize) < 12)).length,
+				outside: rows.filter((r) => r.getBoundingClientRect().right > innerWidth - 16 || r.getBoundingClientRect().left < 16).length,
+			};
+		});
+	let lb = await boardRead();
+	const c4 = lb.games.find((g) => g.game === "connect4");
+	check(
+		"the group page has a Leaderboard: the games its members played together, each member who played, wins / played",
+		lb.pressed === "false" && lb.view === "together" && !!c4 && lb.games.some((g) => g.game === "neon-fission") && lb.games.every((g) => g.rows.every((r) => r.id === anaId || r.id === boId)) && c4.rows[0]?.id === anaId && /^[1-9]\d* \/ [1-9]\d*$/.test(c4.rows[0]?.value ?? ""),
+		lb,
+	);
+	check("…rows 44px tall, 12px text or more, inside the gutter at 390x844, no sideways scroll", lb.short === 0 && lb.small === 0 && lb.outside === 0 && (await noSideScroll(ana.p)), lb);
+	await board.locator("[data-board-toggle]").click();
+	lb = await boardRead();
+	const nfBest = lb.games.find((g) => g.game === "neon-fission")?.lists.find((l) => l.record === "fastest:2");
+	const nfRows = nfBest?.rows ?? [];
+	check(
+		"SOLO BESTS (aria-pressed) ranks the members' records: \"Fewest turns to win · 2 players\", Bo's 1 first",
+		lb.pressed === "true" && lb.view === "solo" && nfBest?.title === "Fewest turns to win · 2 players" && nfRows[0]?.id === boId && nfRows[0]?.value === "1" && nfRows.some((r) => r.id === anaId),
+		lb,
+	);
+	check("…and fits the phone too", lb.short === 0 && lb.small === 0 && lb.outside === 0 && (await noSideScroll(ana.p)), lb);
+	if (SHOTS) await ana.p.screenshot({ path: join(SHOTS, "group-board-solo.png"), fullPage: true });
+	await board.locator("[data-board-toggle]").click();
+	check("…and back to the games played together", (await boardRead()).view === "together");
 	check("…and fits the phone", await noSideScroll(ana.p));
 	check("…a member's long name ends in an ellipsis", await ana.p.evaluate(() => {
 		const nm = document.querySelector("[data-member] .nm");

@@ -5,9 +5,10 @@
 Signing in is optional and changes nothing about playing: every game works
 with no account, offline, from any page. An account adds favourites on every
 device, a head-to-head record against each person you play, friends online
-and party invites, groups, and feedback on games. There are no leaderboards
-and no ratings (Lokesh, 2026-11-25: casual, not competitive — "No boards"
-below).
+and party invites, groups, and feedback on games. There are no public
+leaderboards and no ratings (Lokesh, 2026-11-25: casual, not competitive —
+"No boards" below); a group has a leaderboard of its own, for its members
+only (2026-12-10, "The group's leaderboard").
 
 ## What runs where
 
@@ -443,8 +444,52 @@ can rotate the code, rename, and hand the group to a member; the owner may
 leave, and the group then passes to its longest-standing member — as it
 does when an owner deletes their account — and the last member out deletes
 it. The group cap (20) holds on join as on create. The group page,
-`./?page=profile&group=<id>`, lists members (longest-standing first: who
-owns it next) and the owner's controls; no boards since 2026-11-25.
+`./?page=profile&group=<id>`, shows its leaderboard (below), lists members
+(longest-standing first: who owns it next) and the owner's controls.
+
+### The group's leaderboard
+
+*Lokesh, 2026-12-10: "the group page should show the leaderboard of the
+games and group players (include only the games and players who have
+participated, with an toggle button to view leaderboard for single player
+games as well)". Contract: `worker/api/social.js` `groupBoard`; page:
+`lib/profile.js` `boardSection`. No migration.*
+
+The one board since "No boards" (2026-11-25), and kept casual: only the
+group's members see it (`GET /api/groups/<id>/board`, 403 for anyone
+else), it ranks only them, and nothing is computed or stored ahead — one
+call when the page opens.
+
+- **The games played together** (the default view). A match is the group's
+  when at least two of its members are recorded in it (`match_players`:
+  so confirmed matches only, "Who a match counts for"); others at the table
+  are fine and are not listed. Co-op matches never count, nor games the
+  Worker no longer knows (as head-to-head). Per game, the members who played
+  such a match, by wins, then fewer played; "wins / played". A win is first
+  place in a match with more than one place: a draw is played, not won; a
+  team's win is each of its players'; a leaver's forfeit is a loss. Games
+  with the most recent such match first; a game nobody here played together
+  is not shown, nor a member who did not play it.
+- **SOLO BESTS** (`aria-pressed`, one button). Each member's personal
+  records ("Records and achievements"), ranked per record and per group of
+  its `by` ("Fewest turns to win · 2 players", "Best time · Hard"): `min`
+  lowest first, `max`, `sum` and `count` highest first, `days` by the best
+  run; the value as the game's panel shows it (`format`, `unit`). The
+  manifest is the page's (lib/records.js `rulesOf`); a member whose record
+  was kept under another `best` than the manifest's now is left out of that
+  record. Only members with a value appear, and only games with one.
+- **Privacy, as on a profile** (people.js). Records are the player's and
+  their friends' only (Lokesh, 2026-11-21), so SOLO BESTS shows the asker's
+  own and those of members who are their friends (no block either way) —
+  never a stranger's, though both are in the group. A hidden member's
+  matches are left out of the first view for anyone but themselves and
+  their friends, as "(hidden)" is in match lists. VERIFY with Lokesh:
+  whether being in a group should show members' records to each other.
+- **Bounds.** At most 50 games in either view; records read only the `r`
+  of each game's row (D1's `json_extract`, not the 8 KB row parsed in the
+  Worker), at most 2000 (member, game) rows, never the platform's `"*"`.
+  The matches are one query over the members' `match_players` rows
+  (`match_players_account`), unbounded in time like head-to-head.
 
 **Profile QR** (D17): SVG, one path of whole modules with
 `shape-rendering: crispEdges`, sharp at any pixel density.
@@ -711,6 +756,7 @@ address per 5-minute window (IpGate `api`).
 | `DELETE /api/push` `{ endpoint }` | anyone holding the endpoint (no sign-in: an expired session still forgets its device) | `{ on: false }` |
 | `POST /api/me/friend-code` | signed in | a new friend code; the old one dies |
 | `GET/POST /api/groups`, `POST /api/groups/join`, `GET/PATCH/DELETE /api/groups/<id>`, `POST /api/groups/<id>/code`, `POST /api/groups/<id>/owner`, `DELETE /api/groups/<id>/members/<acct>`, `DELETE /api/groups/<id>/bans/<acct>` | signed in | |
+| `GET /api/groups/<id>/board` | a member (403 otherwise) | `{ games: [{ game, last, players: [{ id, name, wins, played }] }], records: [{ game, players: [{ id, name, r }] }] }` — "The group's leaderboard" (2026-12-10) |
 | `GET /api/feedback/<game>` / `POST` | read: anyone; post: GitHub connected, 5 a day | posted as the player |
 | `POST /api/me/link/<github\|google>`, `DELETE /api/me/identities/<provider>` | signed in | connect / disconnect a sign-in (never the last) |
 | `wss /live` (subprotocols `["neon", token]`) | signed in | presence, invites |
@@ -733,7 +779,7 @@ or loopback; public reads are open.
 | Devices getting party invites as notifications: the push service's endpoint, the browser's public key and auth secret, which VAPID key (a fingerprint), created, last refreshed; when a waiting invite last made a notification | D1 `push_subs` (0006), at most 5 an account; `invite_notices` (sender, recipient, code, when; per pair) | no; in the export as push service host and the two dates only (no endpoint, no keys); deleted on TURN OFF, sign-out, a 404/410 from the push service, and with the account |
 | Matches among signed-in people (who played, in what place) and the head-to-head read from them | D1 `matches`, `match_players` | recent matches on public profiles, unless hidden; a head-to-head only to the two people in it |
 | Reports not yet settled, "I am seated" starts, outcomes waiting to be read | D1 `reports` (15 min; starts 1 h after their last beat) | no; in the export (`reports`); deleted with the account |
-| Records and achievements: per game, unlocked achievements and when, progress, records, the game's stats (played, won, per bot count, time); across games, games played, days in a row | D1 `records` (0007), one row per game, as the devices sent them, merged | to the player's friends only (profile, party); in the export (`records`); deleted with the account |
+| Records and achievements: per game, unlocked achievements and when, progress, records, the game's stats (played, won, per bot count, time); across games, games played, days in a row | D1 `records` (0007), one row per game, as the devices sent them, merged | to the player's friends only (profile, party, a shared group's SOLO BESTS — the records alone); in the export (`records`); deleted with the account |
 | Play counts per game | D1 `plays` | yes (summary, snapshot) |
 | Feedback text | GitHub Discussions | yes, with the display name |
 | Hourly snapshot: play counts (until 2026-11-25 also the top 100 per game; those files are deleted by its next run) | GitHub branch `stats` | yes |
@@ -1059,6 +1105,15 @@ After the merge, back to back:
   players, group bans and code rotation, rename, transfer, the owner
   leaving or deleting the account, the group cap on join (`GROUPS_MAX` 2
   there), and a group with no boards.
+- `just test-accounts` also covers the group's leaderboard (2026-12-10):
+  signed in and members only (401, 403, 404); only games two or more
+  members played together, most recent first, no co-op, no unknown game, a
+  match with one member left out, an outsider at the table not stopping it;
+  per game only the members who played, by wins then fewer played, a draw
+  played and not won; a hidden member left out for a non-friend but shown
+  to themselves; a member who never played in neither view; records only of
+  the asker and their friends, as synced, no achievements or stats, no
+  record-less game and never `"*"`.
 - `just test-social` — the whole flow in two browsers at 390×844. Since
   2026-11-25: a Connect 4 between Ana and Bo is reported by both and the end
   card says "You 1–0 Bo" (never a rating); Neon Fission with Bo leaving —
@@ -1068,13 +1123,17 @@ After the merge, back to back:
   Bo" with a row per game, Ana's own lists him under Head-to-head as a link,
   both at 390×844 and 354×696 (12px text, 44px rows, no sideways scroll);
   alone or against bots nothing is sent (Tic Tac Toe, Neon Fission with the
-  bot removed); the group page has no boards.
+  bot removed); the group page has no boards but its own (below).
   Friends: a pushed request accepted from its notice,
   "Invited" either way, NOT NOW forgetting an invite on the server, a member
   in by a classic invite inviting, no friends refetch on party redraws, the
   end card's "Players you just played", the ☰ badge, the profile at
   390×844 and 354×696 in all three themes, the SVG QR, an invite waiting
-  for the next visit, and the group page removing someone.
+  for the next visit, and the group page removing someone. The group's
+  leaderboard (2026-12-10) at 390×844: Ana and Bo's games, Ana first, "wins /
+  played"; SOLO BESTS pressed (`aria-pressed`) ranks "Fewest turns to win ·
+  2 players" with Bo's 1 first, then back; rows 44px, 12px text, inside the
+  gutter, no sideways scroll.
 - `test-bots` checks a result reaches the device's stats and the portal.
 - `just test-push` (2026-11-18; in `test-wrangler`) — invites by
   notification. With no server: the fake push service decrypts RFC 8291's

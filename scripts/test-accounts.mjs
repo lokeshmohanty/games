@@ -1101,6 +1101,64 @@ try {
 		check("a group is its members, with no boards to link to", gv.members?.length === 2 && gv.games === undefined, gv);
 	}
 
+	console.log("\naccounts: a group's leaderboard (GET /api/groups/<id>/board)");
+	{
+		// Lia owns it; Lev, Lou, Lin (never plays) and Lux (hidden, not Lia's
+		// friend) join; Lex is not in it. Matches are made in the database.
+		const [lia, lev, lou, lin, lux, lex] = [await person("Lb Lia"), await person("Lb Lev"), await person("Lb Lou"), await person("Lb Lin"), await person("Lb Lux"), await person("Lb Lex")];
+		const g = (await call("POST", "/api/groups", { token: lia.token, body: { name: "Board" } })).body;
+		for (const p of [lev, lou, lin, lux]) await call("POST", "/api/groups/join", { token: p.token, body: { code: g.code } });
+		await call("PATCH", "/api/me", { token: lux.token, body: { hidePublic: true } });
+		await call("POST", `/api/friends/${lev.id}`, { token: lia.token });
+		await call("POST", `/api/friends/${lia.id}`, { token: lev.token });
+		const t = Date.now();
+		const m = (id, game, kind, ranking, at) => [
+			`INSERT INTO matches (id, game, kind, ranking, scores, at) VALUES ('${id}', '${game}', '${kind}', '${JSON.stringify(ranking)}', NULL, ${at});`,
+			...ranking.flatMap((slot, place) => slot.map((a) => `INSERT INTO match_players (match, account, place) VALUES ('${id}', '${a}', ${place});`)),
+		];
+		await w.sql(
+			[
+				...m("lb1", "connect4", "duel", [[lia.id], [lev.id]], t + 1), // Lia beats Lev
+				...m("lb2", "connect4", "duel", [[lev.id], [lia.id]], t + 2), // Lev beats Lia
+				...m("lb3", "connect4", "duel", [[lia.id, lev.id]], t + 3), // a draw: played, no win
+				...m("lb4", "connect4", "duel", [[lia.id], [lex.id]], t + 6), // one member only: not the group's
+				...m("lb5", "connect4", "duel", [[lux.id], [lia.id]], t + 4), // hidden Lux beats Lia
+				...m("lb6", "neon-fission", "ffa", [[lou.id], [lex.id], [lev.id]], t + 5), // an outsider at the table is fine
+				...m("lb7", "neon-survival-mp", "coop", [[lia.id], [lev.id]], t + 7), // co-op never counts
+				...m("lb8", "not-a-game", "duel", [[lia.id], [lev.id]], t + 8), // a game the server does not know
+			].join("\n"),
+		);
+		const path = `/api/groups/${g.id}/board`;
+		check("signed in only", (await call("GET", path)).status === 401);
+		check("members only: someone outside the group gets 403", (await call("GET", path, { token: lex.token })).status === 403);
+		check("…and a group that does not exist 404", (await call("GET", "/api/groups/nosuchgrp1/board", { token: lia.token })).status === 404);
+		const b = (await call("GET", path, { token: lia.token })).body;
+		const rows = (game) => b.games?.find((x) => x.game === game)?.players.map((p) => `${p.name}:${p.wins}/${p.played}`).join() ?? null;
+		check("only the games two or more members played together, most recent first (no co-op, no unknown game)", b.games?.map((x) => x.game).join() === "neon-fission,connect4", b.games);
+		check("…per game only the members who played, by wins (fewer played first on a tie); a draw is played, not won", rows("connect4") === "Lb Lev:1/3,Lb Lia:1/4", rows("connect4"));
+		check("…another at the table does not stop it counting, and is not listed", rows("neon-fission") === "Lb Lou:1/1,Lb Lev:0/1", rows("neon-fission"));
+		check("…a match with one member is not the group's (Lia's win over Lex is not in it)", b.games?.find((x) => x.game === "connect4")?.last === t + 4, b.games);
+		check("…a hidden member is left out for someone who is not their friend", !JSON.stringify(b.games).includes(lux.id));
+		const own = (await call("GET", path, { token: lux.token })).body;
+		check("…but sees their own row", own.games?.find((x) => x.game === "connect4")?.players.some((p) => p.id === lux.id && p.wins === 1 && p.played === 1), own.games);
+		check("a member who never played is in neither view", !JSON.stringify(b).includes(lin.id));
+
+		// Solo bests: each member's synced records, for the asker and their friends only.
+		const put = (p, games) => call("PUT", "/api/me/records", { token: p.token, body: { games } });
+		await put(lia, { "neon-fission": { r: { fastest: { b: "min", v: { 2: 12, 3: 20 } }, chain: { b: "max", v: { "": 7 } } } }, "*": { n: 3, g: ["neon-fission"] } });
+		await put(lev, { "neon-fission": { r: { fastest: { b: "min", v: { 2: 9 } } } }, connect4: { a: { "first-win": 1000 } } });
+		await put(lou, { "neon-fission": { r: { chain: { b: "max", v: { "": 30 } } } } });
+		const s = (await call("GET", path, { token: lia.token })).body.records;
+		const nf = s?.find((x) => x.game === "neon-fission");
+		check("records: the asker's and their friends' (Lia and Lev), not a stranger's (Lou)", nf?.players.map((p) => p.name).sort().join() === "Lb Lev,Lb Lia", s);
+		check("…each with its records as synced (best kind and value per group)", nf?.players.find((p) => p.id === lev.id)?.r?.fastest?.v?.["2"] === 9 && nf?.players.find((p) => p.id === lia.id)?.r?.chain?.v?.[""] === 7, nf);
+		check("…no game without a record (achievements only), and never the platform's \"*\"", s?.map((x) => x.game).join() === "neon-fission", s?.map((x) => x.game));
+		const lous = (await call("GET", path, { token: lou.token })).body.records;
+		check("…Lou, friends with nobody here, sees only his own", lous?.length === 1 && lous[0].players.map((p) => p.id).join() === lou.id, lous);
+		check("…and nothing private comes with it (no achievements or stats)", !JSON.stringify(s).includes("first-win") && nf?.players.every((p) => Object.keys(p).sort().join() === "id,name,r"), nf);
+		check("GET /api/groups/<id> still has no `games` (the board is its own call)", (await call("GET", `/api/groups/${g.id}`, { token: lia.token })).body.games === undefined);
+	}
+
 	console.log("\naccounts: a block stays silent; requests, groups and export edge cases");
 	{
 		const [v, wv, x] = [await person("Vee"), await person("Wes"), await person("Xia")];
