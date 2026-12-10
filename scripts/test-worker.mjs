@@ -45,7 +45,8 @@
  *      SINGLE PLAYER after it starts at once, the seat is given back, and
  *      Back into the cached page starts over (bfcache on, as on a phone).
  *  16. a link to another party opened in a new tab beside the old party's
- *      (live, or frozen): JOIN HERE leaves the old one and joins the new.
+ *      (live, or frozen): JOIN HERE leaves the old one and joins the new;
+ *      START A PARTY in a new tab: START HERE leaves it and hosts one.
  *
  * Wrangler comes from $WRANGLER (a command line), else `wrangler` on PATH,
  * else `nix shell nixpkgs#wrangler` (npx wrangler cannot link workerd on
@@ -1161,7 +1162,7 @@ try {
 		// would steal its token, so this tab says where the party is instead.
 		const tab2 = await k.context().newPage();
 		await tab2.goto(PARTY + "&fresh=1");
-		const told = await tab2.locator("text=This party is open in another tab.").first().waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+		const told = await tab2.locator(".lobby-status", { hasText: /open in another tab/i }).first().waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
 		check("START A PARTY in a second tab does not take the first tab's seat", told && (await inParty(k)));
 		await tab2.close();
 
@@ -1516,6 +1517,53 @@ try {
 		check("…and the token names party B", (await g2.evaluate(() => NeonArcade.rejoinToken()?.code)) === tB.code, JSON.stringify(await token(g2)));
 		check("the host of A sees the guest gone", await hA.waitForFunction(() => window.__party.room.getMembers().length === 1, null, { timeout: 20_000 }).then(() => true, () => false));
 		for (const pg of [hA, hB, g]) await pg.context().close();
+	}
+
+	// START A PARTY in a new tab beside the old party's offered only the
+	// blocking "open in another tab" (Lokesh, 2026-12-10): START A PARTY
+	// HERE makes the move JOIN HERE makes, into a new party of its own.
+	console.log("\nworker: START A PARTY in a new tab starts one there");
+	{
+		const hA = await person("16sA");
+		const g = await person("16s");
+		const tA = await host(hA);
+		check("(the old tab is in party A)", await joinByCode(g, tA.code));
+		const oldId = (await token(g))?.id;
+		const g2 = await g.context().newPage();
+		g2.on("pageerror", (err) => {
+			console.log(`  FAIL page error on 16s2: ${err.message}`);
+			failures++;
+		});
+		await g2.goto(PARTY + "&fresh=1"); // the portal's START A PARTY
+		const offer = g2.locator("[data-move-start]");
+		const shown = await offer.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+		check("the new tab offers START A PARTY HERE", shown && (await offer.textContent()) === "START A PARTY HERE", await g2.locator(".lobby-sub").first().textContent().catch(() => ""));
+		check("…naming the old party as the one open in the other tab", (await g2.locator(".lobby-sub").first().textContent()).includes(tA.code));
+		const fits = await g2.evaluate(() =>
+			[...document.querySelectorAll(".lobby-row button")].every((b) => {
+				const r = b.getBoundingClientRect();
+				return r.left >= 0 && r.right <= innerWidth && r.height >= 44;
+			}) && document.documentElement.scrollWidth <= innerWidth,
+		);
+		check("…its buttons fit a 390 px phone, each a 44 px tap", fits);
+		if (shown) {
+			const ask = nextDialog(g2, true);
+			await offer.click();
+			check("…asking before it leaves that party", /Leave party \d{6}.*start a new party here/.test(await ask), "");
+		}
+		const t2 = await g2.locator(".party-code-digits").waitFor({ timeout: 30_000 }).then(() => token(g2), () => null);
+		check("…and hosts a new party", !!t2?.code && t2.code !== tA.code, JSON.stringify(t2));
+		check("…without a reload in between", !(await g2.evaluate(() => location.search.includes("fresh"))));
+		let seat = "id-taken";
+		for (const end = Date.now() + 15_000; seat === "id-taken" && Date.now() < end; ) {
+			seat = await claimOf(tA.code, oldId);
+			if (seat === "id-taken") await sleep(500);
+		}
+		check("the old party's seat is given back", seat !== "id-taken", seat);
+		const said = await g.evaluate(() => document.querySelector(".lobby-sub")?.textContent ?? "").catch(() => "");
+		check("the old tab says the player moved on", /another party in another tab/i.test(said), said);
+		check("the host of A sees the guest gone", await hA.waitForFunction(() => window.__party.room.getMembers().length === 1, null, { timeout: 20_000 }).then(() => true, () => false));
+		for (const pg of [hA, g]) await pg.context().close();
 	}
 } catch (err) {
 	console.log(`  FAIL ${err.stack ?? err}`);

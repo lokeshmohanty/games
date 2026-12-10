@@ -1,4 +1,6 @@
 [
+	{ "date": "2026-12-10", "game": null, "text": "Pressed START A PARTY while your party is open in another tab? START A PARTY HERE now leaves that party and starts a new one in this tab, the way JOIN HERE does for a party's link." },
+	{ "date": "2026-12-10", "game": "lokeshmohanty/bubble-rush", "text": "Best score and best streak are now kept for each round length: 30, 60 and 90 seconds. Your bests from before count as 60-second rounds." },
 	{ "date": "2026-12-10", "game": null, "text": "Turn timer: the host can give every turn 15, 30 or 60 seconds in Connect 4, Tic Tac Toe and Neon Fission. When time runs out, the others can vote to skip the turn." },
 	{ "date": "2026-12-10", "game": "connect4", "text": "Bigger boards (8×7 and 9×7), and five in a row to win on them — the host picks before the game." },
 	{ "date": "2026-12-10", "game": "tic-tac-toe-js", "text": "A 4×4 grid, four in a row to win — the host picks before the game." },

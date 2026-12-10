@@ -531,6 +531,16 @@ first (USE PARTY <old> HERE second). It asks, then
   tab cannot hold the join up;
 - then the code join runs as usual (≤ 8 s dial + 38 s verdict).
 
+**START A PARTY in a second tab offers the same move** (2026-12-10,
+Lokesh). START A PARTY (`?fresh=1`, or START A NEW PARTY on a RETRY screen,
+`startFresh`) while the token's seat is live in another tab showed only the
+blocking screen. It now says "Your party <old> is open in another tab" and
+offers **START A PARTY HERE** first (USE PARTY <old> HERE second): it asks
+(START HERE / STAY), runs the same `releaseRejoin({ move: true })` — the old
+tab leaves and says "You joined another party in another tab." — and then
+hosts: `hostFlow` on the boot's screen (no reload), `hostNewGame` from
+`startFresh`. party.js `showDisplaced(moveTo, { start })`.
+
 The boot also shows the code's JOINING screen while it releases an old seat
 (up to two dials), so a slow release never reads as a blank party screen.
 A room's `onLeave` drops the token only while it still names that room's
@@ -794,7 +804,9 @@ from the worker; it was removed before the first deploy.)
   back, and Back into the cached page starts over. Section 16: a link to
   another party opened in a new tab beside the old party's tab (live, then
   frozen by a busy loop) offers JOIN HERE, joins in bounded time, gives the
-  old seat back and leaves the new token alone; section 3 also checks a
+  old seat back and leaves the new token alone; then START A PARTY in a new
+  tab beside a live one offers START A PARTY HERE (its buttons fit 390 px),
+  hosts a new party without a reload and gives the old seat back; section 3 also checks a
   first code join nobody answers offers RETRY. Skips with a message if
   wrangler cannot start.
 - `scripts/test-room.mjs` — the *client* over the in-page mock (7b: a mock
