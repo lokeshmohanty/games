@@ -43,3 +43,21 @@ minutes (19:19 → 19:29), and LEAVE PARTY did not help.
   pagehide close is what makes the seat free.
 - Tests: test-room 7b (mock seeded with a ghost seat), test-worker 15
   (real bfcache, real worker).
+
+**Changing parties in a new tab (2026-12-09, Lokesh: "joining a party gets
+stuck … especially when changing parties").** A chat app opens party B's
+link in a new tab while party A's tab is still live (or frozen in the
+background): the boot's `releaseRejoin` got `busy` + lock held, and the only
+button (USE IT HERE) put the player back into A. Now the displaced screen
+offers JOIN PARTY B HERE → `releaseRejoin({ move: true })`: BroadcastChannel
+`neon.seat` asks the holder to leave (room-join `parker.move`, party.js
+`onMoved`), and after 3 s an unanswering (frozen) holder is hung up on as a
+ghost. test-worker 16.
+- **Trap — another tab's localStorage write is not visible to a busy or
+  frozen renderer.** The woken old tab read the OLD token and its leave
+  cleared it — wiping the new tab's party-B token. A page told to move must
+  never touch the token (`keepToken`); generally, never decide "is the token
+  still mine" from a read made right after waking.
+- Simulating a frozen tab: CDP `Page.setWebLifecycleState frozen` did nothing
+  to a visible headless page; a fire-and-forget `page.evaluate` busy loop
+  (lock held, socket bound, messages queued) does the job.

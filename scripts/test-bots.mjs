@@ -331,6 +331,40 @@ try {
 		return debug(page);
 	}
 
+	// A word you don't know (Lokesh, 2026-12-08): tap it, or WHAT'S THIS?, for
+	// one plain line (and an emoji where a clear one exists); still lost, I
+	// DON'T KNOW MY WORD deals the whole table a fresh pair before any clue,
+	// and the phone goes round again. Nobody is told who asked.
+	{
+		await G.locator("button", { hasText: "TAP TO SEE" }).click();
+		const first = (await debug(page)).players[0];
+		if (first.role === "blank") {
+			check("the blank has no word: nothing to explain, no NEW WORDS",
+				!(await G.locator("button", { hasText: "WHAT'S THIS?" }).count()) && !(await G.locator("button", { hasText: "DON'T KNOW" }).count()));
+		} else {
+			await G.locator("button", { hasText: "WHAT'S THIS?" }).click();
+			const meaning = await G.locator(".uc-meaning").textContent();
+			const want = await G.evaluate((w) => window.undercoverRules.meaningOf(w), first.word);
+			check(`WHAT'S THIS? says what ${first.word} means: "${meaning}"`, !!want && meaning === want.text && (await debug(page)).onScreen === table[0]);
+			await phoneSizes(page, G, "undercover's word with its meaning");
+			await G.locator(".uc-wordbtn").click();
+			check("…and a tap on the word closes it again", !(await G.locator(".uc-meaning").count()));
+			const before = await debug(page);
+			await G.locator("button", { hasText: "I DON'T KNOW MY WORD" }).click();
+			const after = await debug(page);
+			check("I DON'T KNOW MY WORD: a fresh pair for the whole table, nobody's role changed",
+				after.civilianWord !== before.civilianWord && after.spyWord !== before.spyWord && after.civilianWord !== before.spyWord
+					&& after.players.every((p, i) => p.role === before.players[i].role && p.name === before.players[i].name),
+				`${before.civilianWord}/${before.spyWord} → ${after.civilianWord}/${after.spyWord}`);
+			check("…dealt from the same topic, the skipped pair counted as shown", after.category === "Animals" && after.seen === before.seen + 1, `${after.category}, seen ${before.seen} → ${after.seen}`);
+			check("…and the phone goes round again from the first player, nothing on screen",
+				after.phase === "pass" && after.onScreen === null && (await G.locator(".uc-big", { hasText: `Pass to ${table[0]}` }).count()) === 1);
+			check("…saying so, but not who asked", (await G.locator(".uc-note").textContent()) === "New words — everyone look again.");
+		}
+		// The blank's word stays on screen: a reload puts the card face down again (the session, above).
+		if ((await debug(page)).revealed) await reloadGame();
+	}
+
 	// Walk the deal, checking each person sees their own word and only theirs.
 	const seen = [];
 	for (let i = 0; i < 6; i++) {

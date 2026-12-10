@@ -1,4 +1,7 @@
 [
+	{ "date": "2026-12-10", "game": null, "text": "Opening a party link while another party is open in a different tab now offers to join the new party here, instead of sending you back to the old one; a join nobody answers offers RETRY." },
+	{ "date": "2026-12-09", "game": "undercover", "text": "Don't know your word? Tap it for what it means; or ask for new words for everyone before the first clue." },
+	{ "date": "2026-12-09", "game": null, "text": "29, Bridge and Rummy on one phone too: pick PERSON for a seat, and each player sees only their own hand behind a \"Pass to …\" screen." },
 	{ "date": "2026-12-09", "game": null, "text": "Someone beside you can play a seat on your phone in Connect 4, Tic Tac Toe, Neon Bid, Five in a Row, Ludo and Snakes & Ladders — pick PERSON for their seat." },
 	{ "date": "2026-12-09", "game": "neon-bid", "text": "Bidding on one phone: a \"Pass to …\" screen between people, so nobody sees another's bid." },
 	{ "date": "2026-12-09", "game": null, "text": "Card games: you see the others play, draw, discard and lay cards aside as they do it." },

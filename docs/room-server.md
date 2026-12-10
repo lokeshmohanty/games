@@ -508,6 +508,45 @@ seat as a ghost and takes it over (the old tab gets 4409 and says "open in
 another tab"; USE IT HERE gets it back). Gone once every open tab has
 reloaded onto the new build.
 
+**A link to ANOTHER party offers that party** (2026-12-09, found on a phone:
+"joining a party gets stuck … when changing parties"). A chat app opens a
+party's `#c=` link in a new tab while the old party's tab is still open,
+often frozen in the background. The new tab's boot found the token's seat
+live there (`busy`, lock held) and showed only "This party is open in
+another tab" with USE IT HERE, which took the player back into the *old*
+party. Now, when the link names a different code, that screen says "Your
+party <old> is open in another tab" and offers **JOIN PARTY <new> HERE**
+first (USE PARTY <old> HERE second). It asks, then
+`releaseRejoin({ move: true })`:
+
+- posts `{t:"move", code, id}` on the BroadcastChannel `neon.seat`; the page
+  whose room holds that seat leaves the room (`room.leave()`: the party is
+  told, the claim released) and says "You joined another party in another
+  tab." (`opts.onMoved`). It does **not** clear the token: the moving page
+  owns that, and a tab waking from a freeze read its stale copy of storage
+  (the old token) and cleared the new party's token with it;
+- waits up to `MOVE_WAIT_MS` (3 s) for that page to let go of the seat's
+  lock; a page that does not answer (frozen) has the seat taken and given
+  back as a ghost's is (`join`, which 4409s it, then `leave`), so a frozen
+  tab cannot hold the join up;
+- then the code join runs as usual (≤ 8 s dial + 38 s verdict).
+
+The boot also shows the code's JOINING screen while it releases an old seat
+(up to two dials), so a slow release never reads as a blank party screen.
+A room's `onLeave` drops the token only while it still names that room's
+seat. test-worker 16 (live and frozen old tab).
+
+**Every code join ends with a way on.** A first code join nobody answers
+(`no-answer`, also what a phone gets that slept through the 30 s in the
+background) offers RETRY beside START A NEW PARTY (2026-12-09; before, only
+START A NEW PARTY and GAMES, so the code had to be typed again). A join that
+meets a party on a newer build (`outdated-self`) offers **UPDATE**
+(lib/pwa.js `NeonArcade.updateApp`): it asks the service worker for the
+update and waits (≤ 30 s) for the new one to take over before reloading.
+A plain reload is served the old snapshot until the new worker has
+installed — on a phone, a while — so "reload to update" could land on the
+same refusal (test-pwa "UPDATE reloads the page… into the new deploy").
+
 An offerer that cannot seat a newcomer (the party is full) says so (see the
 `"sdp":"full"` relay above) and the join rejects `full` at once instead of
 waiting out the deadline. `opts.signal` (an `AbortSignal`) cancels a join in
@@ -670,6 +709,9 @@ from the worker; it was removed before the first deploy.)
   and given back instead) or `"none"` (nothing to give back, or no server:
   the claim lapses). The token is dropped only while it still names that
   seat. Bounded by 4 s (probe timeout + leave ack), 8 s when it takes a ghost.
+  `{ move: true }` (the player chose another party): the page holding the
+  seat is asked to leave it first, and one that does not within 3 s is
+  treated as a ghost — never `busy`; 11 s at most.
 - The lobby and party screens gain **JOIN WITH CODE** (a 6-digit input) and
   the host panel gains the code, big, plus a QR of
   `<site>/?party#c=123456` (`party.html#c=` until 2026-11-15) — tiny compared with today's 70-90 module
@@ -749,7 +791,11 @@ from the worker; it was removed before the first deploy.)
   section 9's. Section 15 runs a browser with the back/forward cache on (as
   a phone has it): a reconnecting page left by a plain navigation does not
   strand its seat — the SINGLE PLAYER after it starts, the seat is given
-  back, and Back into the cached page starts over. Skips with a message if
+  back, and Back into the cached page starts over. Section 16: a link to
+  another party opened in a new tab beside the old party's tab (live, then
+  frozen by a busy loop) offers JOIN HERE, joins in bounded time, gives the
+  old seat back and leaves the new token alone; section 3 also checks a
+  first code join nobody answers offers RETRY. Skips with a message if
   wrangler cannot start.
 - `scripts/test-room.mjs` — the *client* over the in-page mock (7b: a mock
   seeded with a ghost seat — bound to a socket no page owns — never sticks:

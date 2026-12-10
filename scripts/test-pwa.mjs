@@ -909,6 +909,19 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 	if (existsSync(join(SITE, "sdk", "pyodide", "pyodide.asm.wasm")))
 		check("…while the Python runtime played once stays on the device", await page.evaluate(async () => !!(await caches.match("sdk/pyodide/pyodide.asm.wasm"))), (await keys()).join());
 	if (staleRuntime) check("…and the cache from Pyodide's old address (sdk/v1/pyodide/) is dropped", !(await keys()).includes(staleRuntime), (await keys()).join());
+
+	// UPDATE (the party's answer to "this page is an older version than the
+	// party's", lib/pwa.js updateApp): one tap lands on the new deploy. A
+	// plain reload is served the old snapshot until the new worker has
+	// installed, so a player told to reload could meet the same refusal.
+	const thirdVersion = oldVersion + "-third";
+	writeFileSync(join(SITE, "lib", "games.js"), "// redeployed again\n");
+	writeFileSync(swFile, swText.replace(oldVersion, thirdVersion));
+	check("(before UPDATE the page still runs the deploy it loaded)", (await text("lib/games.js")) === "// redeployed");
+	const reloaded = page.waitForEvent("load", { timeout: 60_000 }).then(() => true, () => false);
+	await page.evaluate(() => void NeonArcade.updateApp());
+	check("UPDATE reloads the page…", await reloaded);
+	check("…into the new deploy, in one go", (await text("lib/games.js")) === "// redeployed again", await text("lib/games.js"));
 }
 
 await browser.close();

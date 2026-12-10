@@ -21,13 +21,13 @@ import { readFileSync } from "node:fs";
 // The game is SDK v2: its rules sit on window.undercoverRules, and the frame
 // half of undercover.js mounts only where the runtime's `arcade` exists.
 globalThis.window = globalThis;
-for (const f of ["../games/undercover/words.js", "../games/undercover/undercover.js"]) {
+for (const f of ["../games/undercover/words.js", "../games/undercover/meanings.js", "../games/undercover/undercover.js"]) {
 	new Function(readFileSync(new URL(f, import.meta.url), "utf8"))();
 }
 const R = globalThis.undercoverRules;
 const {
 	PAIRS, CATEGORIES, SIMPLE, LEVELS, MIN_PLAYERS, MAX_PLAYERS, POINTS, defaultSpies, maxOthers, maxSpies, blankAllowed,
-	pairPool, pairKey, drawPair, dealRoles, winner, handPoints, wordChoice, playerChoice,
+	pairPool, pairKey, drawPair, dealRoles, winner, handPoints, wordChoice, playerChoice, MEANINGS, meaningOf, reword,
 } = R;
 
 let failures = 0;
@@ -59,6 +59,55 @@ console.log("\nthe word list");
 	// rule out the other half.
 	const dupes = flat.filter((w, i) => flat.indexOf(w) !== i);
 	check("no word appears in two pairs", dupes.length === 0, [...new Set(dupes)].join(", "));
+}
+
+// ---------------------------------------------------------------------------
+console.log("\nwhat the words mean (meanings.js)");
+
+{
+	// Lokesh, 2026-12-08: a player who gets a word they don't know taps it
+	// for one plain line, and an emoji where a clear one exists.
+	const words = PAIRS.flat();
+	const missing = words.filter((w) => !Array.isArray(MEANINGS[w]) || typeof MEANINGS[w][0] !== "string" || !MEANINGS[w][0].trim());
+	check(`every word has a meaning (${words.length} words)`, missing.length === 0, missing.slice(0, 12).join(", "));
+	const known = new Set(words);
+	const stray = Object.keys(MEANINGS).filter((w) => !known.has(w));
+	check("and every meaning is for a word in the list (spelt as words.js spells it)", stray.length === 0, stray.join(", "));
+	const long = words.filter((w) => MEANINGS[w]?.[0].length > 72);
+	check("a meaning is one short line (72 characters at most)", long.length === 0, long.map((w) => `${w}: ${MEANINGS[w][0].length}`).join(", "));
+	// Never the other half of its pair: the meaning explains this word, it
+	// does not set the two side by side.
+	const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const names = (text, w) => new RegExp(`\\b${esc(w)}(s|es)?\\b`, "i").test(text);
+	const tells = PAIRS.flatMap(([a, b]) => [[a, b], [b, a]]).filter(([w, other]) => MEANINGS[w] && names(MEANINGS[w][0], other)).map(([w, o]) => `${w} names ${o}`);
+	check("no meaning names the other word of its pair", tells.length === 0, tells.join(", "));
+	const self = words.filter((w) => MEANINGS[w] && names(MEANINGS[w][0], w));
+	check("…nor the word itself", self.length === 0, self.join(", "));
+	const seg = new Intl.Segmenter();
+	const badEmoji = words.filter((w) => {
+		const e = MEANINGS[w]?.[1];
+		return e !== undefined && !(typeof e === "string" && [...seg.segment(e)].length === 1 && /\p{Extended_Pictographic}/u.test(e));
+	});
+	check("an emoji is one emoji, or there is none", badEmoji.length === 0, badEmoji.map((w) => `${w}: ${MEANINGS[w][1]}`).join(", "));
+	const withEmoji = words.filter((w) => MEANINGS[w]?.[1]).length;
+	check(`some words have an emoji (${withEmoji}), not every word needs one`, withEmoji > 300 && withEmoji < words.length);
+	const m = meaningOf("Cuttlefish");
+	check("meaningOf gives the line and the emoji (\"\" where none)", m?.text.length > 10 && m.emoji === "" && meaningOf("Lion").emoji === "🦁");
+	check("…and nothing for the blank's word", meaningOf(null) === null);
+}
+
+{
+	// NEW WORDS: the same table on a fresh pair, before the first clue.
+	const first = pairPool(["animals"], "easy")[0];
+	const next = pairPool(["food"], "hard")[0];
+	const d = dealRoles(names(7), 2, true, Math.random, first);
+	const r = reword(d, next);
+	check("NEW WORDS: the same players in the same roles", r.players.every((p, i) => p.name === d.players[i].name && p.role === d.players[i].role && p.out === d.players[i].out));
+	check("…on the new pair, civilians on one half and undercovers on the other",
+		next.words.includes(r.civilianWord) && next.words.includes(r.spyWord) && r.civilianWord !== r.spyWord
+			&& r.players.every((p) => p.word === (p.role === "civilian" ? r.civilianWord : p.role === "spy" ? r.spyWord : null)));
+	check("…the blank still has none, and the topic is the new pair's", r.players.find((p) => p.role === "blank").word === null && r.category === "Food & drink" && r.level === "hard");
+	check("…and the old deal is untouched", d.players.every((p) => p.word === null || first.words.includes(p.word)));
 }
 
 // ---------------------------------------------------------------------------

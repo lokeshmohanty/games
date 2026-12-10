@@ -135,3 +135,14 @@ await ctx.route("**/*", disconnect);
 ```
 
 Related: [[installability-verdict]].
+
+## "Reload to update" is not an update (2026-12-09)
+
+A page running an older snapshot that is told so (room-join
+`outdated-self`) and reloads is served **the same old snapshot** until the
+new worker has finished installing — the whole precache, which on a phone's
+data takes a while. So the party's answer is UPDATE (`NeonArcade.updateApp`,
+lib/pwa.js): `registration.update()`, wait (≤ 30 s) for the installing
+worker to reach `activated`, then reload. test-pwa stages a third deploy and
+checks one call lands on it. Never add `controllerchange → reload` for this
+(the reload loop in the skill's rules); the wait is on the one worker.

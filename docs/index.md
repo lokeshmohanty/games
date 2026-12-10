@@ -1411,7 +1411,16 @@ later, only if friends are wanted (`ensureCode`).
   stays where the seat itself is wanted: START A PARTY, a code link (`#c=`),
   JOIN WITH A CODE, a reconnect, a seat displaced by another tab. Otherwise
   the seat is handed back in the background once the room server answers.
-  Offline, or with no server, the token stays: nothing released it.
+  Offline, or with no server, the token stays: nothing released it. A code
+  link or JOIN WITH A CODE for a **different** party is not stuck there
+  (2026-12-09): the screen offers JOIN PARTY <code> HERE, which asks, has
+  the other tab leave its party (or hangs up a frozen one), and joins —
+  docs/room-server.md "A link to ANOTHER party offers that party".
+- **Every join ends** — in the party, or with what went wrong and a way on:
+  RETRY where trying again can help (the network, a party that did not
+  answer), UPDATE when this page is an older build than the party's (it
+  waits for the new service worker before reloading), and always START A
+  NEW PARTY and GAMES. Timings: docs/room-server.md.
 - **PLAY WITH FRIENDS** (party.js `playWithFriends`; Lokesh, 2026-11-22:
   "Bottom, between rounds"). It sits where nothing else needs the space:
   the bottom of the end card (lib/sdk-managed.js, after PLAY AGAIN, CHANGE
@@ -1974,6 +1983,22 @@ carry across hands, and across reloads (storage "scores") — civilian 1, underc
 blank 4, to everyone on the winning side — and reset on RESET SCORES.
 `scripts/test-undercover.mjs` holds every topic to at least 20 pairs per
 difficulty and still forbids a word in two pairs anywhere in the list.
+
+**A word you don't know** (Lokesh, 2026-12-08). On the word screen the word is
+a button: a tap on it, or WHAT'S THIS? under it, shows one plain line for it,
+and an emoji beside the word where a clear, accurate one exists (none rather
+than a misleading one). They live in `games/undercover/meanings.js`, loaded
+between words.js and undercover.js: `{ word: [meaning, emoji?] }`, keyed as
+words.js spells the word, which is unambiguous because no word is in two pairs.
+`scripts/test-undercover.mjs` checks every one of the ~1,500 words has a
+meaning of at most 72 characters that names neither the word nor the other
+half of its pair, and that an emoji is a single one (kept within Emoji 13 by
+hand, for older phones). Still lost: **I DON'T KNOW MY WORD** on the same
+screen, before the first clue, deals the whole table a fresh pair from the same
+topics — the same roles (`reword`), the skipped pair left in "seen" — and the
+phone goes round again from the first player under "New words — everyone look
+again.", which never says who asked. The blank has neither (no word). After a
+peek, WHAT'S THIS? opens the word screen with its meaning.
 
 ## Adding a game
 

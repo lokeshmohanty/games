@@ -146,7 +146,7 @@ test-nat *args: (_not-recipes "test-nat" args)
 
 # Not part of `test`: it needs a *deployed* room server (wrangler deploy, or
 # `wrangler deploy --temporary`) and waits out real idle periods so Cloudflare
-# hibernates the room objects. Sections: --only=ping,oracle,flows,hib,alarm,gate
+# hibernates the room objects. Sections: --only=ping,auth,oracle,flows,hib,redraw,alarm,gate
 # (alarm takes ~16 min and is opt-in; gate spends this IP's guesses for 5 min,
 # so it runs last). Hibernation is proven only when the deployment has the
 # ROOM_DEBUG var (`--var ROOM_DEBUG:1`) — never on the real one. See

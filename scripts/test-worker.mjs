@@ -44,6 +44,8 @@
  *  15. a page in Chrome's back/forward cache never strands its seat: the
  *      SINGLE PLAYER after it starts at once, the seat is given back, and
  *      Back into the cached page starts over (bfcache on, as on a phone).
+ *  16. a link to another party opened in a new tab beside the old party's
+ *      (live, or frozen): JOIN HERE leaves the old one and joins the new.
  *
  * Wrangler comes from $WRANGLER (a command line), else `wrangler` on PATH,
  * else `nix shell nixpkgs#wrangler` (npx wrangler cannot link workerd on
@@ -587,6 +589,20 @@ try {
 		check("START A NEW PARTY hosts a new party", !!tb2 && tb2.code !== ta.code, JSON.stringify(tb2));
 		check("and gave the old seat back", (await claimOf(ta.code, tb.id)) === "free");
 		await muteOffers(a, false);
+
+		// A first join by code nobody answers (a phone that slept through
+		// the 30 s does the same): RETRY too, not only typing the code again.
+		await muteOffers(b, true);
+		const n = await person("n");
+		await n.goto(`${PARTY}#c=${tb2.code}`);
+		const again = n.locator("button", { hasText: /^RETRY$/ });
+		const offered = await again.waitFor({ timeout: NO_ANSWER_WAIT }).then(() => true, () => false);
+		check("a first code join nobody answers offers RETRY", offered, await n.locator(".lobby-status").first().textContent().catch(() => ""));
+		check("…and START A NEW PARTY", (await n.locator("button", { hasText: "START A NEW PARTY" }).count()) === 1);
+		await muteOffers(b, false);
+		if (offered) await again.click();
+		check("…and RETRY joins once the party answers", offered && (await waitInParty(n, NO_ANSWER_WAIT)));
+		await n.context().close();
 	}
 
 	// ------------------------------------- 4. a code link into a live party
@@ -1436,6 +1452,70 @@ try {
 		} finally {
 			await bfBrowser.close().catch(() => {});
 		}
+	}
+
+	// ---- 16. a link to another party, opened in a new tab beside the old one
+	// Found on a phone (2026-12-09): "joining a party gets stuck … when
+	// changing parties". A party's link from a chat app opens in a new tab
+	// while the old party's tab is still open (in the background, maybe
+	// frozen); the new tab's boot found the token's seat live there and said
+	// "This party is open in another tab", whose only button took the player
+	// back into the OLD party. Now the party the link names is offered: JOIN
+	// HERE asks, the old tab leaves (or, frozen, is hung up on), and the join
+	// goes ahead — every step bounded.
+	console.log("\nworker: a link to another party in a new tab joins it");
+	for (const frozen of [false, true]) {
+		const hA = await person("16hA");
+		const hB = await person("16hB");
+		const g = await person(frozen ? "16g-frozen" : "16g");
+		const tA = await host(hA);
+		const tB = await host(hB);
+		const inA = await joinByCode(g, tA.code);
+		check(`(the old tab is in party A${frozen ? ", then frozen" : ""})`, inA);
+		const oldId = (await token(g))?.id;
+		const g2 = await g.context().newPage();
+		g2.on("pageerror", (err) => {
+			console.log(`  FAIL page error on 16g2: ${err.message}`);
+			failures++;
+		});
+		// A frozen background tab: its lock held, its socket bound, nothing
+		// it is sent handled until it wakes (a busy loop stands in for the
+		// freeze, which headless Chrome will not do to a page on demand).
+		if (frozen) {
+			g.evaluate(() => {
+				const end = Date.now() + 12_000;
+				while (Date.now() < end);
+			}).catch(() => {});
+			await sleep(300);
+		}
+		const t0 = Date.now();
+		await g2.goto(`${PARTY}#c=${tB.code}`);
+		const offer = g2.locator("[data-move-join]");
+		const shown = await offer.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+		check("the new tab offers to join the party its link names", shown && /JOIN PARTY \d{6} HERE/.test(await offer.textContent()), await g2.locator(".lobby-sub").first().textContent().catch(() => ""));
+		check("…and names the old party as the one open in the other tab", (await g2.locator(".lobby-sub").first().textContent()).includes(tA.code));
+		if (shown) {
+			const ask = nextDialog(g2, true);
+			await offer.click();
+			check("…asking before it leaves that party", /Leave party \d{6}.*join party \d{6}/.test(await ask), "");
+		}
+		const joined = await waitInParty(g2, 30_000);
+		const ms = Date.now() - t0;
+		check(`…and joins party B${frozen ? " (the frozen tab is hung up on)" : ""}`, joined && (await g2.evaluate(() => window.__party.code)) === tB.code, `${ms} ms`);
+		check("…in a bounded time", ms < 30_000, `${ms} ms`);
+		check("the host of B sees the newcomer", await waitForMembers(hB, 2));
+		let seat = "id-taken";
+		for (const end = Date.now() + 15_000; seat === "id-taken" && Date.now() < end; ) {
+			seat = await claimOf(tA.code, oldId);
+			if (seat === "id-taken") await sleep(500);
+		}
+		check("the old party's seat is given back", seat !== "id-taken", seat);
+		if (frozen) await sleep(12_000); // it wakes
+		const said = await g.evaluate(() => document.querySelector(".lobby-sub")?.textContent ?? "").catch(() => "");
+		check("the old tab says where the player went", /joined another party in another tab/i.test(said), said);
+		check("…and the token names party B", (await g2.evaluate(() => NeonArcade.rejoinToken()?.code)) === tB.code, JSON.stringify(await token(g2)));
+		check("the host of A sees the guest gone", await hA.waitForFunction(() => window.__party.room.getMembers().length === 1, null, { timeout: 20_000 }).then(() => true, () => false));
+		for (const pg of [hA, hB, g]) await pg.context().close();
 	}
 } catch (err) {
 	console.log(`  FAIL ${err.stack ?? err}`);
