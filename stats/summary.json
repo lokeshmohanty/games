@@ -1,5 +1,5 @@
 {
- "at": "2026-12-10T02:07:15.894Z",
+ "at": "2026-12-10T17:07:15.812Z",
  "games": {
   "neon-survival-mp": {
    "played": 186
@@ -19,12 +19,6 @@
   "lokeshmohanty/draw-guess": {
    "played": 2
   },
-  "lokeshmohanty/light-cycles": {
-   "played": 7
-  },
-  "lokeshmohanty/battleship": {
-   "played": 1
-  },
   "tic-tac-toe-rust": {
    "played": 1
   },
@@ -42,9 +36,6 @@
   },
   "lokeshmohanty/five-in-a-row": {
    "played": 5
-  },
-  "lokeshmohanty/glowdown": {
-   "played": 1
   },
   "lokeshmohanty/ludo": {
    "played": 1
