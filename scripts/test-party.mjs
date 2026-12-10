@@ -403,6 +403,10 @@ try {
 			.waitForFunction((n) => document.querySelector(".nb-setup-host")?.textContent === `${n} is setting up the game.` && [...document.querySelectorAll(".nb-panel button")].every((b) => b.disabled) && document.querySelectorAll(".nb-panel button").length === 3, hostName, { timeout: TIMEOUT })
 			.then(() => true, () => false);
 		check("Neon Bid's own setup on a guest: \"<host> is setting up the game\", its choice and START shown, disabled", guestSetup);
+		// A click into a background page's frame goes to the <iframe> element
+		// unless that page has drawn since the game mounted (serve.mjs
+		// readyToClick): the host was last in front before p2 and p3 were used.
+		await readyToClick(host);
 		await F.get(host).locator('.nb-choice button[data-hot="true"]').click();
 		const hotLive = await F.get(p3).waitForFunction(() => document.querySelector('.nb-choice button[data-hot="true"]')?.getAttribute("aria-pressed") === "true", null, { timeout: TIMEOUT }).then(() => true, () => false);
 		check("…and the host's choice shows there live (HOT COLOUR pressed)", hotLive, hotLive || JSON.stringify({ host: await F.get(host).evaluate(() => window.__game.handle.debug().setup), guest: await F.get(p3).evaluate(() => [window.__game.handle.debug().setup, document.querySelector(".nb-panel")?.textContent, document.querySelector('.nb-choice button[data-hot="true"]')?.outerHTML]) }));
@@ -486,6 +490,7 @@ try {
 		// Neon Fission's own setup (friends' first game): read-only on a guest.
 		const fsetup = await F.get(p3).waitForFunction(() => /is setting up the game\./.test(document.querySelector(".nf-setup-host")?.textContent ?? "") && [...document.querySelectorAll(".nf-setup button")].every((b) => b.disabled), null, { timeout: TIMEOUT }).then(() => true, () => false);
 		check("Neon Fission's own setup on a guest: \"<host> is setting up the game\", its choices disabled", fsetup, await F.get(p3).evaluate(() => document.querySelector(".nf-setup")?.textContent));
+		await readyToClick(host); // as Neon Bid's HOT COLOUR, above
 		await F.get(host).locator(".nf-start").click();
 		const dims = await F.get(p2).waitForFunction(() => { const d = window.__game.handle.debug(); return d.phase === "play" && d.cols === 8 && d.rows === 12 && d.players.length === 3; }, null, { timeout: TIMEOUT }).then(() => true, () => false);
 		check("the game got the options: three players on the large board (8x12)", dims, await F.get(p2).evaluate(() => { const d = window.__game.handle.debug(); return [d.phase, d.cols, d.rows]; }));
