@@ -697,13 +697,25 @@ const GAMES = {
 				seen.add(step);
 				await audit(page, G, "guess-what", step, { min: step === "the answer" ? 0 : 2 });
 			}
-			if (d.phase === "guess" && d.iGuess && d.clues.length) {
-				const k = d.choices.findIndex((_, i) => !d.struck.includes(i));
-				await press(G, `.gw-tile[data-pick="${k}"]`);
-			} else if (d.phase === "guess" && !d.iGuess && !d.clues.some((c) => c.by === d.you)) {
-				await G.locator(".gw-say input").fill("look closely");
-				await press(G, ".gw-say button");
-			}
+			// Read and act in one step in the frame: `d` is from before the
+			// audit, and the round can end (a bot's right guess, the clock)
+			// between a read and a tap — a pick or SEND on a screen gone
+			// (CI, 2026-12-10). Up to card-games 683b636 a typed clue never
+			// landed (a <form> in the sandbox; card-games #15), so it was
+			// sent again on every pass, each one such a race.
+			await G.evaluate(() => {
+				const d = window.__game.handle.debug();
+				if (d.phase !== "guess") return;
+				if (d.iGuess && d.clues.length) {
+					const k = d.choices.findIndex((_, i) => !d.struck.includes(i));
+					document.querySelector(`.gw-tile[data-pick="${k}"]`).click();
+				} else if (!d.iGuess && !d.clues.some((c) => c.by === d.you)) {
+					const input = document.querySelector(".gw-say input");
+					input.value = "look closely";
+					input.dispatchEvent(new Event("input", { bubbles: true }));
+					document.querySelector(".gw-say button").click();
+				}
+			});
 			await sleep(400);
 		}
 		check("guess-what (every phone) reached its end", (await debug(G)).phase === "over");
@@ -719,7 +731,9 @@ const GAMES = {
 				one.add(step);
 				await audit(page, G, "guess-what", step, { min: 1 });
 			}
-			if (d.phase === "ready" || d.phase === "talk" || d.phase === "tally") await press(G, ".gw-main .gw-btn.go");
+			// As above: the talk and the tally run out on their own, so the
+			// screen is read again where the tap lands.
+			await G.evaluate(() => ["ready", "talk", "tally"].includes(window.__game.handle.debug().phase) && document.querySelector(".gw-main .gw-btn.go").click());
 			await sleep(d.phase === "talk" ? 2500 : 400);
 		}
 		check("guess-what (one phone) reached its end", (await debug(G)).phase === "over" && one.size === 3, [...one]);
