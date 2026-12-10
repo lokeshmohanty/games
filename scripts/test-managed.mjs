@@ -46,7 +46,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogue, checkTrace } from "./protocol-check.mjs";
-import { PORT_OFFSET, gameFrame, phoneFloors, readyToClick, serve, spawnServer } from "./serve.mjs";
+import { PORT_OFFSET, gameFrame, pickGame, phoneFloors, readyToClick, serve, spawnServer } from "./serve.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -218,7 +218,7 @@ try {
 		r.setTeam(p2Id, "B");
 		r.setTeam(p3Id, "spectator");
 	}, { hostId, p2Id, p3Id });
-	await host.locator(".party-game", { hasText: "TIC TAC TOE" }).first().click({ timeout: TIMEOUT });
+	await pickGame(host, host.locator(".party-game", { hasText: "TIC TAC TOE" }), TIMEOUT);
 	const [fh, f2, f3] = await Promise.all(A.pages.map((p) => gameFrame(p, TIMEOUT)));
 	const [vh, v2, v3] = await Promise.all([fh, f2, f3].map((f) => viewUntil(f, (v) => Array.isArray(v.board))));
 	check("each phone gets its own view: X, O and a spectator", vh?.you === 1 && v2?.you === 2 && v3?.you === 0, { host: vh?.you, p2: v2?.you, p3: v3?.you });
@@ -418,7 +418,7 @@ try {
 		for (const m of r.getMembers()) r.setTeam(m.id, m.id === r.selfId ? "spectator" : "A");
 		NeonArcade.firstDraw = () => 0.99;
 	});
-	await wh.locator(".party-game", { hasText: "TURNS CHECK" }).first().click({ timeout: TIMEOUT });
+	await pickGame(wh, wh.locator(".party-game", { hasText: "TURNS CHECK" }), TIMEOUT);
 	const [, x2, x3] = await Promise.all(W.pages.map((p) => gameFrame(p, TIMEOUT)));
 	const firsts = [];
 	const m0 = await viewUntil(x3, (v) => v.match === 0 && v.seats?.length === 3);
@@ -478,7 +478,7 @@ try {
 		const r = window.__party.room;
 		for (const m of r.getMembers()) r.setTeam(m.id, "A");
 	});
-	await th.locator(".party-game", { hasText: "TICK CHECK" }).first().click({ timeout: TIMEOUT });
+	await pickGame(th, th.locator(".party-game", { hasText: "TICK CHECK" }), TIMEOUT);
 	const [gh, gg] = await Promise.all(B.pages.map((p) => gameFrame(p, TIMEOUT)));
 	await gg.evaluate(() => window.arcade.input(2)); // the guest's input: 2 a tick
 	await gh.evaluate(() => window.arcade.input(1)); // the host's: 1
@@ -540,7 +540,7 @@ try {
 			const r = window.__party.room;
 			for (const m of r.getMembers()) r.setTeam(m.id, NeonArcade.isBotId(m.id) ? "A" : "spectator");
 		});
-		await tp.locator(".party-game", { hasText: "DOUBLE TURN CHECK" }).first().click({ timeout: TIMEOUT });
+		await pickGame(tp, tp.locator(".party-game", { hasText: "DOUBLE TURN CHECK" }), TIMEOUT);
 		const tf = await gameFrame(tp, TIMEOUT);
 		const ended = await tp.locator(".managed-over h2").textContent({ timeout: 30_000 }).catch(() => null);
 		const live = await tf.evaluate(() => window.rules()).catch(() => null);
@@ -564,7 +564,7 @@ try {
 			const r = window.__party.room;
 			for (const m of r.getMembers()) r.setTeam(m.id, "A");
 		});
-		await np.locator(".party-game", { hasText: "DOUBLE TURN CHECK" }).first().click({ timeout: TIMEOUT });
+		await pickGame(np, np.locator(".party-game", { hasText: "DOUBLE TURN CHECK" }), TIMEOUT);
 		const nf = await gameFrame(np, TIMEOUT);
 		const me = await np.evaluate(() => window.__party.room.selfId);
 		// The person's turn (first, or after the bot's two moves), then `stall`.
@@ -695,7 +695,7 @@ try {
 			const r = window.__party.room;
 			for (const m of r.getMembers()) r.setTeam(m.id, "A");
 		});
-		await sp.locator(".party-game", { hasText: "TICK CHECK" }).first().click({ timeout: TIMEOUT });
+		await pickGame(sp, sp.locator(".party-game", { hasText: "TICK CHECK" }), TIMEOUT);
 		const sf = await gameFrame(sp, TIMEOUT);
 		await sf.evaluate(() => window.arcade.input(150)); // over 200 in two ticks
 		const ended = await sp.locator(".managed-over button", { hasText: "PLAY AGAIN" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
@@ -729,7 +729,7 @@ try {
 			const r = window.__party.room;
 			for (const m of r.getMembers()) r.setTeam(m.id, "A");
 		});
-		await pp.locator(".party-game", { hasText: "TICK CHECK" }).first().click({ timeout: TIMEOUT });
+		await pickGame(pp, pp.locator(".party-game", { hasText: "TICK CHECK" }), TIMEOUT);
 		const pf = await gameFrame(pp, TIMEOUT);
 		const v = await viewUntil(pf, (v) => v.ticks >= 1);
 		check("the bot is marked local in the party, but the game without sameDevice is not told", Array.isArray(v?.local) && v.local.length === 0 && Object.keys(v.score).length === 2, v && { local: v.local, seats: Object.keys(v.score) });
@@ -761,7 +761,7 @@ try {
 		});
 		const [me, bot, person] = await pp.evaluate(() => window.__party.room.getMembers().map((m) => m.id));
 		const myName = await pp.evaluate(() => window.__party.room.getMembers()[0].name);
-		await pp.locator(".party-game", { hasText: "PASS CHECK" }).first().click({ timeout: TIMEOUT });
+		await pickGame(pp, pp.locator(".party-game", { hasText: "PASS CHECK" }), TIMEOUT);
 		const pf = await gameFrame(pp, TIMEOUT);
 		const rules = () => pf.evaluate(() => window.rules());
 		const views = () => pf.evaluate(() => window.views);
@@ -840,6 +840,80 @@ try {
 		await P.collect();
 		await P.context.close();
 		fx6.stop();
+	}
+
+	// ---------------------------------------------------------------- 4c
+	console.log("\nmanaged: the turn timer (scripts/fixtures/pass-game: a PERSON on the host's phone, the cover, no skip)");
+	{
+		const fx7 = await devServer("scripts/fixtures", 5201, "pass-game");
+		const P = await party(fx7.base, 1);
+		const [pp] = P.pages;
+		for (const n of [1, 2]) {
+			await pp.locator("button", { hasText: "ADD BOT" }).first().click({ timeout: TIMEOUT });
+			await pp.locator(".party-member").nth(n).waitFor({ timeout: TIMEOUT });
+		}
+		await pp.locator(".party-member").nth(2).locator(".party-person").click({ timeout: TIMEOUT });
+		await pp.waitForFunction(() => window.__party.room.getMembers()[2].local === true, null, { timeout: TIMEOUT });
+		await pp.evaluate(() => {
+			const r = window.__party.room;
+			for (const m of r.getMembers()) r.setTeam(m.id, "A");
+		});
+		const [me, bot, person] = await pp.evaluate(() => window.__party.room.getMembers().map((m) => m.id));
+		await pp.locator(".party-game", { hasText: "PASS CHECK" }).first().click({ timeout: TIMEOUT });
+		const opt = (v) => pp.locator(`.pregame-options [data-qt="opt-turnTimer-${v}"]`);
+		await pp.locator(".pregame-options summary").click({ timeout: TIMEOUT });
+		check("the options are folded under OPTIONS, their summary the choices as they stand (OFF)", /OFF/.test(await pp.locator(".pregame-options-now").textContent()));
+		await opt(0).waitFor({ timeout: TIMEOUT });
+		check("the pre-game page offers the turn timer, OFF by default", (await opt(0).getAttribute("aria-pressed")) === "true" && (await pp.locator(".pregame-options [data-option='turnTimer'] .quick-seg-btn").count()) === 4);
+		const f = await phoneFloors(pp, ".pregame-options");
+		check("…its choices 44px, its text 12px", !f.taps.length && !f.text.length && f.measured.taps >= 4, JSON.stringify(f));
+		await opt(15).click();
+		await pp.waitForFunction(() => document.querySelector('.pregame-options [data-qt="opt-turnTimer-15"]')?.getAttribute("aria-pressed") === "true", null, { timeout: TIMEOUT });
+		await pp.locator(".party-quick .pregame-start:not([disabled])").click({ timeout: TIMEOUT });
+		const pf = await gameFrame(pp, TIMEOUT);
+		const rules = () => pf.evaluate(() => window.rules());
+		const pill = pp.locator(".top-band .turn-clock");
+		const pillNow = () => pp.evaluate(() => { const p = document.querySelector(".turn-clock"); return p && !p.hidden ? Number(p.textContent.replace(/\D/g, "")) : null; });
+		await viewUntil(pf, (v) => v.phase === "seal");
+		check("the sealed phase (everyone on turn at once) is not timed", (await pillNow()) === null);
+		await pf.evaluate(() => window.arcade.act({ t: "seal", n: 41 }));
+		await pp.locator(".pass-cover").click({ timeout: TIMEOUT });
+		await pf.evaluate(() => window.arcade.act({ t: "seal", n: 5 }));
+		await viewUntil(pf, (v) => v.phase === "turns");
+		// Turns: host, bot, person. The phone is the person's, so the cover goes up for the host: the count holds.
+		await pp.locator(".pass-cover").waitFor({ timeout: TIMEOUT });
+		await pill.waitFor({ timeout: TIMEOUT });
+		const held0 = await pillNow();
+		await pp.waitForTimeout(2500);
+		check("the host's turn behind the pass cover: the count shows and holds until TAP WHEN READY", held0 === 15 && (await pillNow()) === 15, [held0, await pillNow()]);
+		await pp.locator(".pass-cover").click();
+		await pp.waitForTimeout(2300);
+		const drained = await pillNow();
+		check("…tapped: it counts down", drained !== null && drained <= 13 && drained >= 11, drained);
+		const geo = await pp.evaluate(() => { const b = document.querySelector(".turn-clock").getBoundingClientRect(); const f = document.querySelector(".game-frame").getBoundingClientRect(); return { inBand: !!document.querySelector(".top-band .turn-clock"), h: b.height, top: b.top, sideways: document.documentElement.scrollWidth > innerWidth, inView: b.right <= innerWidth && b.left >= 0 }; });
+		check("…a plain count in the top band, 44px, inside the phone", geo.inBand && geo.h >= 44 && geo.inView && !geo.sideways, geo);
+		await pf.evaluate(() => window.arcade.act({ t: "step" }));
+		// The bot's turn: not timed. Then the person's, behind the cover.
+		await pp.locator(".pass-cover").waitFor({ timeout: TIMEOUT });
+		check("the bot's turn went by untimed, the person's is next", (await rules()).order[(await rules()).at] === person);
+		await pp.locator(".pass-cover").click();
+		const t0 = Date.now();
+		const up = await pp.locator(".turn-vote:not([hidden])").waitFor({ timeout: 25_000 }).then(() => true, () => false);
+		check(`the person's 15 s run out (${Math.round((Date.now() - t0) / 1000)} s): the time-up bar`, up);
+		const warned = await pp.locator(".neon-toast", { hasText: "Time's up — play now" }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+		check("…\"Time's up — play now\" on the phone that holds the turn", warned);
+		const bar = (await pp.locator(".turn-vote").textContent()).replace(/\s+/g, " ");
+		check("…and SKIP TURN for the other person at the table (the host, on this phone): 0 of 1 needed", /Skip the turn\? 0 of 1 needed/.test(bar) && (await pp.locator(".turn-vote .turn-vote-skip").count()) === 1, bar);
+		const before = await rules();
+		await pp.locator(".turn-vote .turn-vote-skip").click();
+		await pf.waitForFunction((n) => window.rules().applied.length > n, before.applied.length, { timeout: TIMEOUT });
+		const after = await rules();
+		check("a lone other person's vote is a majority: the game cannot skip, so the bot's move is played for them", after.applied.at(-1)?.by === person && after.applied.at(-1)?.t === "step" && after.asked[person] === 1, { last: after.applied.at(-1), asked: after.asked });
+		check("…and the bar goes", await pp.locator(".turn-vote").isHidden());
+		if (process.env.PREGAME_SHOTS) await pp.screenshot({ path: `${process.env.PREGAME_SHOTS}/turn-timer.png` });
+		await P.collect();
+		await P.context.close();
+		fx7.stop();
 	}
 
 	// ---------------------------------------------------------------- 5

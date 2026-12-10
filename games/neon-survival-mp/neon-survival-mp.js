@@ -102,10 +102,17 @@ const pace = () => (s && during("slow", SLOW_MS) ? 0.5 : 1);
 
 const shipOf = (id) => s?.ships[id] ?? null;
 const aliveShips = () => Object.values(s.ships).filter((p) => p.alive);
+// The host's options (game.json "options", Lokesh 2026-12-10): one hit and
+// you are down (the default) or three lives, each hit after the first
+// leaving the ship untouchable for SHIELD_MS; and the pace, normal or fast
+// (the swarm FAST_PACE times quicker, and spawning that much sooner).
+const SHIELD_MS = 2000;
+const FAST_PACE = 1.35;
 const newShip = (bot) =>
 	bot
-		? { x: rand() * (s.w - 80) + 40, y: rand() * (s.h - 80) + 40, alive: true, bot: true, score: 0 }
-		: { x: s.w / 2, y: s.h / 2, alive: true, bot: false, score: 0 };
+		? { x: rand() * (s.w - 80) + 40, y: rand() * (s.h - 80) + 40, alive: true, bot: true, score: 0, lives: s.lives ?? 1 }
+		: { x: s.w / 2, y: s.h / 2, alive: true, bot: false, score: 0, lives: s.lives ?? 1 };
+const paceOf = () => (s?.fast ? FAST_PACE : 1);
 
 /** One drone, from a random side or `side` (0 top, 1 right, 2 bottom, 3 left), homing on a ship. */
 function spawnEnemy(side = Math.floor(rand() * 4)) {
@@ -129,7 +136,7 @@ function spawnEnemy(side = Math.floor(rand() * 4)) {
 	if (targets.length === 0) return;
 	const target = targets[Math.floor(rand() * targets.length)];
 	const angle = Math.atan2(target.y - y, target.x - x);
-	const speed = (1.5 + s.score / 15) * (during("fast", FAST_MS) ? FAST : 1);
+	const speed = (1.5 + s.score / 15) * (during("fast", FAST_MS) ? FAST : 1) * paceOf();
 	s.enemies.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: ENEMY_SIZE });
 }
 
@@ -219,7 +226,7 @@ function step() {
 	if (s.ms - s.lastSpawn > s.spawnRate) {
 		spawnEnemy();
 		s.lastSpawn = s.ms;
-		s.spawnRate = Math.max(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_INIT - s.score * 10);
+		s.spawnRate = Math.max(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_INIT - s.score * 10) / paceOf();
 	}
 	if (s.gems.length < MAX_GEMS && rand() < 0.02) spawnGem();
 
@@ -236,8 +243,16 @@ function step() {
 
 	for (const ship of Object.values(s.ships)) {
 		if (!ship.alive) continue;
-		for (const e of s.enemies) {
+		const shielded = s.ms < (ship.shield ?? 0);
+		for (const e of shielded ? [] : s.enemies) {
 			if (Math.hypot(ship.x - e.x, ship.y - e.y) < PLAYER_SIZE / 2 + e.size) {
+				// Three lives: a life goes, and the ship is untouchable a while.
+				if ((ship.lives ?? 1) > 1) {
+					ship.lives--;
+					ship.shield = s.ms + SHIELD_MS;
+					break;
+				}
+				ship.lives = 0;
 				ship.alive = false;
 				ship.died = s.ms; // how long they lasted, for the end card
 				break;
@@ -282,10 +297,11 @@ function small() {
 	const g = [];
 	for (const gem of s.gems) g.push(gem.id, r1(gem.x), r1(gem.y));
 	const ships = {};
-	for (const [id, p] of Object.entries(s.ships)) ships[id] = [r1(p.x), r1(p.y), p.alive ? 1 : 0, p.bot ? 1 : 0, p.score ?? 0];
+	// [x, y, alive, bot, score, lives left, untouchable now]
+	for (const [id, p] of Object.entries(s.ships)) ships[id] = [r1(p.x), r1(p.y), p.alive ? 1 : 0, p.bot ? 1 : 0, p.score ?? 0, p.alive ? (p.lives ?? 1) : 0, s.ms < (p.shield ?? 0) ? 1 : 0];
 	// The event's banner, for its first seconds: [kind, side].
 	const ev = s.event && s.ms - s.event.at < BANNER_MS ? [s.event.kind, s.event.side] : null;
-	return { m: s.match, w: s.w, h: s.h, score: s.score, g, s: ships, ev };
+	return { m: s.match, w: s.w, h: s.h, score: s.score, g, s: ships, ev, ...(s.lives > 1 ? { lv: s.lives } : {}) };
 }
 
 /**
@@ -299,10 +315,10 @@ function feed() {
 }
 
 arcade.managed({
-	init({ seats, match, seed }) {
+	init({ seats, match, seed, opts }) {
 		const { w, h } = box();
 		const rng = (Math.abs(Math.floor(Number(seed) || 0)) ^ 0x5e1f) >>> 0;
-		s = { match, w, h, frames: 2, ships: {}, enemies: [], gems: [], nextGem: 0, score: 0, ms: 0, lastSpawn: -1e9, spawnRate: SPAWN_INTERVAL_INIT, gone: {}, names: {}, rng, event: null, nextEvent: EVENT_EVERY };
+		s = { match, lives: Number(opts?.lives) === 3 ? 3 : 1, fast: opts?.pace === "fast", w, h, frames: 2, ships: {}, enemies: [], gems: [], nextGem: 0, score: 0, ms: 0, lastSpawn: -1e9, spawnRate: SPAWN_INTERVAL_INIT, gone: {}, names: {}, rng, event: null, nextEvent: EVENT_EVERY };
 		for (const p of seats) s.ships[p.id] = newShip(p.bot);
 		for (const p of seats) s.names[p.id] = p.name;
 		for (let i = 0; i < 2; i++) spawnGem();
@@ -327,7 +343,7 @@ arcade.managed({
 			const to = { x: clamp(i.x, 0, s.w), y: clamp(i.y, 0, s.h) };
 			let ship = s.ships[id];
 			// Someone seated mid-run: their ship arrives where they point.
-			if (!ship && !s.gone[id]) ship = s.ships[id] = { ...to, alive: true, bot: false, score: 0 };
+			if (!ship && !s.gone[id]) ship = s.ships[id] = { ...to, alive: true, bot: false, score: 0, lives: s.lives ?? 1 };
 			if (ship?.alive) moves.push([ship, ship.x, ship.y, to]);
 		}
 		for (let f = 1; f <= frames; f++) {
@@ -702,7 +718,7 @@ function felt(a, b) {
 	for (const [id, p] of Object.entries(b.s)) {
 		const q = a.s[id];
 		if (!q) continue;
-		if (q[2] && !p[2]) {
+		if ((q[2] && !p[2]) || (p[2] && (p[5] ?? 1) < (q[5] ?? 1))) {
 			if (id === me) {
 				// The board shakes and the ship flashes (not under reduced motion).
 				hitAt = performance.now();
@@ -768,10 +784,12 @@ function hud() {
 	// Your own score; a spectator sees the leader's.
 	const best = Math.max(0, ...Object.values(cur.v.s).map((p) => p[4] ?? 0));
 	const score = me ? (me[4] ?? 0) : best;
-	const key = `${score}|${n}|${cur.v.you}|${me?.[2]}`;
+	const key = `${score}|${n}|${cur.v.you}|${me?.[2]}|${me?.[5]}`;
 	if (key === lastHud) return;
 	lastHud = key;
-	scoreEl.textContent = (me ? "Score: " : "Best: ") + score;
+	// Three lives (the host's option): how many are left, beside the score.
+	const lives = me && me[2] && (cur.v.lv ?? 1) > 1 ? ` · Lives: ${me[5] ?? 1}` : "";
+	scoreEl.textContent = (me ? "Score: " : "Best: ") + score + lives;
 	aliveEl.textContent = "Alive: " + n;
 	const myColor = cur.v.you ? colorFor(cur.v.you) : "transparent";
 	meColorEl.style.color = meColorEl.style.background = myColor;
@@ -853,7 +871,10 @@ function draw(now) {
 				}
 				c2d.globalAlpha = 1;
 			}
+			// Untouchable after a lost life (three lives): the ship blinks.
+			if (me[6] && Math.floor(now / 120) % 2) c2d.globalAlpha = 0.35;
 			stamp(glow(shipShape(v.you), PLAYER_SIZE, myColor, blur), x, y);
+			c2d.globalAlpha = 1;
 		} else {
 			trail.length = 0;
 			// Just hit: the ship flashes in the ink before it fades to a ghost.

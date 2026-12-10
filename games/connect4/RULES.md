@@ -6,6 +6,8 @@ Drop your discs into the frame and be the first to line up four of your colour i
 - Two players: **red** (Team A) and **yellow** (Team B). Playing alone, a bot takes the other side.
 - Each side's discs are drawn in its player's own colour, picked in the party (**Your colour**); red and yellow are the sides' colours until someone picks. Red's discs are solid and yellow's have a hollow centre, whatever their colours. The example below uses red and yellow.
 - The board has 7 columns and 6 rows. You take turns, one disc each.
+- Before the game the host may pick a bigger board, 8×7 or 9×7, and on those, **five** in a row to win instead of four. Everything below works the same, with your line's length in place of four.
+- The host may also turn on a **turn timer** (15, 30 or 60 seconds). The seconds count down at the top while it is your turn. If they run out, you are told to play now, and the other player can vote to skip your turn.
 - Who moves first is picked at random for the first game. After that it alternates: on **PLAY AGAIN**, whoever went second last time goes first.
 - On your turn, pick a column. Your disc falls to the lowest empty space in it.
 - A full column cannot be played; choose another.

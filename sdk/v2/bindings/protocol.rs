@@ -545,6 +545,11 @@ pub struct Init {
     /// Sound and vibration, as the player set them; an older shell sends none (treat both as on).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub settings: Option<Settings>,
+    /// The host's choices for the manifest's `options` (and the platform's, such as `turnTimer`),
+    /// every one filled with a value; a managed game gets the same in `init`'s `opts`. An older
+    /// shell sends none (use the defaults). May carry ArrayBuffers (see Json).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub options: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// `roster`, shell to frame. The party changed (someone joined, left, switched team, went away or

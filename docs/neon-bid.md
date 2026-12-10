@@ -58,9 +58,10 @@ Plus **4 points** for owning at least one gem of every colour. Ties on points
 break by credits left; still tied → shared win.
 
 **Hot colour** (an option, 2026-11-24): the host may turn it on before the
-first game (the setup shows only for friends' first game; NEW GAME keeps it;
-"Next game: … · CHANGE" at the end). One colour is drawn with the lot order
-and published with it, so it is as public as the order; that colour's set
+first game (the setup shows only for friends' first game, and a guest sees
+it read-only, live, under "<host> is setting up the game"; NEW GAME keeps it;
+"Next game: … · CHANGE" at the end). One colour is drawn at the deal and
+published at once; that colour's set
 scores 1 more (`HOT_BONUS`: 2/4/7). The bot counts it in its valuation, and
 the "worth to you" line says `hot +1` for a first gem of it; the end table
 underlines its column. A hot game can score a point more than a plain one,
@@ -68,6 +69,23 @@ and a player's best score (the records) counts both alike: accepted, the
 game is casual (review, 2026-11-25). START waits for two seats
 (`startProblem`), so a guest leaving during the setup cannot leave the host
 a one-seat auction.
+
+**The host's options** (Lokesh, 2026-12-10; the platform's "Options",
+docs/sdk-v2.md, on the shared pre-game page), today's rule each default,
+in rules.js `rulesOf` and the game's `rules`:
+- **Winner pays** the second-highest bid / **their own** (first price). The
+  bot shades its bid under first price by (n-1)/n for n bidders, at least a
+  half (`botBid`), so it does not overpay.
+- **Credits** 100 / 60 / 150; the bot already spends by credits per lot.
+- **Top bids tie:** no winner / **the earlier sealer wins**, "earlier"
+  being the order the round clock took the commitments (the `collect`
+  entries, in arrival order: `applyLot(game, bids, sealed)`). A bot seals
+  1–6 s into the phase under this option (`sealForBot`), or bots, sealing
+  the instant bidding opens, would win every tie.
+- **After a lot:** every bid shown / **only the winner's**: the result
+  keeps no other bid (`hidden: true`), so no state sent has them; the
+  other envelopes stay sealed at the reveal.
+`test-neon-bid` checks each, and the bots under first price and both budgets.
 
 ## Why these rules
 
@@ -84,10 +102,28 @@ a one-seat auction.
 
 ## Fairness on this transport
 
-- **The lot order is public from the start.** All twelve gems are laid out
-  in a row (host shuffles once, broadcasts the order before the first bid).
-  Nobody — including the host, who is also a player — knows anything the
-  others don't, and seeing what's coming is part of the strategy.
+- **The gems to come are masked** (Lokesh, 2026-12-10; until then the
+  whole order was public from the deal). The row keeps its twelve slots:
+  past and current gems in their colours, every future one a plain square
+  (`.nb-mask`: no colour, no cut, no hot mark, the size of a gem's slot,
+  theme tokens `--surface-2` and `--rule`). No future gem is anywhere to
+  leak: the host draws each lot's gem from those left (rules.js `drawLot`,
+  `drawColour`, `pool`) as its bidding opens (`revealLot`), so `order` in
+  every state sent holds only the lots drawn. The bots' bids for the next
+  lot are decided while the last is on show, from a gem the host draws then
+  and keeps off the wire (`upcoming`, `gemFor`). What is left — three of
+  each colour, less those shown — is public, and is what the bot values the
+  rest of the game by (`botBid`'s mean over the pool). An heir draws from
+  the pool too. The hot colour's slots are marked only as they come up: a
+  mark on a future slot would name its colour, the hot colour being known.
+- **The first lot waits for its first readers** (Lokesh, 2026-12-10). In
+  the first game of a run (`matchNo === 1`), before lot 1's clock starts,
+  the host waits while any person at the table (not a bot, nor a PERSON
+  seat) has the rules open — their roster's `rulesOpen` (docs/sdk-v2.md
+  "Rules") — showing everyone "Waiting for <names> to finish reading the
+  rules" (`readersDone`, published as `held`). One who closes them is done
+  for good; opening ? later holds nobody. At most 3 minutes
+  (`READ_CAP_MS`), so one player away cannot stall the table.
 - **Bids are commit-reveal** (`lib/secrets.js`): each player commits to
   `hash(bid, salt)` during the collect phase and reveals after everyone has
   committed. A bid cannot change after seeing anyone else's. The host
@@ -141,7 +177,7 @@ and the banners name the winner. `debug()` has `actor`, `here` and
 
 ## Screens (390×844 first)
 
-- **Top:** the row of twelve gems (current one raised and pulsing; won gems
+- **Top:** the row of twelve slots, a plain square for each gem not yet up (current one raised and pulsing; won gems
   show the winner's mark, the lot on show only once its reveal has ended;
   discarded ones dim). A player's mark is a ring in
   their seat colour around their initial (two letters where initials clash).

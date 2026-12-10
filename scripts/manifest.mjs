@@ -95,6 +95,7 @@ export function validateManifest(m) {
 	if (m.tick != null && (m.state !== "managed" || !Number.isInteger(m.tick) || m.tick < 1 || m.tick > 60)) p.push('"tick" (Hz, 1–60) goes with "state": "managed"');
 	if (m.viewRate != null && (m.tick == null || !Number.isInteger(m.viewRate) || m.viewRate < 1 || m.viewRate > m.tick)) p.push('"viewRate" (Hz) goes with "tick" and is at most it');
 	if (m.opts != null && (typeof m.opts !== "object" || Array.isArray(m.opts))) p.push('"opts" must be an object');
+	p.push(...validateOptions(m));
 	// Every portal card shows its tags, and search and the filters read them
 	// (lib/portal.js): a game without any is a blank card (2026-11-30, Locale).
 	if (!Array.isArray(m.tags) || !m.tags.length || m.tags.length > 8 || m.tags.some((t) => typeof t !== "string" || !TAG.test(t))) {
@@ -156,6 +157,34 @@ export function validateManifest(m) {
 	if ((m.achievements != null || m.records != null) && m.kind === "shared") p.push('"achievements" and "records" need a game that reports results (not "kind": "shared")');
 	p.push(...validateRules(m));
 	if ((m.kind === "shared") !== (m.app != null)) p.push('"kind": "shared" goes with "app", and only with it');
+	return p;
+}
+
+/**
+ * The host's options (docs/sdk-v2.md "Options", 2026-12-10): up to six,
+ * each `{ id, label, choices: [{ value, label }] (2–4), default?, when? }`,
+ * offered on the pre-game page; and `"turnTimer": true`, the platform's
+ * turn timer, for a managed game that takes turns (no `tick`).
+ */
+function validateOptions(m) {
+	const p = [];
+	if (m.turnTimer != null && (typeof m.turnTimer !== "boolean" || (m.turnTimer && (m.state !== "managed" || m.tick)))) p.push('"turnTimer" is true or false, and true needs "state": "managed" and turns (no "tick")');
+	if (m.options == null) return p;
+	if (!Array.isArray(m.options) || m.options.length > 6) return [...p, '"options" is a list of at most 6'];
+	const ids = new Set();
+	for (const o of m.options) {
+		if (!o || typeof o !== "object" || !/^[a-z][a-zA-Z0-9-]{0,23}$/.test(o.id ?? "") || o.id === "turnTimer" || ids.has(o.id)) {
+			p.push('each option needs its own "id" (a-z first, then a-z, A-Z, 0-9, -; not "turnTimer")');
+			continue;
+		}
+		ids.add(o.id);
+		if (typeof o.label !== "string" || !o.label || o.label.length > 24) p.push(`option "${o.id}": "label" is 1–24 characters`);
+		const ok = Array.isArray(o.choices) && o.choices.length >= 2 && o.choices.length <= 4 && o.choices.every((c) => c && ["string", "number"].includes(typeof c.value) && typeof c.label === "string" && c.label && c.label.length <= 12);
+		if (!ok) p.push(`option "${o.id}": "choices" is 2–4 of { value (text or a number), label (1–12 characters) }`);
+		else if (new Set(o.choices.map((c) => c.value)).size !== o.choices.length) p.push(`option "${o.id}": two choices share a value`);
+		else if (o.default != null && !o.choices.some((c) => c.value === o.default)) p.push(`option "${o.id}": "default" is one of its choices' values`);
+		if (o.when != null && (typeof o.when !== "object" || Array.isArray(o.when) || Object.values(o.when).some((v) => !Array.isArray(v)))) p.push(`option "${o.id}": "when" is { otherOption: [values] }`);
+	}
 	return p;
 }
 

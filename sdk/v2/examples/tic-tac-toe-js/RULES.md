@@ -7,6 +7,8 @@ Take turns marking squares on a 3 by 3 grid. The first to get three of their mar
 - Who moves first is picked at random for the first game. After that it alternates: on **PLAY AGAIN**, whoever went second last time goes first.
 - Then you take turns.
 - On your turn, mark any empty square. A square that is taken cannot be played again.
+- Before the game the host may pick **4×4**: a 4 by 4 grid where you need **four** in a line (across, down, or corner to corner). Everything else is the same.
+- The host may also turn on a **turn timer** (15, 30 or 60 seconds). The seconds count down at the top on your turn; if they run out you are told to play now, and the other player can vote to skip your turn.
 
 ## Scoring
 - There are no points. Three of your marks in a line ends the game at once.

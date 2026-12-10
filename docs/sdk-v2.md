@@ -674,30 +674,130 @@ These fields add to the base `game.json` (platform.md, "`game.json`"):
 | `"state"` | `"managed"`: the platform runs the rules (Layer 2) |
 | `"tick"`, `"viewRate"` | managed and real-time: steps and views per second |
 | `"wasm"` | with `runtime: "wasm"` only: the module's path inside the folder |
-| `"rules"` | a Markdown file in the folder (`"RULES.md"`): the rules, shown by the shell on a first open and behind "?" (below) |
+| `"rules"` | a Markdown file in the folder (`"RULES.md"`): the rules, shown by the shell on the game's pre-game page and behind "?" (below) |
 | `"leaderboard"` | retired 2026-11-25: accepted, read by nothing (no boards; platform.md "`game.json`") |
+| `"options"` | the host's choices on the pre-game page, today's rule each one's default (below, "Options") |
+| `"turnTimer"` | `true`: a managed game with turns (no `tick`) offers the platform's turn timer (below, "The turn timer") |
 | `"achievements"`, `"records"` | what a player earns and keeps in this game, as data-only conditions on the result (a base field, platform.md "Achievements and records"); the result carries what they read in `facts` and `seatFacts` |
 
 **Rules** (Lokesh, 2026-11-15: "the first time the user opens it, a
 screen with the game rules (with examples) … and a '?' button so that the
-player can see this anytime"). `lib/rules.js` draws the file, with
-`lib/markdown.js`, in a sheet over the game, on this phone only.
-- **When.** The first time this device mounts the game (localStorage
-  `neon.rules.<id>`, set however the sheet closes: GOT IT, ✕, Escape, a tap
-  outside), and whenever **?** in the party's top buttons is pressed. A game
-  without `rules` has no **?**.
-- **Nothing pauses.** The game keeps running underneath, for the others and
-  for this phone; nothing is sent to the game or the party, so a guest
-  reading the rules holds nobody up.
+player can see this anytime"; 2026-12-10: moved to the pre-game page).
+`lib/rules.js` draws the file, with `lib/markdown.js`.
+- **Where.** On the game's pre-game page (lib/party.js `rulesBlock`; the
+  host's table or lobby, and every other member's read-only copy of it,
+  docs/index.md "The shared pre-game page"), folded under RULES, **open** on
+  a device that has not read them (localStorage `neon.rules.<id>`, set when
+  they are closed there or in the sheet); and in a sheet over the game
+  whenever **?** in the party's top buttons is pressed. They no longer pop
+  up as a game starts. Someone still reading them on the page at START
+  reads on: the sheet opens over the game for them. A game without `rules`
+  has no **?** and no rules on its page.
+- **Who is reading: `rulesOpen`** (2026-12-10). While a person has the
+  rules of the game in hand open (on the pre-game page, or the sheet), the
+  shell sets `rulesOpen: true` on their party record, so it is on their
+  member in `arcade.party` / `roster` for every game. A game may read it
+  and wait — Neon Bid's first lot waits for the people at the table still
+  reading on their first look, at most 3 minutes (docs/neon-bid.md) — but
+  never write it (lib/sdk-host.js `SHELL_META`, like `pregame`, the
+  host's pre-game page). Nothing else pauses: a game that does not read it
+  keeps running underneath, for the others and for this phone.
 - **Offline.** The shell fetches the file from the game's folder, so the
   service worker serves it: `scripts/assemble.mjs` precaches every
   first-party game's rules (and fails the build when one is missing), and a
   community game's comes with its folder (`community/precache.js`).
-- **Under automation** (`navigator.webdriver`) the first-open sheet stays
-  away, so the suites that drive games are not stopped by it. localStorage
-  `neon.rules` = `"on"` brings it back, `"off"` turns it off.
-  `just test-rules-screen` tests it at 390×844 in every theme, offline too.
+- **Under automation** (`navigator.webdriver`) the pre-game page keeps them
+  folded, so the suites that drive games are not stopped by them.
+  localStorage `neon.rules` = `"on"` opens them as for a person, `"off"`
+  never does. `just test-rules-screen` tests it at 390×844 in every theme,
+  offline too.
 - **Content.** CONTRIBUTING.md, "How to play: RULES.md".
+
+**Options** (Lokesh, 2026-12-10: "host settings for the arcade's own
+games … today's rule stays the default"). A game lists them in its
+manifest; the shell draws them on the game's pre-game page (docs/index.md
+"The shared pre-game page"), where the host picks and everyone else sees
+the picks live, disabled. No UI of the game's own.
+
+```json
+"options": [
+  { "id": "board", "label": "Board", "default": "7x6",
+    "choices": [{ "value": "7x6", "label": "7×6" }, { "value": "8x7", "label": "8×7" }, { "value": "9x7", "label": "9×7" }] },
+  { "id": "connect", "label": "To win", "default": 4, "when": { "board": ["8x7", "9x7"] },
+    "choices": [{ "value": 4, "label": "FOUR" }, { "value": 5, "label": "FIVE" }] }
+]
+```
+
+- At most six; each 2–4 choices, a value (text or a number) and a label of
+  at most 12 characters (scripts/manifest.mjs `validateOptions`). `when`
+  offers an option only while another has one of the listed values;
+  otherwise it is its default.
+- **What the game gets.** Every option, filled (a pick that is no longer a
+  choice, or not offered, is its default; lib/games.js `fillOptions`): a
+  managed game in `init`'s `opts` (with the manifest's fixed `opts`), every
+  game in the `init` message's `options` (`arcade.init`). The same on every
+  phone, for every match of the mount: PLAY AGAIN keeps them. An older
+  shell sends none: use the defaults.
+- **Where they live.** The host's device remembers them per game
+  (localStorage `neon.options`); the pre-game page publishes them
+  (`pregame.options`), and START puts them on the host's record as
+  `gameOptions` (`{ game, values }`), which each phone's shell reads as the
+  game mounts (lib/sdk-host.js `NeonArcade.mountOptions`). A frame cannot
+  write either (`SHELL_META`).
+- **The arcade's own** (2026-12-10): Connect 4 — board 7×6 / 8×7 / 9×7, and
+  on the bigger two four or five in a row; Tic Tac Toe (the JS lane only:
+  the other six are conformance examples of the default, and the default's
+  view is unchanged) — 3×3 three in a row / 4×4 four; Neon Fission —
+  board by player count / always small (6×9) / always large (8×12); Neon
+  Survival — one hit / three lives, normal / fast; Neon Bid — the winner
+  pays the second-highest bid / their own, 100 / 60 / 150 credits, a tie
+  for the top bid loses the gem / goes to whoever sealed first, every bid
+  shown after a lot / only the winner's (docs/neon-bid.md). Undercover,
+  played on one phone, keeps its options on its own setup screen (its
+  discussion timer: off / 60 s / 90 s). `just test-rules`
+  (scripts/test-options.mjs, test-neon-bid.mjs) plays every non-default.
+
+**The turn timer** (Lokesh, 2026-12-10: "add timers (optional) to turn
+based games"). A managed game with turns (no `tick`) that says
+`"turnTimer": true` gets one more option on its pre-game page, the
+platform's own: **Turn timer** OFF (the default) / 15 S / 30 S / 60 S
+(`opts.turnTimer`, seconds). lib/sdk-managed.js runs it; the game does
+nothing.
+- **Who is timed:** the one person on turn — on their own phone, or a
+  PERSON seat on the host's (`turn()` naming one seat). Bots are not
+  timed; nor is a turn that names several seats at once.
+- **What resets it:** only an accepted move by the seat on turn (a roll,
+  a move, a bid…: the holder's own `act`). It is held while the
+  pass-the-phone cover is up (until TAP WHEN READY) and while the game is
+  paused.
+- **The count:** `⏱ 12` in the shell's top band (`.turn-clock`, 44px, red
+  in its last five seconds; named "Ana: 12 seconds left"), on every phone:
+  no per-game UI, nothing over the game's controls.
+- **At zero:** the holder's phone says "Time's up — play now" (a toast, and
+  a gentle buzz if vibration is on); every phone gets the time-up bar (the
+  turn-wait banner's place, `.turn-vote`): the *other* people at the table
+  (not bots; people sharing the host's phone vote on it, as one) get SKIP
+  TURN, "n of m needed". When a majority of them have voted (a lone other
+  person is a majority) the host skips the turn: the game's `skip`, or —
+  a game that has none, or answers false — the bot's move for them (a card
+  game must play a card). The holder can still play until then; their move
+  ends the vote.
+- **On the wire:** the host keeps the clock and sends `m$clock`
+  (`{ seat, left, up, n, votes, need, voters }`) to every phone; a vote is
+  `m$vote` (`{ n }`) to the host, which counts only phones among `voters`
+  and only for the turn `n`.
+- First-party games that declare it: Connect 4, Tic Tac Toe (JS), Neon
+  Fission. In web-games and card-games (Five in a Row, Ludo, Snakes &
+  Ladders, 29, Bridge, Rummy) it needs `"turnTimer": true` in each
+  game.json; every one implements `skip` already.
+
+**A game's own setup, as a guest sees it** (2026-12-10). A setup drawn in
+the frame (Neon Bid's hot colour, Neon Fission's voids; in web-games Ludo's
+board and mode, Draw & Guess's word sets) is on every phone already; on a
+phone that is not the host's (`arcade.isHost()` false, the host's name from
+`arcade.party.host`) it shows the same choices, live and disabled, under
+"<host> is setting up the game", and START disabled. No new protocol: the
+host id was always there.
 
 **Web apps** (`app`, `kind: "shared"`; platform.md, "Web apps") run on v2,
 and since 2026-11-15 their manifest must say `"sdk": 2` like any game's (an

@@ -1479,8 +1479,9 @@ gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
 - **What the game is**, under its name (party.js `showAbout`; 2026-12-07,
   moved off the portal card): the game's description, three lines and then
   MORE (LESS folds it), so START GAME stays on a 354x696 screen. The
-  friends lobby for the game and a one-device game's START show it too;
-  any other party screen does not. test-bots "quick table" and test-portal
+  friends lobby for the game, a one-device game's START and a guest's copy
+  of the pre-game page (below) show it too; any other party screen does
+  not. Under the seats, the game's rules (2026-12-10, below). test-bots "quick table" and test-portal
   check it.
 - **Players − n +** from `seats.min` to `seats.max` (capped at the party's
   `maxMembers`). You fill seat 1 and bots the rest; each seat is listed with
@@ -1555,6 +1556,58 @@ gets it, fixed seats included (party.js `hasTable`, `tableBlock`):
   from PARTY, the lobby's ADD BOT remembered, at both sizes) and test-party
   (PARTY offers PLAY WITH FRIENDS alone with a bot, not with people in the
   party).
+
+**The shared pre-game page** (Lokesh, 2026-12-10: "make every other
+party member see the SAME page live, read-only"). Whatever puts a game in
+the host's hand — a card's table, PLAY WITH FRIENDS' lobby, CHANGE PLAYERS,
+and since 2026-12-10 **a pick from the party screen's game list**, which
+used to start the game at once — opens its pre-game page, and every member
+sees it:
+- **The host** has the table or the lobby as before: the seats and bots,
+  the description, the rules, START GAME. A list pick opens the lobby
+  (ADD BOT / REMOVE BOT, INVITE A FRIEND, START GAME, "Choose another
+  game") and keeps the roster's teams and PERSON seats at START (the
+  table's own rule seats a card's pick; party.js `listPick`). Over a
+  running game, a pick still asks first (it ends that game).
+- **How it reaches the others.** The host's record carries `pregame`
+  (`{ game, mode: "table" | "lobby", keep }`, party.js `publishPregame`);
+  everything else on the page — seats, bots and their BOT / PERSON /
+  ONLINE marks, teams, colours — is on the record already. Every other
+  member draws the page from it (`watchBlock`): the game's name and
+  description, a dashed line "<host> is setting up the game.", the
+  number of players, each seat (YOU, HOST, FRIEND, BOT, ONLINE, WATCHING)
+  in its colour, START GAME disabled (described by that line), why it
+  cannot start yet when it cannot, and the rules. Live: every record change
+  redraws it. What stays theirs: **their colour** (the picker under YOU)
+  and **the rules**; their name too. Nothing else is a control.
+  `pregame` and `rulesOpen` are shell fields a frame cannot write
+  (lib/sdk-host.js `SHELL_META`).
+- **An heir mid-setup** (`takeOverPregame`). Each member keeps the last
+  `pregame` seen on the host's record; when the crown comes to them
+  (handed over, or the host gone) while no game runs, that game's page
+  carries on there as the lobby, START theirs, and the old host — if still
+  here — watches it read-only. With no page up, none appears.
+- **The rules** (`rulesBlock`, docs/sdk-v2.md "Rules") fold under RULES on
+  the page — open on a device that has not read them — instead of popping
+  up when the game starts; a reader still reading at START reads on in the
+  sheet over the game. Each member's record says `rulesOpen` while they
+  read, which Neon Bid's first lot waits for (docs/neon-bid.md).
+- **Options and the turn timer** (2026-12-10): a game's manifest
+  `options`, and the platform's turn timer for a game with
+  `"turnTimer": true`, are rows of choices on the page (`optionsBlock`),
+  under START: the host's to change (remembered per game, `neon.options`),
+  disabled on every guest's copy. START puts them on the host's record
+  (`gameOptions`) for every phone's mount. docs/sdk-v2.md "Options" and
+  "The turn timer".
+- **A game's own setup in its frame** (Neon Bid, Neon Fission; Ludo and
+  Draw & Guess in web-games) is shown to guests read-only, "<host> is
+  setting up the game" (docs/sdk-v2.md). Undercover is played on the
+  host's phone alone: the others see "Gather round".
+- Tested in test-party ("the shared pre-game page": two guests see it
+  read-only and live, a colour pick, the rules and `rulesOpen`, both phone
+  sizes, the crown handed over and back mid-setup; "Neon Bid waits for its
+  first readers"), test-rules-screen, and every suite that starts a game
+  from the list (scripts/serve.mjs `pickGame`).
 
 **The room controller** (lib/net.js `createHost` / `createGuest`):
 
@@ -1796,9 +1849,10 @@ after everyone has committed, and the host audits each opening **twice** —
 against its digest, and against the bidder's credits *snapshotted before the
 await* (judged against the credits left after the winner paid, an honest
 bid can look unaffordable). A bad opening counts as 0, so it neither wins
-the lot nor sets the winner's price. The lot order is shuffled once and
-published before the first bid, so the host — a player — knows nothing the
-others do not.
+the lot nor sets the winner's price. Each lot's gem is drawn from those
+left only as its bidding opens (2026-12-10; the order used to be published
+at the deal), so no gem to come is known to anyone, the host — a player —
+included, beyond what the next lot's bots were decided by (docs/neon-bid.md).
 
 **Verifying the digest is not enough** wherever a player also *answers* for
 their secret during play (hit or miss on a hidden board, say). A digest

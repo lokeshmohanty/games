@@ -1,14 +1,16 @@
 // scripts/test-rules-screen.mjs — a game's rules (manifest "rules", lib/rules.js),
 // in a browser at 390x844.
 //
-// The first open of a game shows its RULES.md over the running game, once
-// per game per device; GOT IT puts it away for good; "?" brings it back any
-// time; a game without rules has no "?" and shows nothing; the sheet fits the
-// phone in every theme; and with the network gone the rules still come, from
-// the service worker's snapshot.
+// Since 2026-12-10 a game's RULES.md is on its pre-game page (lib/party.js
+// rulesBlock), open there on a device that has not read it, folded once it
+// has; it no longer pops up over a game as it starts — unless the reader was
+// still reading at START, when the sheet carries on over the game. "?"
+// brings the sheet any time; a game without rules has no "?" and no rules
+// on its page; the sheet fits the phone in every theme; and with the network
+// gone the rules still come, from the service worker's snapshot.
 //
-// Under automation the first-open sheet is off (so the other suites can
-// drive games); localStorage "neon.rules" = "on" turns it back on here.
+// Under automation the page keeps them folded (so the other suites can
+// drive games); localStorage "neon.rules" = "on" turns that back on here.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -43,15 +45,22 @@ async function phone({ theme = null, scheme = "light", init = null } = {}) {
 	return { ctx, page };
 }
 
-/** A game with bots, straight from a card's SINGLE PLAYER (?mode=bots), past its quick table (START GAME). */
-async function play(page, id) {
+/** A game's pre-game page (a card's SINGLE PLAYER, ?mode=bots: its table). */
+async function table(page, id) {
 	await page.goto(site.url(`index.html?game=${id}&mode=bots`));
+	await page.locator(".quick-table .quick-go button").waitFor({ timeout: TIMEOUT });
+}
+/** …and past it (START GAME), into the game. */
+async function play(page, id) {
+	await table(page, id);
 	await passTable(page, TIMEOUT);
 	await page.waitForFunction((id) => window.__game?.id === id || window.__party?.room?.getGame?.() === id, id, { timeout: TIMEOUT });
 	await gameScope(page, TIMEOUT);
 }
 
 const sheet = (page) => page.locator("dialog.rules-sheet[open]");
+/** The pre-game page's rules: open, with their text drawn. */
+const onPage = (page, ms = TIMEOUT) => page.waitForFunction(() => document.querySelector(".quick-table details.pregame-rules[open] .rules-body h1"), null, { timeout: ms }).then(() => true, () => false);
 const shown = (page, ms = TIMEOUT) =>
 	sheet(page)
 		.waitFor({ state: "visible", timeout: ms })
@@ -106,36 +115,38 @@ function topBar(page) {
 }
 
 try {
-	console.log("\nrules: the first open of a game");
+	console.log("\nrules: on the pre-game page, not over the game");
 	{
 		const { ctx, page } = await phone();
-		await play(page, "connect4");
-		check("the first open of Connect 4 shows its rules", await shown(page));
-		check("…the RULES.md, rendered (title, an example)", (await loaded(page)) && (await page.evaluate(() => {
-			const b = document.querySelector("dialog.rules-sheet .rules-body");
+		await table(page, "connect4");
+		check("Connect 4's pre-game page shows its rules, open, on a first visit", await onPage(page));
+		check("…the RULES.md, rendered (title, an example)", await page.evaluate(() => {
+			const b = document.querySelector(".quick-table details.pregame-rules .rules-body");
 			return /Connect 4/.test(b.querySelector("h1")?.textContent) && [...b.querySelectorAll("h2")].some((h) => /example/i.test(h.textContent));
-		})));
-		check("…over the game, which mounted underneath", await page.evaluate(() => !!window.__game?.handle && !!document.querySelector("iframe")));
-		check("…not yet marked seen while it is open", (await page.evaluate(() => localStorage.getItem("neon.rules.connect4"))) === null);
-		const l = await layout(page);
-		check("…fits 390x844: inside the screen, a gutter, GOT IT in view, no sideways scroll", l.inView && l.gutter >= 8 && l.okInView && !l.sideways && !l.bodySideways && l.bodyScrolls, l);
-		await page.locator("dialog.rules-sheet .rules-ok").click();
-		check("GOT IT puts it away", !(await sheet(page).count()));
-		// The close event comes a task after close(), so wait for it.
-		const remembered = await page.waitForFunction(() => localStorage.getItem("neon.rules.connect4") === "seen", null, { timeout: 5000 }).then(() => true, () => false);
-		check("…and remembers it for this game", remembered);
+		}));
+		const fit = await page.evaluate(() => {
+			const go = document.querySelector(".quick-table .quick-go button").getBoundingClientRect();
+			return { startInView: go.top >= 0 && go.bottom <= innerHeight, sideways: document.documentElement.scrollWidth > innerWidth };
+		});
+		check("…under the seats: START GAME still on the first screen, no sideways scroll", fit.startInView && !fit.sideways, fit);
+		check("…and the party record says this person is reading them", await page.waitForFunction(() => window.__party.room.self()?.rulesOpen === true, null, { timeout: 5000 }).then(() => true, () => false));
+		check("…not yet marked read while they are open", (await page.evaluate(() => localStorage.getItem("neon.rules.connect4"))) === null);
+		await page.locator(".quick-table details.pregame-rules summary").click();
+		check("closing them marks them read for this game", await page.waitForFunction(() => localStorage.getItem("neon.rules.connect4") === "seen" && window.__party.room.self()?.rulesOpen !== true, null, { timeout: 5000 }).then(() => true, () => false));
+		await passTable(page, TIMEOUT);
+		await page.waitForFunction(() => window.__party?.room?.getGame?.() === "connect4", null, { timeout: TIMEOUT });
+		await sleep(1500);
+		check("the game starts with no rules popping up over it", !(await sheet(page).count()));
 		const rulesBtn = page.locator(".top-actions .top-rules");
 		check('the "?" is in the party\'s top buttons', await rulesBtn.isVisible());
 		check('…labelled for the game ("How to play Connect 4")', /How to play Connect 4/.test((await rulesBtn.getAttribute("aria-label")) ?? ""));
 		const t = await topBar(page);
 		check("…the top buttons fit the phone, apart, clear of the site's links", t.inside && t.apart && !t.clash.length, t);
-
-		await play(page, "connect4");
-		await sleep(1500);
-		check("a second open of the same game shows nothing", !(await sheet(page).count()));
 		await rulesBtn.click();
 		check('"?" opens the rules any time', (await shown(page, 5000)) && (await loaded(page)));
 		check("…while the game keeps running underneath", await page.evaluate(() => !!window.__game?.handle));
+		const l = await layout(page);
+		check("…the sheet fits 390x844: inside the screen, a gutter, GOT IT in view, no sideways scroll", l.inView && l.gutter >= 8 && l.okInView && !l.sideways && !l.bodySideways && l.bodyScrolls, l);
 		await page.keyboard.press("Escape");
 		check("…and Escape closes them", !(await sheet(page).count()));
 		await rulesBtn.click();
@@ -143,9 +154,18 @@ try {
 		await page.locator("dialog.rules-sheet .neon-sheet-x").click();
 		check("…as does ✕", !(await sheet(page).count()));
 
-		await play(page, "tic-tac-toe-js");
-		check("another game's first open shows its own rules", (await shown(page)) && (await loaded(page)) && /Tic Tac Toe/.test(await page.locator("dialog.rules-sheet h1").textContent()));
+		await table(page, "connect4");
+		await sleep(800);
+		check("read once, the pre-game page keeps them folded (still there to open)", (await page.locator(".quick-table details.pregame-rules").count()) === 1 && !(await page.locator(".quick-table details.pregame-rules[open]").count()));
+
+		// Still reading at START: the sheet carries on over the game.
+		await table(page, "tic-tac-toe-js");
+		check("another game's page has its own rules, open", (await onPage(page)) && /Tic Tac Toe/.test(await page.locator(".quick-table details.pregame-rules h1").textContent()));
+		await passTable(page, TIMEOUT);
+		check("START while reading them: the rules carry on in the sheet over the game", (await shown(page)) && (await loaded(page)) && /Tic Tac Toe/.test(await page.locator("dialog.rules-sheet h1").textContent()));
+		check("…still reading, on the record", await page.evaluate(() => window.__party.room.self()?.rulesOpen === true));
 		await page.locator("dialog.rules-sheet .rules-ok").click();
+		check("…GOT IT: read, and no longer reading", await page.waitForFunction(() => localStorage.getItem("neon.rules.tic-tac-toe-js") === "seen" && window.__party.room.self()?.rulesOpen !== true, null, { timeout: 5000 }).then(() => true, () => false));
 		await ctx.close();
 	}
 
@@ -165,7 +185,9 @@ try {
 				});
 			},
 		});
-		await play(page, "tic-tac-toe-js");
+		await table(page, "tic-tac-toe-js");
+		check("no rules on its pre-game page", !(await page.locator(".pregame-rules").count()));
+		await passTable(page, TIMEOUT);
 		await sleep(1500);
 		check("no rules sheet", !(await sheet(page).count()));
 		check('no "?"', !(await page.locator(".top-actions .top-rules").isVisible()));
@@ -180,7 +202,12 @@ try {
 		["neon", { theme: "neon", mode: "dark" }, "dark"],
 	]) {
 		const { ctx, page } = await phone({ theme, scheme });
-		await play(page, "neon-bid"); // the longest rules
+		await table(page, "neon-bid"); // the longest rules
+		check(`${name}: the pre-game page shows them, no sideways scroll`, (await onPage(page)) && !(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+		await page.locator(".quick-table details.pregame-rules summary").click();
+		await passTable(page, TIMEOUT);
+		await page.waitForFunction(() => window.__party?.room?.getGame?.() === "neon-bid", null, { timeout: TIMEOUT });
+		await page.locator(".top-actions .top-rules").click();
 		const ok = (await shown(page)) && (await loaded(page));
 		const l = await layout(page);
 		check(`${name}: the sheet fits, GOT IT in view, no sideways scroll`, ok && l.inView && l.okInView && !l.sideways && !l.bodySideways && l.bodyScrolls, l);
@@ -214,8 +241,8 @@ try {
 		}
 		check("the rules are in the service worker's snapshot", cached);
 		await ctx.route("**/*", (route) => route.abort("internetdisconnected"));
-		await play(page, "neon-survival-mp");
-		check("with no network, the first open still shows the rules", (await shown(page)) && (await loaded(page)) && /Neon Survival/.test(await page.locator("dialog.rules-sheet h1").textContent()));
+		await table(page, "neon-survival-mp");
+		check("with no network, the pre-game page still shows the rules", (await onPage(page)) && /Neon Survival/.test(await page.locator(".quick-table details.pregame-rules h1").textContent()));
 		await ctx.close();
 	}
 } finally {

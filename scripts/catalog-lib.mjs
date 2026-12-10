@@ -80,6 +80,9 @@ export function catalogEntries(files, root) {
 			sdk: 2,
 			runtime: m.runtime ?? "js",
 			...(m.wasm ? { wasm: m.wasm } : {}),
+			// The host's options on the pre-game page, and the turn timer (docs/sdk-v2.md "Options").
+			...(m.options?.length ? { options: m.options } : {}),
+			...(m.turnTimer === true ? { turnTimer: true } : {}),
 			...(m.state === "managed" ? { state: "managed", ...(m.tick ? { tick: m.tick, viewRate: m.viewRate ?? Math.min(15, m.tick) } : {}), ...(m.opts ? { opts: m.opts } : {}) } : {}),
 			ownColours: !!m.ownColours,
 			author: m.author,

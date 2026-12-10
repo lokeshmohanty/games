@@ -117,3 +117,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .nf-next b { color: var(--ink); font-weight: 600; }
 /* Under the setup the grid is a preview, not a target. */
 #wrap.is-setup #board { cursor: default; pointer-events: none; }
+/* The setup as a guest sees it (2026-12-10): who is setting up, the choice disabled. */
+.nf-setup-host { margin: 0; padding: 6px 10px; border: 1px dashed var(--accent); border-radius: 8px; color: var(--ink); font-size: 0.9rem; text-align: center; }
+.nf-choice .neon-btn:disabled, .nf-start:disabled { opacity: 0.75; cursor: not-allowed; }

@@ -55,14 +55,25 @@ console.log("\nthe lots");
 	check("four colours, three of each",
 		COLOURS.every((_, c) => order.filter((x) => x === c).length === 3), JSON.stringify(order));
 	const g = newGame(["a", "b", "c"], mulberry32(7));
-	check("the order is fixed at the deal, before any bid", same(g.order, order) && g.lot === 0);
+	// Masked (Lokesh, 2026-12-10): only the lot under way is drawn; the
+	// state every peer receives holds no future gem.
+	check("the deal draws lot 1's gem and no other", g.order.length === 1 && g.lot === 0 && g.order[0] >= 0 && g.order[0] < COLOURS.length, JSON.stringify(g.order));
 	check("everybody starts with 100 credits and nothing else",
 		g.players.every((p) => p.credits === START_CREDITS && p.hand.every((n) => n === 0)));
-	// Public: the whole order is in the state every peer receives, and applying
-	// lots never reorders it.
 	const before = [...g.order];
 	applyLot(g, { a: 5 });
-	check("settling a lot never changes the order", same(g.order, before));
+	check("settling a lot neither changes the gems drawn nor draws the next", same(g.order, before) && g.lot === 1);
+	check("the next gem is drawn as its lot opens", R.drawLot(g, mulberry32(3)) != null && g.order.length === 2);
+	let full = true;
+	for (let seed = 0; seed < 200 && full; seed++) {
+		const d = newGame(["a"], mulberry32(seed));
+		for (let lot = 0; lot < LOTS; lot++) {
+			d.lot = lot;
+			R.drawLot(d, mulberry32(seed * 31 + lot));
+		}
+		full = d.order.length === LOTS && COLOURS.every((_, c) => d.order.filter((x) => x === c).length === 3) && R.pool(d.order).length === 0;
+	}
+	check("drawn lot by lot from what is left, twelve lots are always three of each colour", full);
 	const many = new Set(Array.from({ length: 50 }, (_, i) => shuffledOrder(mulberry32(i)).join("")));
 	check("and it really is shuffled", many.size > 40, `${many.size} distinct of 50`);
 }
@@ -102,7 +113,7 @@ console.log("\npaying");
 	check("and gets the gem of that lot's colour", g.players[0].hand[colour] === 1 && res.colour === colour);
 	check("the auction moves to the next lot", g.lot === 1);
 
-	const tieColour = g.order[1];
+	const tieColour = R.drawLot(g, mulberry32(5));
 	applyLot(g, { a: 10, b: 10 });
 	check("a tie refunds — credits untouched",
 		g.players[0].credits === 88 && g.players[1].credits === 100);
@@ -218,7 +229,7 @@ console.log("\nthe bot");
 /** Spends at random, but not all at once: uniform up to twice its fair share. */
 function randomBid(game, id, rng) {
 	const me = game.players.find((p) => p.id === id);
-	const left = game.order.length - game.lot;
+	const left = LOTS - game.lot;
 	const cap = Math.min(me.credits, Math.floor((2 * me.credits) / left));
 	return Math.floor(rng() * (cap + 1));
 }
@@ -230,7 +241,7 @@ function randomBid(game, id, rng) {
  */
 function flatBid(game, id, rng) {
 	const me = game.players.find((p) => p.id === id);
-	const left = game.order.length - game.lot;
+	const left = LOTS - game.lot;
 	return Math.min(me.credits, Math.round((me.credits / left) * (0.85 + 0.3 * rng())));
 }
 
@@ -241,7 +252,8 @@ function play(kinds, rng) {
 	const ids = kinds.map((k, i) => `${k}${i}`);
 	const g = newGame(ids, rng);
 	let illegal = 0;
-	while (g.lot < g.order.length) {
+	while (g.lot < LOTS) {
+		R.drawLot(g, rng);
 		const bids = {};
 		for (const [i, id] of ids.entries()) {
 			const b = strategies[kinds[i]](g, id, rng);
@@ -357,12 +369,66 @@ console.log("\nthe hot colour (the setup's option)");
 	check("the standings count it: one hot gem beats one plain gem", st.winners.length === 1 && st.winners[0] === "a" && st.rows[0].points === 2, JSON.stringify(st));
 	// The bot wants the hot colour more.
 	const plain = newGame(["bot_1", "x"], () => 0.5);
-	plain.order = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3];
+	plain.order = [0];
 	const hot = { ...plain, hot: 0, players: plain.players.map((p) => ({ ...p, hand: [...p.hand] })) };
 	// Review, 2026-11-25: a guest leaving during the setup must not leave the
 	// host a one-seat auction to win. START waits for a second seat.
 	check("the setup's START waits for two seats", R.startProblem?.(["a"]) === "waiting for players" && R.startProblem(["a", "bot_1"]) === null && R.startProblem([]) === "waiting for players");
 	check("a bot bids more for a hot gem than for the same gem plain", botBid(hot, "bot_1", () => 0.5) > botBid(plain, "bot_1", () => 0.5), `${botBid(hot, "bot_1", () => 0.5)} vs ${botBid(plain, "bot_1", () => 0.5)}`);
+}
+
+console.log("\nthe host's options (2026-12-10)");
+{
+	const R2 = R;
+	check("the defaults are today's rules", JSON.stringify(R2.rulesOf({})) === JSON.stringify({ price: "second", credits: 100, tie: "none", reveal: "all" }));
+	check("anything unknown is its default", JSON.stringify(R2.rulesOf({ price: "x", credits: 7, tie: 1, reveal: null })) === JSON.stringify(R2.rulesOf({})));
+	// a) the winner pays the highest bid
+	const first = resolveLot({ a: 30, b: 12 }, { price: "first" });
+	check("first price: the winner pays their own bid", first.winner === "a" && first.price === 30, JSON.stringify(first));
+	check("…a lone bidder too", resolveLot({ a: 9 }, { price: "first" }).price === 9);
+	check("second price stays the default", resolveLot({ a: 30, b: 12 }).price === 12);
+	// b) starting credits
+	for (const c of [60, 100, 150]) check(`${c} credits to start`, newGame(["a", "b"], mulberry32(1), { credits: c }).players.every((p) => p.credits === c));
+	// c) a tie for the top: the earlier sealer wins
+	const tie = resolveLot({ a: 10, b: 10, c: 4 }, { tie: "earlier" }, ["b", "c", "a"]);
+	check("earlier wins: a tie at the top goes to whoever sealed first, paying the tied bid (second price)", tie.kind === "won" && tie.winner === "b" && tie.price === 10 && tie.byEarlier, JSON.stringify(tie));
+	check("…paying their own under first price", resolveLot({ a: 10, b: 10 }, { tie: "earlier", price: "first" }, ["a", "b"]).price === 10);
+	check("…and without the option a tie still loses the gem", resolveLot({ a: 10, b: 10 }, {}, ["a", "b"]).kind === "tie");
+	const g = newGame(["a", "b"], mulberry32(4), { tie: "earlier" });
+	const r = applyLot(g, { a: 20, b: 20 }, ["b", "a"]);
+	check("applyLot takes the seal order", r.winner === "b" && g.players[1].credits === 80, JSON.stringify(r));
+	// d) only the winner's bid shown
+	const h = newGame(["a", "b", "c"], mulberry32(5), { reveal: "winner" });
+	const hr = applyLot(h, { a: 20, b: 7, c: 3 });
+	check("only the winner's: the result keeps no other bid, so no state sent has one", JSON.stringify(hr.bids) === JSON.stringify({ a: 20 }) && hr.hidden === true && hr.price === 7, JSON.stringify(hr));
+	const hl = applyLot(h, { a: 2, b: 2 });
+	check("…a lost gem keeps none", JSON.stringify(hl.bids) === "{}", JSON.stringify(hl));
+	// Bots: sensible under first price and every budget.
+	const bots = (opts, games = 300) => {
+		const rng = mulberry32(99);
+		let paid = 0, top = 0, sold = 0, illegal = 0;
+		for (let k = 0; k < games; k++) {
+			const ids = ["bot_1", "bot_2", "bot_3"];
+			const gg = newGame(ids, rng, opts);
+			while (gg.lot < LOTS) {
+				R.drawLot(gg, rng);
+				const bids = Object.fromEntries(ids.map((id, i) => [id, botBid(gg, id, rng)]));
+				ids.forEach((id, i) => validBid(bids[id], gg.players[i].credits) || illegal++);
+				const res = applyLot(gg, bids, ids);
+				if (res.kind === "won") (sold++, (paid += res.price));
+			}
+			top += gg.players.reduce((s, p) => s + (gg.rules.credits - p.credits), 0) / ids.length;
+		}
+		return { sold: sold / games, spent: top / games, illegal };
+	};
+	const base = bots({});
+	const fp = bots({ price: "first" });
+	check("bots under first price still buy most lots and never bid what they lack", fp.sold >= 9 && fp.illegal === 0, JSON.stringify(fp));
+	check("…and shade their bids: they spend no more than at second price", fp.spent <= base.spent * 1.1, JSON.stringify({ fp, base }));
+	for (const c of [60, 150]) {
+		const b = bots({ credits: c }, 150);
+		check(`bots with ${c} credits: most lots sold, spending most of the budget, never over`, b.sold >= 9 && b.spent > c * 0.5 && b.spent <= c && b.illegal === 0, JSON.stringify(b));
+	}
 }
 
 console.log(failures ? `\n${failures} neon bid check${failures > 1 ? "s" : ""} failed` : "\nall neon bid checks passed");

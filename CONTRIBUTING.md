@@ -91,7 +91,7 @@ my-games/
     game.json        the manifest: "sdk": 2, id, name, seats, kind, licence…
     index.html       your page: only your own <script> and <link> tags
     laser-chess.js   your rules and drawing: arcade.managed({ init, apply, view, … })
-    RULES.md         how to play: shown on a first open and behind "?"
+    RULES.md         how to play: shown on the pre-game page and behind "?"
     preview.gif      shown on the portal (optional; the arcade adds a poster and
                      a short video from it, or ship preview.webp/.webm/.mp4)
 ```

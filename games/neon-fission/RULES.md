@@ -11,7 +11,8 @@ Fill cells with orbs until they burst. A burst takes over the cells next to it, 
 ## How to play
 - 2 to 8 players take turns in seat order. Each player has a colour.
 - A random player goes first in the first game. On each **PLAY AGAIN**, the player after them in seat order goes first, so everyone gets a turn to start.
-- The grid is 6 × 9 for 2 to 4 players, and 8 × 12 for 5 to 8.
+- The grid is 6 × 9 for 2 to 4 players, and 8 × 12 for 5 to 8. Before the game the host may pick **always small** (6 × 9) or **always large** (8 × 12) instead.
+- The host may also turn on a **turn timer** (15, 30 or 60 seconds). The seconds count down at the top on your turn; if they run out you are told to play now, and most of the other people at the table can vote to skip your turn.
 - On your turn, add one orb to an empty cell or to a cell that is already yours. You cannot play in another player's cell.
 - A cell bursts when it holds as many orbs as it has neighbours (up, down, left, right):
   - a corner cell bursts at **2** orbs,

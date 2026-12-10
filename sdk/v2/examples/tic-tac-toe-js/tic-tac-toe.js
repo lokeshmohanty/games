@@ -10,9 +10,18 @@
 // TypeScript and HTML versions must produce exactly the same views and
 // results for the same moves (scripts/test-conformance.mjs).
 
-const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+// 3x3 and three in a row; or, the host's option (game.json "options", to
+// `init` as `opts.grid`: Lokesh, 2026-12-10), 4x4 and four in a row. Only
+// this lane has it: the other six are conformance examples of the default,
+// and the default's views carry no `n`, so they still match call for call.
+const linesOf = (n) => {
+	const r = [...Array(n).keys()];
+	return [...r.map((i) => r.map((j) => i * n + j)), ...r.map((j) => r.map((i) => i * n + j)), r.map((i) => i * n + i), r.map((i) => i * n + n - 1 - i)];
+};
+const LINES = { 3: linesOf(3), 4: linesOf(4) };
+const sizeOf = (b) => (b.length === 16 ? 4 : 3);
 const winnerOf = (b) => {
-	for (const [x, y, z] of LINES) if (b[x] && b[x] === b[y] && b[x] === b[z]) return b[x];
+	for (const line of LINES[sizeOf(b)]) if (b[line[0]] && line.every((i) => b[i] === b[line[0]])) return b[line[0]];
 	return b.every(Boolean) ? 0 : null; // 0: a draw; null: still going
 };
 // Which of `n` equal squares the bot takes: one Park–Miller step over the
@@ -25,9 +34,11 @@ const markOf = (id) => (id === s.x ? 1 : id === s.o ? 2 : 0);
 const idOf = (mark) => (mark === 1 ? s.x : s.o);
 
 arcade.managed({
-	init({ seats, seed, first }) {
+	init({ seats, seed, first, opts }) {
 		const team = (t, i) => (seats.find((p) => p.team === t) ?? seats[i])?.id ?? null;
-		s = { board: Array(9).fill(0), turn: 1, winner: null, x: team("A", 0), o: team("B", 1), seed: Number(seed) || 0 };
+		const n = opts?.grid === "4x4" ? 4 : 3;
+		s = { board: Array(n * n).fill(0), turn: 1, winner: null, x: team("A", 0), o: team("B", 1), seed: Number(seed) || 0 };
+		if (n === 4) s.n = 4;
 		// The platform's `first` moves first: it takes turns between rematches
 		// (docs/sdk-v2.md "Who starts"). X otherwise, as from an older shell.
 		if (first && first === s.o) s.turn = 2;
@@ -36,7 +47,7 @@ arcade.managed({
 		const i = action?.i;
 		if (s.winner !== null) return "the game is over";
 		if (markOf(by) !== s.turn) return "not your turn";
-		if (!Number.isInteger(i) || i < 0 || i > 8 || s.board[i]) return "that square is taken";
+		if (!Number.isInteger(i) || i < 0 || i >= s.board.length || s.board[i]) return "that square is taken";
 		s.board[i] = s.turn;
 		s.turn = 3 - s.turn;
 		s.winner = winnerOf(s.board);
@@ -51,8 +62,9 @@ arcade.managed({
 		// square; between equal squares, one picked from the seed (pickOf).
 		const free = s.board.flatMap((m, i) => (m ? [] : [i]));
 		const wins = (mark) => free.filter((i) => winnerOf(s.board.map((m, j) => (j === i ? mark : m))) === mark);
-		const take = [wins(s.turn), wins(3 - s.turn), free.includes(4) ? [4] : [], free].find((c) => c.length);
-		return take ? { i: take[pickOf(s.seed ?? 0, 9 - free.length, take.length)] } : null;
+		const centre = s.board.length === 16 ? [5, 6, 9, 10].filter((i) => free.includes(i)) : free.includes(4) ? [4] : [];
+		const take = [wins(s.turn), wins(3 - s.turn), centre, free].find((c) => c.length);
+		return take ? { i: take[pickOf(s.seed ?? 0, s.board.length - free.length, take.length)] } : null;
 	},
 	result() {
 		if (s.winner === null) return null;
@@ -73,13 +85,20 @@ arcade.managed({
 
 const hud = document.getElementById("hud");
 const grid = document.getElementById("ttt");
-const cells = Array.from({ length: 9 }, (_, i) => {
-	const b = document.createElement("button");
-	b.setAttribute("aria-label", `square ${i + 1}`);
-	b.onclick = () => arcade.act({ i });
-	grid.append(b);
-	return b;
-});
+let cells = [];
+/** The grid's squares, `n` a side (3, or 4 with the option). */
+function build(n) {
+	if (cells.length === n * n) return;
+	grid.style.setProperty("--n", String(n));
+	cells = Array.from({ length: n * n }, (_, i) => {
+		const b = document.createElement("button");
+		b.setAttribute("aria-label", `square ${i + 1}`);
+		b.onclick = () => arcade.act({ i });
+		return b;
+	});
+	grid.replaceChildren(...cells);
+}
+build(3);
 const nameOf = (id) => arcade.party.members.find((m) => m.id === id)?.name ?? "Player";
 
 // The last mark placed is ringed. The view does not say which it was, and it
@@ -100,6 +119,8 @@ function lastMark(before, kept, board) {
 }
 
 arcade.on("view", ({ state: v }) => {
+	if (cells.length !== v.board.length) drawn = null;
+	build(v.board.length === 16 ? 4 : 3);
 	last = lastMark(drawn, last, v.board);
 	drawn = [...v.board];
 	v.board.forEach((m, i) => {

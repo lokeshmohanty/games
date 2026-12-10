@@ -54,15 +54,21 @@ const hasLocal = () => s.kinds.includes("local");
 /** The party id that moves for seat `i`: a local seat's person is the owner. */
 const moverOf = (i) => (s.kinds[i] === "local" ? s.owner : s.ids[i]);
 const nameFor = (kind, seat, name) => (kind === "local" ? `Player ${seat + 1}` : name);
+// The board's size, the host's option on the pre-game page (game.json
+// "options" `board`, Lokesh 2026-12-10): by player count (6x9 for up to
+// four, 8x12 past that; the default), always small or always large.
+let boardOpt = "auto";
+const sizeFor = (n) => (boardOpt === "small" ? { cols: 6, rows: 9 } : boardOpt === "large" ? { cols: 8, rows: 12 } : R.dims(n));
 /** A fresh board for `n` seats: with the Voids option, its voids dealt from the match's seed. */
 function newBoard(n, opts, seed) {
-	const size = R.dims(n);
+	const size = sizeFor(n);
 	return R.newGame(n, size, opts.voids ? R.voidsFor(size.cols, size.rows, seed | 0) : []);
 }
 
 // The rules, held here too: the host's page calls nextGame / setNext on them.
 const fission = {
-	init({ seats, seed, match, first }) {
+	init({ seats, seed, match, first, opts: platform }) {
+		boardOpt = ["small", "large"].includes(platform?.board) ? platform.board : "auto";
 		const prev = s;
 		const humans = seats.filter((p) => !p.bot);
 		// The one person seated plays the seats of the people beside them
@@ -90,6 +96,7 @@ const fission = {
 			owner,
 			last: null,
 			rng: seed | 0,
+			board: boardOpt,
 		};
 		// Who plays first: the platform's `first`, the next seat on each
 		// rematch (docs/sdk-v2.md "Who starts"); seat 0 from an older shell.
@@ -209,6 +216,7 @@ const fission = {
 		s = snapshot;
 		s.phase ??= "play"; // a copy from before the setup
 		s.opts ??= cleanOpts(null);
+		boardOpt = s.board ?? "auto";
 	},
 	/** Not a rule: the next game's options, for the host's page at the end ("Next game: … · CHANGE"). */
 	nextGame: () => ({ ...(s.next ?? s.opts) }),
@@ -725,7 +733,14 @@ function renderSetup() {
 		parts.push(start);
 	} else {
 		const hostName = arcade.party?.members?.find((p) => p.id === arcade.party?.host)?.name || "The host";
-		parts.push(el("p", null, `${hostName} is setting up: ${view.voidsOn ? "voids" : "a plain grid"}.`));
+		// The host's choice, live and disabled here (2026-12-10).
+		parts.push(el("p", "nf-setup-host", `${hostName} is setting up the game.`));
+		const choice = voidButtons(view.voidsOn, () => {});
+		for (const b of choice.querySelectorAll("button")) b.disabled = true;
+		const start = el("button", "neon-btn neon-btn--accent nf-start", "START");
+		start.type = "button";
+		start.disabled = true;
+		parts.push(choice, start);
 	}
 	setupEl.replaceChildren(...parts);
 }

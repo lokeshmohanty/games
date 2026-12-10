@@ -11,8 +11,20 @@
 // player's own colour (docs/sdk-v2.md "Seat colours": the party's picker),
 // which is red and yellow for nobody having picked.
 
-const COLS = 7;
-const ROWS = 6;
+// The board and the line to make: 7x6 and four by default; the host may
+// pick 8x7 or 9x7, and on those five in a row (Lokesh, 2026-12-10; the
+// platform's options, game.json "options", reach `init` as `opts`). Every
+// phone takes them from the view (`setDims`).
+let COLS = 7;
+let ROWS = 6;
+let NEED = 4;
+const BOARDS = { "7x6": [7, 6], "8x7": [8, 7], "9x7": [9, 7] };
+/** The board's size and the line to make, from the options; anything else is the default. */
+function dimsOf(opts) {
+	const [cols, rows] = BOARDS[opts?.board] ?? BOARDS["7x6"];
+	const need = Number(opts?.connect) === 5 && cols > 7 ? 5 : 4;
+	return { cols, rows, need };
+}
 const RED = 1;
 const YELLOW = 2;
 
@@ -27,14 +39,14 @@ function checkWin(board, row, col, player) {
 	for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
 		let count = 1;
 		for (const sign of [1, -1]) {
-			for (let d = 1; d < 4; d++) {
+			for (let d = 1; d < NEED; d++) {
 				const r = row + dr * d * sign;
 				const c = col + dc * d * sign;
 				if (r < 0 || r >= ROWS || c < 0 || c >= COLS || board[r][c] !== player) break;
 				count++;
 			}
 		}
-		if (count >= 4) return true;
+		if (count >= NEED) return true;
 	}
 	return false;
 }
@@ -51,7 +63,7 @@ function winLine(board, row, col, player) {
 				cells[sign > 0 ? "push" : "unshift"]([r, c]);
 			}
 		}
-		if (cells.length >= 4) return cells.sort((a, b) => a[1] - b[1] || b[0] - a[0]).map(([r, c]) => `${"abcdefg"[c]}${ROWS - r}`);
+		if (cells.length >= NEED) return cells.sort((a, b) => a[1] - b[1] || b[0] - a[0]).map(([r, c]) => `${"abcdefghi"[c]}${ROWS - r}`);
 	}
 	return null;
 }
@@ -67,7 +79,7 @@ function winLine(board, row, col, player) {
 // SLICE_MS, continued on the next macrotask, and `bot()` returns a promise
 // of its move, which the runtime awaits (docs/sdk-v2.md "Managed state").
 // The search and its answer are unchanged; only when it runs is.
-const BOT_DEPTH = 5;
+let BOT_DEPTH = 5; // 4 on the bigger boards: more columns, a wider tree
 const SLICE_MS = 8; // the longest stretch the search keeps the frame
 let sliceEnd = Infinity; // when the running slice should yield
 // The clock is read at every position searched: read every 64th, the first
@@ -75,26 +87,43 @@ let sliceEnd = Infinity; // when the running slice should yield
 // and 175 ms on a loaded machine, past the 50 ms of a long task. Read at every
 // one, no slice ran past 10 ms, in as many slices a move as before.
 // Centre-out: alpha-beta prunes far more when the likely-best move comes first.
-const BOT_ORDER = [3, 2, 4, 1, 5, 0, 6];
-// Every 4-in-a-row line, computed once: the evaluation walks these.
-const WINDOWS = (() => {
+let BOT_ORDER = [3, 2, 4, 1, 5, 0, 6];
+// Every NEED-in-a-row line, computed once per board: the evaluation walks these.
+let WINDOWS = [];
+function windows() {
 	const out = [];
+	const k = NEED - 1;
+	const line = (r, c, dr, dc) => Array.from({ length: NEED }, (_, i) => [r + dr * i, c + dc * i]);
 	for (let r = 0; r < ROWS; r++) {
 		for (let c = 0; c < COLS; c++) {
-			if (c + 3 < COLS) out.push([[r, c], [r, c + 1], [r, c + 2], [r, c + 3]]);
-			if (r + 3 < ROWS) out.push([[r, c], [r + 1, c], [r + 2, c], [r + 3, c]]);
-			if (r + 3 < ROWS && c + 3 < COLS) out.push([[r, c], [r + 1, c + 1], [r + 2, c + 2], [r + 3, c + 3]]);
-			if (r + 3 < ROWS && c - 3 >= 0) out.push([[r, c], [r + 1, c - 1], [r + 2, c - 2], [r + 3, c - 3]]);
+			if (c + k < COLS) out.push(line(r, c, 0, 1));
+			if (r + k < ROWS) out.push(line(r, c, 1, 0));
+			if (r + k < ROWS && c + k < COLS) out.push(line(r, c, 1, 1));
+			if (r + k < ROWS && c - k >= 0) out.push(line(r, c, 1, -1));
 		}
 	}
 	return out;
-})();
+}
+/** Take a board's size and line: the search's tables follow. */
+function setDims({ cols, rows, need }) {
+	if (cols === COLS && rows === ROWS && need === NEED && WINDOWS.length) return false;
+	COLS = cols;
+	ROWS = rows;
+	NEED = need;
+	const mid = (COLS - 1) / 2;
+	BOT_ORDER = [...Array(COLS).keys()].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b);
+	BOT_DEPTH = COLS > 7 ? 4 : 5;
+	WINDOWS = windows();
+	return true;
+}
+setDims({ cols: 7, rows: 6, need: 4 });
 
 /** A quiet position's worth, from `me`'s side. */
 function evaluate(board, me) {
 	const foe = me === RED ? YELLOW : RED;
 	let score = 0;
-	for (let r = 0; r < ROWS; r++) if (board[r][3] === me) score += 6; // the centre takes part in most lines
+	const centre = Math.floor(COLS / 2);
+	for (let r = 0; r < ROWS; r++) if (board[r][centre] === me) score += 6; // the centre takes part in most lines
 	for (const w of WINDOWS) {
 		let mine = 0;
 		let theirs = 0;
@@ -103,10 +132,10 @@ function evaluate(board, me) {
 			else if (board[r][c] === foe) theirs++;
 		}
 		if (mine && theirs) continue; // a line both colours sit in is dead
-		if (mine === 3) score += 50;
-		else if (mine === 2) score += 8;
-		else if (theirs === 3) score -= 60;
-		else if (theirs === 2) score -= 8;
+		if (mine === NEED - 1) score += 50;
+		else if (mine === NEED - 2) score += 8;
+		else if (theirs === NEED - 1) score -= 60;
+		else if (theirs === NEED - 2) score -= 8;
 	}
 	return score;
 }
@@ -223,10 +252,12 @@ const colourOf = (id) => (id === s.red ? RED : id === s.yellow ? YELLOW : 0);
 const idOf = (colour) => (colour === RED ? s.red : s.yellow);
 
 arcade.managed({
-	init({ seats, match, first, seed }) {
+	init({ seats, match, first, seed, opts }) {
+		const dims = dimsOf(opts);
+		setDims(dims);
 		const team = (t, i) => (seats.find((p) => p.team === t) ?? seats[i])?.id ?? null;
 		// `rng`: the bot's generator, from the match's seed (a run replays); in the snapshot, not the view.
-		s = { match: match + 1, board: emptyBoard(), turn: RED, winner: null, started: true, red: team("A", 0), yellow: team("B", 1), moves: 0, line: null, last: null, rng: (Math.abs(Math.floor(Number(seed) || 0)) ^ 0xc0ec4) >>> 0 };
+		s = { match: match + 1, ...dims, board: emptyBoard(), turn: RED, winner: null, started: true, red: team("A", 0), yellow: team("B", 1), moves: 0, line: null, last: null, rng: (Math.abs(Math.floor(Number(seed) || 0)) ^ 0xc0ec4) >>> 0 };
 		// Who drops first: the platform's `first`, which takes turns between
 		// rematches (docs/sdk-v2.md "Who starts"). Red stays red; only the
 		// opening move changes hands. An older shell sends none: red starts.
@@ -288,6 +319,7 @@ arcade.managed({
 	snapshot: () => s,
 	restore({ snapshot }) {
 		s = snapshot;
+		setDims(dimsOf(s.cols ? { board: `${s.cols}x${s.rows}`, connect: s.need } : null));
 	},
 });
 
@@ -630,6 +662,8 @@ arcade.on("theme.set", () => (draw(), updateHud())); // the HUD names the colour
 arcade.on("view", ({ state }) => {
 	const before = view;
 	view = state;
+	// The board this match is played on (the host's options): resized if it changed.
+	if (state.cols && setDims({ cols: state.cols, rows: state.rows, need: state.need ?? 4 })) resize();
 	sideCols = arcade.seatColors?.([state.red ?? "", state.yellow ?? ""]) ?? [0, 1];
 	// One more disc in the same match, seen arrive: it falls. Anything else
 	// (the same move again, a first view, a rematch) stops a fall in flight.

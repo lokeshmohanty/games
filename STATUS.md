@@ -14,6 +14,25 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-10)
+
+**Shared pre-game page, rules on it, Neon Bid masked gems and readers'
+hold; host options; turn timer (branch `pregame`, worktree
+../games-pregame, not pushed).** Lokesh, 2026-12-09/10. Every member sees
+the host's pre-game page live, read-only ("<host> is setting up the
+game"); a pick from the party's game list now opens it too (it used to
+start the game at once); the rules are on it instead of popping up at
+start. Neon Bid: future gems are plain squares and are drawn only as
+their lot opens; lot 1 of a run waits (3 min cap) for first-time
+readers. Host options (manifest `options`, docs/sdk-v2.md "Options") for
+Connect 4, Tic Tac Toe (JS), Neon Fission, Neon Survival, Neon Bid;
+Undercover's timer is on its own setup. Turn timer (`"turnTimer": true`)
+for Connect 4, Tic Tac Toe (JS), Neon Fission; web-games and card-games
+need `"turnTimer": true` in their game.json (their `skip`s exist).
+VERIFY with Lokesh: list picks keep the roster's teams (the card's table
+rule is not applied); Ludo / Draw & Guess guest wording ("The host is
+picking the words") is in web-games, untouched here.
+
 ## Now (2026-12-09)
 
 **Joins that hang when changing parties (branch `fix-join-stuck`, not

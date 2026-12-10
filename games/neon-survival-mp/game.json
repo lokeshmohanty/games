@@ -6,7 +6,7 @@
   "id": "neon-survival-mp",
   "name": "NEON SURVIVAL",
   "title": "Neon Survival",
-  "blurb": "Dodge the swarm \u2014 alone, with bots, or with friends. Last ship flying keeps the run alive.",
+  "blurb": "Dodge the swarm — alone, with bots, or with friends. Last ship flying keeps the run alive.",
   "description": "Dodge the red, collect the green. Survive alone, or keep each other alive as the swarm closes in.",
   "entry": "index.html",
   "rules": "RULES.md",
@@ -16,6 +16,38 @@
     "max": 8
   },
   "bots": true,
+  "options": [
+    {
+      "id": "lives",
+      "label": "Lives",
+      "choices": [
+        {
+          "value": 1,
+          "label": "ONE HIT"
+        },
+        {
+          "value": 3,
+          "label": "THREE"
+        }
+      ],
+      "default": 1
+    },
+    {
+      "id": "pace",
+      "label": "Pace",
+      "choices": [
+        {
+          "value": "normal",
+          "label": "NORMAL"
+        },
+        {
+          "value": "fast",
+          "label": "FAST"
+        }
+      ],
+      "default": "normal"
+    }
+  ],
   "kind": "coop",
   "tags": [
     "alone",

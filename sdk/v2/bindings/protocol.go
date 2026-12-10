@@ -767,6 +767,11 @@ type Init struct {
 	// Sound and vibration, as the player set them; an older shell sends none
 	// (treat both as on).
 	Settings *Settings `json:"settings,omitempty"`
+	// The host's choices for the manifest's `options` (and the platform's, such as
+	// `turnTimer`), every one filled with a value; a managed game gets the same in
+	// `init`'s `opts`. An older shell sends none (use the defaults). May carry
+	// ArrayBuffers (see Json).
+	Options map[string]json.RawMessage `json:"options,omitempty"`
 }
 
 // Roster: `roster`, shell to frame. The party changed (someone joined, left,

@@ -6,6 +6,7 @@ Everyone gets a secret word, but the undercovers get one that is nearly the same
 - Play on one phone, passed round the table, with 3 to 12 players. There are no bots.
 - Type in the names, choose how many undercovers, and pick topics and difficulty.
 - With six or more players you can turn on **BLANK**: one player gets no word and must bluff.
+- **TIMER** (off, 60 or 90 seconds) times each round's clues and argument. The time counts down at the top from the first clue; when it runs out it says "Time's up — vote now". It never votes for you.
 - Pass the phone round. Each player looks at their word, then hides it. Everyone else looks away.
 - Everyone sees the topic. Nobody is told if they are a civilian or an undercover; only the blank knows.
 - Each round, in a random order, every player still in says one word out loud about theirs. Never the word itself.

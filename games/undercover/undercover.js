@@ -331,6 +331,8 @@ function mountUndercover(init) {
 		.uc-meaning { max-width: 32ch; padding: 8px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
 			color: var(--ink); font-size: 0.9rem; line-height: 1.4; text-align: center; }
 		.uc-note { color: var(--accent); font-size: 0.9rem; text-align: center; }
+		.g-hud .uc-talk { font-variant-numeric: tabular-nums; }
+		.g-hud .uc-talk.is-up { color: var(--ink); font-weight: bold; text-shadow: none; }
 		.uc-hint { font-size: 0.76rem; color: var(--muted); text-align: center;
 			max-width: 30ch; line-height: 1.45; }
 		.uc-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
@@ -417,6 +419,7 @@ function mountUndercover(init) {
 	// Kept on this device (the shell's `store.set`): the table, the word
 	// choice, the pairs dealt and the scores. The values arrive in `init`.
 	const saved = { ...(init.storage ?? {}) };
+	let talkSecs = [60, 90].includes(Number(saved.talk)) ? Number(saved.talk) : 0;
 	const storage = {
 		get: (key) => saved[key],
 		set(key, value) {
@@ -545,6 +548,16 @@ function mountUndercover(init) {
 			: categories.length === SIMPLE.length && SIMPLE.every((id) => categories.includes(id)) ? "EVERYDAY"
 			: categories.length === 1 ? CATEGORIES.find((c) => c.id === categories[0]).label.toUpperCase()
 			: `${categories.length} TOPICS`;
+		// The discussion timer (Lokesh, 2026-12-10): off, 60 s or 90 s a round.
+		const nextTalk = { 0: 60, 60: 90, 90: 0 }[talkSecs] ?? 0;
+		const talk = button(`TIMER: ${talkSecs ? `${talkSecs} S` : "OFF"}`, () => {
+			talkSecs = nextTalk;
+			storage.set("talk", talkSecs);
+			renderSetup();
+		}, { className: "uc-toggle" + (talkSecs ? " on" : "") });
+		talk.dataset.talk = String(talkSecs);
+		talk.setAttribute("aria-label", `Discussion timer: ${talkSecs ? `${talkSecs} seconds` : "off"}. Tap for ${nextTalk ? `${nextTalk} seconds` : "off"}.`);
+		opts.append(talk);
 		opts.append(button(`WORDS: ${which} · ${level.toUpperCase()}`, () => {
 			phase = "words";
 			render();
@@ -813,6 +826,7 @@ function mountUndercover(init) {
 			order = shuffle(deal.players.filter((p) => !p.out).map((p) => p.name));
 			speaker = 0;
 			phase = "describe";
+			startTalk();
 		} else {
 			handIndex++;
 		}
@@ -1037,6 +1051,7 @@ function mountUndercover(init) {
 				order = shuffle(alive().map((p) => p.name));
 				speaker = 0;
 				phase = "describe";
+				startTalk();
 				render();
 			}, { accent: true }));
 		}
@@ -1082,6 +1097,32 @@ function mountUndercover(init) {
 
 	// -------------------------------------------------------------- shell
 
+	// ------------------------------------------------------ discussion timer
+	//
+	// An option on the setup screen (Lokesh, 2026-12-10; TIMER: OFF / 60 S /
+	// 90 S, kept on this phone): off by default, else that many seconds for
+	// each round's clues and argument. It counts down in the status line from
+	// the first clue; when it runs out it says it is time to vote, with a
+	// buzz. It never votes for anyone. (Undercover is played on this one
+	// phone, so its setup is the pre-game page: the shell's options are not.)
+	let talkEnds = 0;
+	let talkBuzzed = false;
+	function startTalk() {
+		if (!talkSecs) return;
+		talkEnds = Date.now() + talkSecs * 1000;
+		talkBuzzed = false;
+	}
+	const talkLeft = () => Math.max(0, Math.ceil((talkEnds - Date.now()) / 1000));
+	const talking = () => !!talkSecs && !!talkEnds && (phase === "describe" || phase === "vote");
+	setInterval(() => {
+		if (!talking()) return;
+		if (!talkLeft() && !talkBuzzed) {
+			talkBuzzed = true;
+			arcade.haptic?.([60, 40, 60]);
+		}
+		renderHud();
+	}, 1000);
+
 	function renderHud() {
 		const parts = [];
 		if (phase === "setup") parts.push({ key: "s", text: "Who is playing?", className: "g-muted" });
@@ -1092,6 +1133,10 @@ function mountUndercover(init) {
 		else if (phase === "over") parts.push({ key: "s", text: "Result" });
 		if (deal && phase !== "setup" && phase !== "over") {
 			parts.push({ key: "n", text: `${alive().length} still in`, className: "g-muted" });
+		}
+		if (talking()) {
+			const left = talkLeft();
+			parts.push(left ? { key: "t", text: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`, className: "uc-talk" } : { key: "t", text: "Time's up — vote now", className: "uc-talk is-up" });
 		}
 		setHud(parts);
 	}
@@ -1198,5 +1243,6 @@ function mountUndercover(init) {
 		peeking,
 		meaningShown: showMeaning && (revealed || false),
 		renewed,
+		talk: talking() ? talkLeft() : null,
 	});
 }
