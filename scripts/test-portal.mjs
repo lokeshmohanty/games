@@ -999,8 +999,8 @@ console.log("\nportal: My Games · All Games");
 // this device has a favourite or a recent game, decided before the first paint.
 {
 	/** A phone of its own, with this device's storage set before the first load. */
-	const phone = async (storage = {}, { width = 390, height = 844, init = null, counts = null } = {}) => {
-		const c = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+	const phone = async (storage = {}, { width = 390, height = 844, init = null, counts = null, serviceWorkers = "allow" } = {}) => {
+		const c = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, serviceWorkers });
 		if (init) await c.addInitScript(init);
 		// No play counts (unless the test plays them): Popular (and PLAY
 		// SOMETHING's pool) in the catalog's order.
@@ -1046,7 +1046,20 @@ console.log("\nportal: My Games · All Games");
 		[{}, "all"],
 		[{ "neon.recent": ["connect4"] }, "mine"],
 	]) {
-		const { c, pg } = await phone(storage);
+		// Two things ran the app's code past the abort below, so the static
+		// frame was gone when sampled (CI 2026-12-03 to -10, last runs
+		// 48567888394 and 48571173050):
+		// - phone()'s page, ?page=contribute, asks for its view's chunk only
+		//   after load; aborted, App.tsx's chunk-failure reload sent that page
+		//   to ?page=contribute again, racing the load below and at times
+		//   winning it (no frame there). So a page of its own, with nothing
+		//   pending, and the storage phone() set.
+		// - sw.js, registered by that load, could control this one: page.route
+		//   does not see a request the worker answers. So no worker.
+		const { c, pg: setup } = await phone(storage, { serviceWorkers: "block" });
+		await setup.close();
+		const pg = await c.newPage();
+		pg.on("pageerror", (e) => check(`no page error (${e.message})`, false));
 		await pg.route(/\/app\/[^/]+\.js(\?|$)/, (r) => r.abort());
 		await pg.goto(site.url("index.html"));
 		const frame = () =>
@@ -1067,18 +1080,7 @@ console.log("\nportal: My Games · All Games");
 					h1: box(document.querySelector("h1")),
 				};
 			});
-		// The check is which tab is lit, not how soon: a CI runner sampled an
-		// empty document here more than once (2026-12-03, -07, -08).
-		// Still none (CI, 2026-12-09, a third time): the page as it was, then
-		// one more load — nothing in the page removes the frame on a first
-		// visit, so a document without it is the navigation, not the app.
-		let blank = null;
-		if (!(await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).then(() => true, () => false))) {
-			blank = await pg.evaluate(() => ({ url: location.href, ready: document.readyState, home: document.documentElement.dataset.home ?? null, app: document.getElementById("app")?.innerHTML.length ?? -1 })).catch((e) => String(e));
-			await pg.goto(site.url("index.html"));
-			await pg.locator(".boot .site-tab").first().waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
-		}
-		const first = { ...(await frame()), ...(blank ? { blank } : {}) };
+		const first = await frame();
 		await pg.unroute(/\/app\/[^/]+\.js(\?|$)/);
 		await pg.goto(site.url("index.html"));
 		// The app's own row and heading, not the static frame's: that one has
