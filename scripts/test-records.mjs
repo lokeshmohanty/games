@@ -19,6 +19,7 @@ import {
 	dayOf,
 	merge,
 	read,
+	regroup,
 	step,
 	stepPlatform,
 	test,
@@ -127,6 +128,7 @@ for (const [label, a, needle] of [
 }
 const rec = { id: "time", title: "Best time", of: "facts.ms", best: "min", by: "facts.level", when: { won: true }, format: "time" };
 check("a good record passes", validateRecord(rec).length === 0, validateRecord(rec));
+check("a record with `ungrouped` passes", validateRecord({ ...rec, ungrouped: "easy" }).length === 0, validateRecord({ ...rec, ungrouped: "easy" }));
 check("count and days records need no `of`", validateRecord({ id: "n", title: "Solved", best: "count" }).length === 0 && validateRecord({ id: "d", title: "Daily", best: "days" }).length === 0);
 for (const [label, r, needle] of [
 	["an unknown best", { ...rec, best: "avg" }, '"best"'],
@@ -136,6 +138,9 @@ for (const [label, r, needle] of [
 	["an unknown format", { ...rec, format: "clock" }, '"format"'],
 	["a long unit", { ...rec, unit: "seconds!!" }, '"unit"'],
 	["an unknown key", { ...rec, fn: "x" }, 'unknown field "fn"'],
+	["ungrouped without by", { ...rec, by: undefined, ungrouped: "easy" }, '"ungrouped" goes with'],
+	["ungrouped on a sum", { id: "g", title: "G", of: "score", best: "sum", by: "facts.level", ungrouped: "easy" }, '"ungrouped" goes with'],
+	["an empty ungrouped", { ...rec, ungrouped: "" }, '"ungrouped" must be'],
 ]) {
 	const p = validateRecord(r);
 	check(`refused: ${label}`, p.some((x) => x.includes(needle)), p);
@@ -244,6 +249,20 @@ console.log("\nrecords: updating");
 	check("days keeps the current and the best run", r.state.r.daily.v[""].cur === 3 && r.state.r.daily.v[""].best === 3);
 	const by = step({}, { records: [{ id: "t", title: "T", of: "ms", best: "min", by: "facts.nope" }] }, C(), day0);
 	check("a result without the `by` value sets nothing", !by.state.r.t);
+
+	// A record that gains `by`: the old best (no group) is the `ungrouped` group's.
+	const was = { r: { score: { b: "max", v: { "": 900 } } } };
+	const gained = { records: [{ id: "score", title: "Best score", of: "score", best: "max", by: "facts.round", ungrouped: "60 s round" }] };
+	check("regroup moves an old best into its group", JSON.stringify(regroup(gained.records[0], was.r.score.v)) === '{"60 s round":900}');
+	check("…and leaves a record without `ungrouped` alone", JSON.stringify(regroup({ ...gained.records[0], ungrouped: undefined }, was.r.score.v)) === '{"":900}');
+	let g = step(was, gained, C({ score: 700 }, { round: "60 s round" }), day0);
+	check("a lower score in that group does not beat the old best", JSON.stringify(g.state.r.score.v) === '{"60 s round":900}' && !g.improved.length, JSON.stringify(g.state.r.score.v));
+	g = step(was, gained, C({ score: 950 }, { round: "60 s round" }), day0);
+	check("…a higher one does, reported against it", g.state.r.score.v["60 s round"] === 950 && g.improved[0]?.prev === 900, JSON.stringify(g));
+	g = step(was, gained, C({ score: 300 }, { round: "30 s round" }), day0);
+	check("…another group starts its own, the old best moved all the same", JSON.stringify(g.state.r.score.v) === '{"60 s round":900,"30 s round":300}', JSON.stringify(g.state.r.score.v));
+	const back = merge(g.state, was, "x").r.score.v;
+	check("…and an account copy that still has it changes nothing once regrouped", JSON.stringify(regroup(gained.records[0], back)) === JSON.stringify(g.state.r.score.v), JSON.stringify(back));
 }
 
 console.log("\nplatform: across games");

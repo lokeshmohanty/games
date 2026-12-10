@@ -52,7 +52,9 @@ button (USE IT HERE) put the player back into A. Now the displaced screen
 offers JOIN PARTY B HERE → `releaseRejoin({ move: true })`: BroadcastChannel
 `neon.seat` asks the holder to leave (room-join `parker.move`, party.js
 `onMoved`), and after 3 s an unanswering (frozen) holder is hung up on as a
-ghost. test-worker 16.
+ghost. test-worker 16. START A PARTY in a second tab offers the same move
+(START A PARTY HERE → `releaseRejoin({ move: true })` → host; 2026-12-10):
+`showDisplaced(moveTo, { start })`, one screen for both.
 - **Trap — another tab's localStorage write is not visible to a busy or
   frozen renderer.** The woken old tab read the OLD token and its leave
   cleared it — wiping the new tab's party-B token. A page told to move must

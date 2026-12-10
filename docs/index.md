@@ -1415,7 +1415,9 @@ later, only if friends are wanted (`ensureCode`).
   link or JOIN WITH A CODE for a **different** party is not stuck there
   (2026-12-09): the screen offers JOIN PARTY <code> HERE, which asks, has
   the other tab leave its party (or hangs up a frozen one), and joins —
-  docs/room-server.md "A link to ANOTHER party offers that party".
+  docs/room-server.md "A link to ANOTHER party offers that party". START A
+  PARTY there offers START A PARTY HERE, the same move into a new party
+  (2026-12-10).
 - **Every join ends** — in the party, or with what went wrong and a way on:
   RETRY where trying again can help (the network, a party that did not
   answer), UPDATE when this page is an older build than the party's (it

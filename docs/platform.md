@@ -229,6 +229,14 @@ is kept and shown ("37 / 100").
 longest run of days with one) — and optionally `by` (a field: one value per
 group, e.g. per level; at most 16 groups), `when`, `format` (`number`, or
 `time` for milliseconds shown as m:ss) and `unit` (≤ 8 characters).
+A record that gains `by` after players have bests keeps each old best
+under no group; `ungrouped` (min or max only, ≤ 40 characters) names the
+group it belongs to, and the platform moves it there, keeping the better of
+the two (Bubble Rush: `"by": "facts.round"`, `"ungrouped": "60 s round"`,
+since every round was 60 s until the length was an option). Without it the
+old best shows as the record's title alone. A group shows as the `by`
+value with its first letter capitalised, so a game reports a value that
+reads on its own ("60 s round", "easy").
 
 **Refused** (as sentences naming the field, like every manifest problem):
 an unknown field or operator, a nested path, a comparison with text, an

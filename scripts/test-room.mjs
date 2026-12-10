@@ -2112,11 +2112,13 @@ try {
 		url: location.search,
 		token: NeonArcade.rejoinToken()?.id,
 		closed: window.__twinTab.room.closed,
-		useHere: [...document.querySelectorAll("button")].some((b) => b.textContent === "USE IT HERE"),
+		useHere: [...document.querySelectorAll("button")].some((b) => /^USE PARTY \d{6} HERE$/.test(b.textContent)),
+		startHere: document.querySelector("[data-move-start]")?.textContent ?? null,
 	}));
 	check("no new party was started", !/fresh/.test(twinAfter.url), JSON.stringify(twinAfter));
 	check("the other tab keeps its seat and its token", twinAfter.token === twinTab && !twinAfter.closed, JSON.stringify(twinAfter));
-	check("and USE IT HERE is offered", twinAfter.useHere, JSON.stringify(twinAfter));
+	check("and USE PARTY <code> HERE is offered", twinAfter.useHere, JSON.stringify(twinAfter));
+	check("…beside START A PARTY HERE (the move JOIN HERE makes)", twinAfter.startHere === "START A PARTY HERE", JSON.stringify(twinAfter));
 
 	// ------------------- 7b. a seat the server holds and no page here does
 	// Found on a phone (2026-11-15): the server still had a socket on the
@@ -2208,6 +2210,7 @@ try {
 		const told = await until(a, () => /open in another tab/i.test(document.querySelector(".lobby-status")?.textContent ?? ""), undefined, "displaced");
 		check("START A PARTY while a live tab holds the seat: open in another tab", told);
 		check("…the token is kept for that tab", (await a.evaluate(() => NeonArcade.rejoinToken()?.id)) === GHOST.id);
+		check("…and START A PARTY HERE is offered", (await a.locator("[data-move-start]").textContent({ timeout: TIMEOUT }).catch(() => "")) === "START A PARTY HERE");
 		// A card's tap beside it starts the bots game anyway (Lokesh,
 		// 2026-11-23), with a note, and leaves that tab its party and token;
 		// a reload here is a fresh bots game (the address keeps the tap's
@@ -2223,9 +2226,9 @@ try {
 		check("…and a reload there is a fresh bots game, not a reconnect into that party", again && (await a.evaluate(() => NeonArcade.rejoinToken()?.id)) === GHOST.id && !(await a.evaluate(() => /Reconnecting/.test(document.querySelector(".lobby-sub")?.textContent ?? ""))));
 		await seed();
 		await a.goto(SERVED("?fresh=1", "&mockroom=1"));
-		await a.locator("button", { hasText: "USE IT HERE" }).click({ timeout: TIMEOUT });
+		await a.locator("button", { hasText: `USE PARTY ${GHOST.code} HERE` }).click({ timeout: TIMEOUT });
 		const moved = await a.locator(".lobby-sub", { hasText: `Reconnecting to party ${GHOST.code}` }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
-		check("USE IT HERE reconnects here (not back to the same screen)", moved && !(await a.evaluate(() => location.search.includes("fresh"))), await said(a));
+		check("USE PARTY <code> HERE reconnects here (not back to the same screen)", moved && !(await a.evaluate(() => location.search.includes("fresh"))), await said(a));
 		const bound = await until(
 			a,
 			(g) => {
