@@ -455,7 +455,8 @@ participated, with an toggle button to view leaderboard for single player
 games as well)". Contract: `worker/api/social.js` `groupBoard`; page:
 `lib/profile.js` `boardSection`. No migration.*
 
-The one board since "No boards" (2026-11-25), and kept casual: only the
+The one board since "No boards" (2026-11-25) — an exception Lokesh
+confirmed on 2026-12-10 — and kept casual: only the
 group's members see it (`GET /api/groups/<id>/board`, 403 for anyone
 else), it ranks only them, and nothing is computed or stored ahead — one
 call when the page opens.
@@ -478,13 +479,13 @@ call when the page opens.
   manifest is the page's (lib/records.js `rulesOf`); a member whose record
   was kept under another `best` than the manifest's now is left out of that
   record. Only members with a value appear, and only games with one.
-- **Privacy, as on a profile** (people.js). Records are the player's and
-  their friends' only (Lokesh, 2026-11-21), so SOLO BESTS shows the asker's
-  own and those of members who are their friends (no block either way) —
-  never a stranger's, though both are in the group. A hidden member's
-  matches are left out of the first view for anyone but themselves and
-  their friends, as "(hidden)" is in match lists. VERIFY with Lokesh:
-  whether being in a group should show members' records to each other.
+- **Privacy.** Being in the same group lets members see each other's solo
+  bests on the group's board (Lokesh, 2026-12-10), though a profile and the
+  party still show records to friends only ("Records and achievements").
+  Only the records travel, never achievements or stats. A member with a
+  private profile ("Keep my profile private") is left out of both views for
+  anyone but themselves and their friends (no block either way), as
+  "(hidden)" is in match lists.
 - **Bounds.** At most 50 games in either view; records read only the `r`
   of each game's row (D1's `json_extract`, not the 8 KB row parsed in the
   Worker), at most 2000 (member, game) rows, never the platform's `"*"`.
@@ -660,7 +661,9 @@ Decisions (Lokesh, 2026-11-21):
 - **Storage:** on the device, synced to the account when signed in. No
   anti-cheat: the device's word is taken (memory casual-not-competitive).
 - **Visibility:** friends see your trophies and best times on your profile
-  and in the party. No global ranking.
+  and in the party. No global ranking. (2026-12-10: and the members of a
+  group you are in see your best times on its board, "The group's
+  leaderboard" — unless your profile is private.)
 - **Definitions:** in each game's game.json, as conditions on its result;
   the platform checks, stores and shows them.
 
@@ -727,7 +730,9 @@ How it runs:
   signed-in friends, never for a stranger, a friend code without sign-in,
   or the publicly cached copy. In the party, **🏆 TROPHIES** beside a
   friend's ADD FRIEND / FRIENDS ✓ opens theirs (lib/account-ui.js
-  `memberControl`, lib/records.js `friendSheet`).
+  `memberControl`, lib/records.js `friendSheet`). The one exception: a
+  group's board shows its members each other's records (not achievements
+  or stats), "The group's leaderboard".
 
 ## The API
 
@@ -779,7 +784,7 @@ or loopback; public reads are open.
 | Devices getting party invites as notifications: the push service's endpoint, the browser's public key and auth secret, which VAPID key (a fingerprint), created, last refreshed; when a waiting invite last made a notification | D1 `push_subs` (0006), at most 5 an account; `invite_notices` (sender, recipient, code, when; per pair) | no; in the export as push service host and the two dates only (no endpoint, no keys); deleted on TURN OFF, sign-out, a 404/410 from the push service, and with the account |
 | Matches among signed-in people (who played, in what place) and the head-to-head read from them | D1 `matches`, `match_players` | recent matches on public profiles, unless hidden; a head-to-head only to the two people in it |
 | Reports not yet settled, "I am seated" starts, outcomes waiting to be read | D1 `reports` (15 min; starts 1 h after their last beat) | no; in the export (`reports`); deleted with the account |
-| Records and achievements: per game, unlocked achievements and when, progress, records, the game's stats (played, won, per bot count, time); across games, games played, days in a row | D1 `records` (0007), one row per game, as the devices sent them, merged | to the player's friends only (profile, party, a shared group's SOLO BESTS — the records alone); in the export (`records`); deleted with the account |
+| Records and achievements: per game, unlocked achievements and when, progress, records, the game's stats (played, won, per bot count, time); across games, games played, days in a row | D1 `records` (0007), one row per game, as the devices sent them, merged | to the player's friends only on a profile and in the party; the records alone (no achievements or stats) to the members of a group they are in, on its board, unless their profile is private (then friends only); in the export (`records`); deleted with the account |
 | Play counts per game | D1 `plays` | yes (summary, snapshot) |
 | Feedback text | GitHub Discussions | yes, with the display name |
 | Hourly snapshot: play counts (until 2026-11-25 also the top 100 per game; those files are deleted by its next run) | GitHub branch `stats` | yes |
@@ -1111,9 +1116,10 @@ After the merge, back to back:
   match with one member left out, an outsider at the table not stopping it;
   per game only the members who played, by wins then fewer played, a draw
   played and not won; a hidden member left out for a non-friend but shown
-  to themselves; a member who never played in neither view; records only of
-  the asker and their friends, as synced, no achievements or stats, no
-  record-less game and never `"*"`.
+  to themselves; a member who never played in neither view; every member's
+  records (friends or not), as synced, a private member's only to themselves
+  and their friends, no achievements or stats, no record-less game and never
+  `"*"`.
 - `just test-social` — the whole flow in two browsers at 390×844. Since
   2026-11-25: a Connect 4 between Ana and Bo is reported by both and the end
   card says "You 1–0 Bo" (never a rating); Neon Fission with Bo leaving —

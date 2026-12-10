@@ -1103,8 +1103,8 @@ try {
 
 	console.log("\naccounts: a group's leaderboard (GET /api/groups/<id>/board)");
 	{
-		// Lia owns it; Lev, Lou, Lin (never plays) and Lux (hidden, not Lia's
-		// friend) join; Lex is not in it. Matches are made in the database.
+		// Lia owns it; Lev (her friend), Lou, Lin (never plays) and Lux
+		// (private, not Lia's friend) join; Lex is not in it. Matches are made in the database.
 		const [lia, lev, lou, lin, lux, lex] = [await person("Lb Lia"), await person("Lb Lev"), await person("Lb Lou"), await person("Lb Lin"), await person("Lb Lux"), await person("Lb Lex")];
 		const g = (await call("POST", "/api/groups", { token: lia.token, body: { name: "Board" } })).body;
 		for (const p of [lev, lou, lin, lux]) await call("POST", "/api/groups/join", { token: p.token, body: { code: g.code } });
@@ -1143,18 +1143,24 @@ try {
 		check("…but sees their own row", own.games?.find((x) => x.game === "connect4")?.players.some((p) => p.id === lux.id && p.wins === 1 && p.played === 1), own.games);
 		check("a member who never played is in neither view", !JSON.stringify(b).includes(lin.id));
 
-		// Solo bests: each member's synced records, for the asker and their friends only.
+		// Solo bests: every member's synced records, friends or not (Lokesh,
+		// 2026-12-10); a private member's only to themselves and their friends.
 		const put = (p, games) => call("PUT", "/api/me/records", { token: p.token, body: { games } });
 		await put(lia, { "neon-fission": { r: { fastest: { b: "min", v: { 2: 12, 3: 20 } }, chain: { b: "max", v: { "": 7 } } } }, "*": { n: 3, g: ["neon-fission"] } });
 		await put(lev, { "neon-fission": { r: { fastest: { b: "min", v: { 2: 9 } } } }, connect4: { a: { "first-win": 1000 } } });
 		await put(lou, { "neon-fission": { r: { chain: { b: "max", v: { "": 30 } } } } });
+		await put(lux, { "neon-fission": { r: { chain: { b: "max", v: { "": 44 } } } } });
+		await call("POST", `/api/friends/${lux.id}`, { token: lev.token });
+		await call("POST", `/api/friends/${lev.id}`, { token: lux.token });
+		const names = (who) => call("GET", path, { token: who.token }).then((r) => r.body.records?.find((x) => x.game === "neon-fission")?.players.map((p) => p.name).sort().join() ?? null);
 		const s = (await call("GET", path, { token: lia.token })).body.records;
 		const nf = s?.find((x) => x.game === "neon-fission");
-		check("records: the asker's and their friends' (Lia and Lev), not a stranger's (Lou)", nf?.players.map((p) => p.name).sort().join() === "Lb Lev,Lb Lia", s);
-		check("…each with its records as synced (best kind and value per group)", nf?.players.find((p) => p.id === lev.id)?.r?.fastest?.v?.["2"] === 9 && nf?.players.find((p) => p.id === lia.id)?.r?.chain?.v?.[""] === 7, nf);
+		check("records: every member's, friends or not (Lia sees Lev, her friend, and Lou, who is not)", nf?.players.map((p) => p.name).sort().join() === "Lb Lev,Lb Lia,Lb Lou", s);
+		check("…each with its records as synced (best kind and value per group)", nf?.players.find((p) => p.id === lev.id)?.r?.fastest?.v?.["2"] === 9 && nf?.players.find((p) => p.id === lou.id)?.r?.chain?.v?.[""] === 30, nf);
 		check("…no game without a record (achievements only), and never the platform's \"*\"", s?.map((x) => x.game).join() === "neon-fission", s?.map((x) => x.game));
-		const lous = (await call("GET", path, { token: lou.token })).body.records;
-		check("…Lou, friends with nobody here, sees only his own", lous?.length === 1 && lous[0].players.map((p) => p.id).join() === lou.id, lous);
+		check("…Lou, friends with nobody here, sees everyone's but the private member's", (await names(lou)) === "Lb Lev,Lb Lia,Lb Lou");
+		check("…a private member's bests: to their friend (Lev)", (await names(lev)) === "Lb Lev,Lb Lia,Lb Lou,Lb Lux");
+		check("…and to themselves", (await names(lux)) === "Lb Lev,Lb Lia,Lb Lou,Lb Lux");
 		check("…and nothing private comes with it (no achievements or stats)", !JSON.stringify(s).includes("first-win") && nf?.players.every((p) => Object.keys(p).sort().join() === "id,name,r"), nf);
 		check("GET /api/groups/<id> still has no `games` (the board is its own call)", (await call("GET", `/api/groups/${g.id}`, { token: lia.token })).body.games === undefined);
 	}

@@ -509,8 +509,9 @@ export async function getGroup(env, me, id) {
 // The group's own leaderboard (Lokesh, 2026-12-10: "the group page should
 // show the leaderboard of the games and group players … with a toggle … for
 // single player games"). Only the group's members see it, and it ranks
-// nobody outside it — the "No boards" rule (2026-11-25) still holds for
-// everything else (docs/accounts.md "The group's leaderboard").
+// nobody outside it — the one exception to "No boards" (2026-11-25), which
+// Lokesh confirmed; it still holds for everything else (docs/accounts.md
+// "The group's leaderboard").
 const BOARD_GAMES = 50; // games in either view
 const BOARD_RECORD_ROWS = 2000; // (member, game) rows of records read
 const GAME_LIST = JSON.stringify(Object.keys(GAMES));
@@ -524,9 +525,11 @@ const GAME_LIST = JSON.stringify(Object.keys(GAMES));
  * them, most recently played game first. A win is first place in a match with
  * more than one place (a draw is none; a team's win is each of its players').
  * `records`: each member's synced personal records (records.js), the `r` of
- * each game's state — the page ranks them by the manifest's `best`.
- * Privacy as on a profile (people.js): records only of the asker and their
- * friends; a hidden member's matches only to them and their friends.
+ * each game's state — the page ranks them by the manifest's `best`. Being in
+ * a group shows members each other's bests here (Lokesh, 2026-12-10), though
+ * a profile shows records to friends only.
+ * A hidden member (people.js) — their matches and their records — only to
+ * themselves and their friends.
  */
 export async function groupBoard(env, me, id) {
 	const members = await all(
@@ -569,13 +572,13 @@ export async function groupBoard(env, me, id) {
 
 	// Records: only the `r` of each game's state, cut out by D1 rather than
 	// parsed here whole (a row is up to 8 KB, mostly achievements and stats).
-	const close = members.filter((m) => m.close).map((m) => m.id);
+	const shown = members.filter((m) => !m.hidden || m.close).map((m) => m.id);
 	const recs = await all(
 		env.DB.prepare(
 			`SELECT account, game, json_extract(data, '$.r') AS r FROM records
 			 WHERE account IN (SELECT value FROM json_each(?)) AND game <> '*' AND json_extract(data, '$.r') IS NOT NULL
 			 ORDER BY game LIMIT ?`,
-		).bind(JSON.stringify(close), BOARD_RECORD_ROWS),
+		).bind(JSON.stringify(shown), BOARD_RECORD_ROWS),
 	);
 	const solo = new Map();
 	for (const row of recs) {
