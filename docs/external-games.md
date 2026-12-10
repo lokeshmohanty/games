@@ -1,0 +1,116 @@
+# External Games
+
+*Built 2026-12-10 (Lokesh: "Other games in iframe… also optimized for
+mobile. List these at the bottom of All Games as 'External Games'").*
+
+Other sites' multiplayer browser games, listed at the bottom of the portal's
+All Games tab. They are not the arcade's games: no registry pin, no catalog
+entry, no Worker games table, no records, no play counts, no New or Popular,
+no favourites, no collections. A search or a tag chip shows only the
+arcade's own games (the External Games section hides with the others while
+one is on).
+
+## Where it lives
+
+| File | Role |
+|---|---|
+| `src/external.json` | The list: `id`, `title`, `url`, `mode` (`"frame"` or `"tab"`), `orientation` (`"landscape"` or `"any"`), `emoji`, a one-line `blurb`, an optional `note`; a site a party can play together also has `join` and `joinUrl` (below). `NeonArcade.EXTERNAL` (src/main.tsx). |
+| `scripts/check-external.mjs` | Checks the list (`just check-external`, part of `just test-static`). |
+| `lib/portal.js` | The section (`SECTIONS`, id `external`, after All Games) and its cards (`extCard`): an emoji, the name, the domain, the blurb, the note, EXTERNAL SITE. No preview or poster of the site's art. |
+| `src/views/External.tsx`, `src/views/external.css`, `lib/external.js` | The player, `./?page=external&id=<id>`. |
+| `lib/party.js` | A party playing one together: the lobby link panel (below). |
+| `scripts/test-external.mjs` | `just test-external` (CI shard 2). |
+
+## Framed or a new tab, per site
+
+Lokesh chose to frame every site that allows it, on every device ("frame
+all, show all"), even the ones that are poor on a phone; those carry a
+short note on their card. Tested in a real browser on 2026-12-10:
+
+| Site | Mode | What was found |
+|---|---|---|
+| florr.io | frame | No `X-Frame-Options` or `frame-ancestors`; renders framed, no frame-busting. Landscape only on a phone. Its sign-in opens popups, hence `allow-popups-to-escape-sandbox`. |
+| wormate.io | frame | Frames fine. Landscape only on a phone. |
+| evoworld.io | frame | Frames fine. Landscape only on a phone. |
+| deadshot.io | frame | Frames fine. A mouse-and-keyboard shooter; on a phone in landscape it shows a Google Play wall. Card note: best on a computer. |
+| shellshock.io | frame | Frames fine. Sends iPhone browsers to a dead `/mobile/` page. Card note: best on a computer. |
+| openfront.io | tab | Its CSP `frame-ancestors` allows only its own portals: it cannot be framed here. A link out (`target=_blank rel="noopener noreferrer"`). |
+| skribbl.io | tab | Frames, but its Terms forbid showing it publicly in another page; Lokesh chose a link out. |
+
+The sites show their own ads; the arcade does nothing about that.
+
+## The player
+
+`./?page=external&id=<id>` (a framed site only; an id not on the list, or a
+`tab` site, says it is not here, with a way back).
+
+- **The frame** fills the screen: the visual viewport's height (a phone's
+  address bar comes and goes), clear of the notch and home bar
+  (`viewport-fit=cover` on this view only, safe-area padding). The page
+  under it never scrolls, and the arcade's own chrome is not drawn: no site
+  nav, no BACK TO GAME pill. The viewport is not zoomable here, as on the party.
+- **Sandbox**: `allow-scripts allow-same-origin allow-popups
+  allow-popups-to-escape-sandbox allow-forms allow-pointer-lock`;
+  `allow="fullscreen; autoplay; gamepad; clipboard-write"`. Not
+  `allow-orientation-lock` or `allow-top-navigation`: nothing needed them.
+- **The control pill** (top left): ← Arcade (All Games), ⛶ Full screen
+  (the stage, then `screen.orientation.lock("landscape")` where the browser
+  allows it; refusals are ignored; hidden where full screen is not
+  available, as on an iPhone), UI: Fit / 1:1, and Open on site ↗. Every
+  button 44px or more. On a touch screen it folds to its ☰ handle after 6 s.
+- **UI: Fit** draws the site 960 px wide and scales it down to the screen
+  (`transform: scale()`), so a desktop-shaped UI fits a phone. It is the
+  default for the `landscape` sites on a screen narrower than 960 px, and
+  the toggle shows only on such a screen. 1:1 is the site at the screen's
+  own width.
+- **Turn your phone sideways**: a `landscape` site held upright on a touch
+  screen says so in a strip at the bottom, never blocking; OK puts it away.
+  A site with a `note` shows the note there on a touch screen.
+- **Offline**: nothing of these sites is precached. Offline, the player
+  says the game needs the internet (no dead frame) and loads it when the
+  browser comes back online.
+
+## Playing one together in a party
+
+*Lokesh, 2026-12-10.* A site whose entry declares lobby links can be picked
+in a party like a game (today OpenFront):
+
+```json
+"join": "^https://openfront\\.io/#join=[A-Za-z0-9_-]{1,64}$",
+"joinUrl": "https://openfront.io/#join={id}"
+```
+
+- The party's game list has it under **On other sites**. The host's pick
+  shows a panel instead of the pre-game page: OPEN OPENFRONT ↗ to make a
+  lobby there, and a field "Paste the OpenFront invite link" (OpenFront's
+  "Copy invite link" gives `https://openfront.io/#join=<lobby>`; a bare
+  lobby id is accepted and built into that address). SHARE LINK puts it on
+  the host's own record (`external`: `{ id, link }`, net.js `setMeta`); a
+  new one (UPDATE LINK) replaces it for everyone.
+- Every member then sees **JOIN <HOST>'S LOBBY ↗**: exactly that link, in a
+  new tab (for a framed site, the arcade's player at `&join=<link>`, which
+  checks it again). BACK TO GAMES (the host's) returns everyone to the
+  party's game list.
+- **Strict**: only a link the site's `join` pattern takes, on the site's own
+  https host, is ever sent or opened (`NeonArcade.joinLink`); the host is
+  told when a paste is refused, and a guest checks what arrives again, so a
+  forged record shows no button. `check-external` holds every `join` to
+  `^https://<its own host>/…$`.
+- No seats, bots, same-device people, options (the turn timer), records or
+  START: the game is played on the other site.
+- The panel is the host's: when the crown passes, the new host has none up,
+  and everyone is back at the game list.
+
+## Adding a site
+
+1. Test it in a real browser first: does it send `X-Frame-Options` or a CSP
+   `frame-ancestors` that excludes us? Does it bust out of a frame? Do its
+   Terms allow being shown in another page? How does it behave on a phone,
+   upright and sideways? Record what you found in the table above, with the date.
+2. Add an entry to `src/external.json`: `"frame"` only when all of the above
+   allow it, else `"tab"`; `"landscape"` for a site that only works
+   sideways on a phone; a `note` (60 characters at most) for anything a
+   player should know before tapping. `join` / `joinUrl` only for a site
+   whose lobbies are joined by a link.
+3. `just check-external`, then `just build` and `just test-external`. The
+   test stubs every listed domain (`page.route`): it never loads a real site.

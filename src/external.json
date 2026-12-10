@@ -1,0 +1,9 @@
+[
+	{ "id": "florr", "title": "florr.io", "url": "https://florr.io/", "mode": "frame", "orientation": "landscape", "emoji": "🌸", "blurb": "Grow a flower, collect petals and fight bugs alongside other players." },
+	{ "id": "wormate", "title": "Wormate.io", "url": "https://wormate.io/", "mode": "frame", "orientation": "landscape", "emoji": "🐛", "blurb": "Eat sweets and grow the longest worm on the map." },
+	{ "id": "evoworld", "title": "EvoWorld.io", "url": "https://evoworld.io/", "mode": "frame", "orientation": "landscape", "emoji": "🦖", "blurb": "Start small, eat and survive, and evolve into bigger creatures." },
+	{ "id": "deadshot", "title": "Deadshot.io", "url": "https://deadshot.io/", "mode": "frame", "orientation": "any", "emoji": "🎯", "blurb": "A fast first-person shooter against other players.", "note": "Best on a computer: mouse and keyboard." },
+	{ "id": "shellshock", "title": "Shell Shockers", "url": "https://shellshock.io/", "mode": "frame", "orientation": "any", "emoji": "🥚", "blurb": "Eggs with guns: a first-person shooter.", "note": "Best on a computer; iPhones may not load it." },
+	{ "id": "openfront", "title": "OpenFront", "url": "https://openfront.io/", "mode": "tab", "orientation": "any", "emoji": "🗺️", "blurb": "Grow your territory and conquer the map in real-time strategy.", "join": "^https://openfront\\.io/#join=[A-Za-z0-9_-]{1,64}$", "joinUrl": "https://openfront.io/#join={id}" },
+	{ "id": "skribbl", "title": "skribbl.io", "url": "https://skribbl.io/", "mode": "tab", "orientation": "any", "emoji": "✏️", "blurb": "Draw a word while the others guess it, then guess theirs." }
+]

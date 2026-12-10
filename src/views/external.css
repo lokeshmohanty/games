@@ -1,0 +1,154 @@
+/* src/views/external.css — another site's game over the whole screen
+   (lib/external.js; docs/external-games.md). */
+
+/* The page under the stage never scrolls: the game is the screen. */
+body[data-view="external"] {
+  overflow: hidden;
+}
+
+/* The visual viewport's height (--ext-h, lib/external.js; 100dvh until it is
+   measured), clear of the notch and the home bar. */
+:where(.view-external) .ext-stage {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 40;
+  width: 100vw;
+  height: 100dvh;
+  height: var(--ext-h, 100dvh);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+  overflow: hidden;
+}
+:where(.view-external) .ext-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+:where(.view-external) .ext-box[hidden],
+:where(.view-external) .ext-offline[hidden],
+:where(.view-external) .ext-hint[hidden],
+:where(.view-external) .ext-items[hidden],
+:where(.view-external) .ext-btn[hidden] {
+  display: none;
+}
+/* UI: Fit sets the frame's width, height and scale inline (lib/external.js). */
+:where(.view-external) .ext-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  transform-origin: 0 0;
+}
+
+/* The control pill: top left, small, its handle always there. */
+:where(.view-external) .ext-pill {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: calc(env(safe-area-inset-left) + 8px);
+  max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--rule);
+  border-radius: 26px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px var(--scrim);
+  font-family: var(--font-body);
+}
+:where(.view-external) .ext-pill[data-open="0"] {
+  opacity: 0.75;
+}
+:where(.view-external) .ext-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+:where(.view-external) .ext-handle,
+:where(.view-external) .ext-btn {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 22px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: bold;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:where(.view-external) .ext-handle {
+  flex: none;
+  padding: 0;
+  font-size: 1.1rem;
+}
+:where(.view-external) .ext-back {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:where(.view-external) .ext-handle:focus-visible,
+:where(.view-external) .ext-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Turn your phone sideways (or the site's note): a strip at the bottom,
+   never in the way of more than itself. */
+:where(.view-external) .ext-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 16px var(--scrim);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+}
+:where(.view-external) .ext-hint p {
+  margin: 0;
+}
+
+/* Offline, and an id not on the list. */
+:where(.view-external) .ext-offline,
+:where(.view-external) .ext-missing {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  height: 100%;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  color: var(--ink);
+  text-align: center;
+  font-family: var(--font-body);
+}
+:where(.view-external) .ext-missing {
+  min-height: 60vh;
+}
+:where(.view-external) .ext-offline p,
+:where(.view-external) .ext-missing p {
+  max-width: 28rem;
+  margin: 0;
+  line-height: 1.5;
+}

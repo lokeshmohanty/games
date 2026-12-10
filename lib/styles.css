@@ -483,7 +483,8 @@ canvas {
   display: grid;
   gap: 8px;
 }
-.party-game {
+.party-game,
+.party-ext-game {
   display: block;
   width: 100%;
   text-align: left;
@@ -496,11 +497,13 @@ canvas {
   color: var(--ink);
   cursor: pointer;
 }
-.party-game:hover:not(:disabled) {
+.party-game:hover:not(:disabled),
+.party-ext-game:hover:not(:disabled) {
   border-color: var(--accent);
   box-shadow: 0 0 12px var(--accent-glow);
 }
-.party-game:disabled {
+.party-game:disabled,
+.party-ext-game:disabled {
   cursor: default;
   opacity: 0.55;
 }
@@ -518,6 +521,31 @@ canvas {
   color: var(--accent2);
   font-size: 0.75rem;
   margin-top: 6px;
+}
+/* An External Game's lobby panel (lib/party.js externalBlock): the link as
+   sent, whole, wrapping on a phone; the field beside SHARE LINK. */
+.party-ext-link {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.party-ext-row .party-ext-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  width: auto;
+  box-sizing: border-box;
+  /* An address, as typed: not the name field's big capitals. */
+  font-family: var(--font-mono);
+  font-size: 16px; /* 16px: iOS zooms into anything smaller */
+  font-weight: normal;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+.party-ext-error[hidden] {
+  display: none;
+}
+.party-ext-label {
+  margin-top: 12px;
 }
 
 /* The in-page question (NeonArcade.ask). A <dialog> in the top layer, so it

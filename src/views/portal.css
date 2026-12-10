@@ -848,3 +848,85 @@
     flex-direction: column;
   }
 }
+
+/* External Games (lib/portal.js extCard; Lokesh, 2026-12-10): other sites'
+   games, drawn rather than pictured — an emoji, the name, the site, a line,
+   and EXTERNAL SITE — in the game cards' frame. */
+:where(.view-portal) .ext-intro {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  margin: -6px 0 14px;
+}
+:where(.view-portal) .ext-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--surface);
+  border: 2px dashed var(--rule);
+  border-radius: 15px;
+  padding: 16px 12px 14px;
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+:where(.view-portal) .ext-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 30px var(--glow);
+}
+:where(.view-portal) .ext-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:where(.view-portal) .ext-art {
+  font-size: 2.4rem;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+:where(.view-portal) .ext-card h3 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+:where(.view-portal) .ext-out {
+  color: var(--accent);
+}
+:where(.view-portal) .ext-card p {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+:where(.view-portal) .ext-card .ext-domain {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+:where(.view-portal) .ext-card .ext-note {
+  color: var(--accent-2);
+}
+:where(.view-portal) .ext-card .ext-label {
+  margin: auto 0 0;
+  padding-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+@media (max-width: 560px) {
+  :where(.view-portal) .ext-card {
+    border-radius: 10px;
+    padding: 12px 8px 10px;
+  }
+  :where(.view-portal) .ext-art {
+    font-size: 2rem;
+    margin-bottom: 6px;
+  }
+  :where(.view-portal) .ext-card h3 {
+    font-size: 0.98rem;
+  }
+  :where(.view-portal) .ext-card p {
+    font-size: 0.75rem;
+  }
+}

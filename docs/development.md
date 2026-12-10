@@ -125,7 +125,7 @@ Re-running `pages-artifact` too can add a second `github-pages`, which
 | static | bindings, colours, `catalog --check`, stats, submission rules, codec, the Justfile, hub, Durable Object, plumbing, rules | `just test-static` | 17 s | 17 s |
 | build | Pyodide, the community games, the Worker's table of games (`check-games`, a warning here), `pnpm build` with the prebuilt frames, uploaded once as the `site` artifact | `just pyodide community check-games build` | 14 s | 54 s |
 | shard 1 | test-bots | `just test-shard 1` | 264 s | 377 s |
-| shard 2 | test-room, test-party, test-scan, test-theme | `just test-shard 2` | 218 s | 317 s |
+| shard 2 | test-room, test-party, test-scan, test-theme, test-same-device, test-external (added 2026-12-10, after these times) | `just test-shard 2` | 218 s | 317 s |
 | shard 3 | test-pwa, test-devkit, test-managed, test-portal, test-protocol, test-webapp, test-rules-screen, test-conformance | `just test-shard 3` | 191 s | 257 s |
 | shard 4 | test-wrangler (wrangler dev with a throwaway local D1, so no secret) | `just test-shard 4` | 285 s | 340 s |
 | shard 5 | test-taps (the community games, every phase, at two phone sizes; added 2026-11-20, timed then) | `just test-shard 5` | 234 s | not yet run |
