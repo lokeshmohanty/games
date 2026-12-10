@@ -48,8 +48,9 @@ try {
 	const innerWidthOf = (pg) => pg.viewportSize()?.width ?? 0;
 	check("a first visit opens on All Games, and the address says so", new URL(p.url()).searchParams.get("page") === "games" && new URL(p.url()).searchParams.get("tab") === "all", p.url());
 	// All Games (Lokesh, 2026-12-08): New Games, Popular Games, then the rest.
-	check("All Games: New Games, Popular Games and All Games, in order (no favourites there)", h.order.join() === "new,popular,rest", h.order);
-	check("…titled New Games, Popular Games, All Games", h.titles.join() === "New Games,Popular Games,All Games", h.titles);
+	// …then External Games, other sites' (2026-12-10; scripts/test-external.mjs).
+	check("All Games: New Games, Popular Games, All Games and External Games, in order (no favourites there)", h.order.join() === "new,popular,rest,external", h.order);
+	check("…titled New Games, Popular Games, All Games, External Games", h.titles.join() === "New Games,Popular Games,All Games,External Games", h.titles);
 	const ttt = await p.evaluate(() => ({ listed: NeonArcade.CATALOG.filter((g) => g.path?.startsWith("sdk/v2/examples/")).map((g) => [g.id, g.title, g.categories.join()]), unlisted: (NeonArcade.UNLISTED ?? []).map((g) => g.id), cards: [...document.querySelectorAll(".game-card")].map((c) => c.dataset.game).filter((id) => id.startsWith("tic-tac-toe")) }));
 	check("one Tic Tac Toe listed; the other six examples on no list", ttt.listed.length === 1 && ttt.listed[0].join() === "tic-tac-toe-js,Tic Tac Toe,strategy" && ttt.unlisted.length === 6 && new Set(ttt.cards).size === 1 && ttt.cards[0] === "tic-tac-toe-js", ttt);
 	// New Games from the page's own dates (registry/released.json): this week's, else the three newest.

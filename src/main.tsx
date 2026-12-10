@@ -35,6 +35,7 @@ import App from "./App";
 import { navigate, viewOf } from "./router";
 import changes from "./changes.json";
 import released from "../registry/released.json";
+import external from "./external.json";
 
 // For the shell's vanilla code: it is one page now (lib/lobby.js, party.js,
 // portal.js).
@@ -46,6 +47,9 @@ NA.navigate = (href: string) => navigate(href);
 NA.changesLatest = changes[0]?.date ?? null;
 // The day each game joined the arcade: All Games' New Games (lib/portal.js).
 NA.RELEASED = released;
+// Other sites' games: All Games' External Games and their player (lib/portal.js,
+// lib/external.js; docs/external-games.md).
+NA.EXTERNAL = external;
 
 /** A classic script, once (the community catalog: generated, not bundled). */
 const script = (src: string) =>

@@ -78,10 +78,10 @@ serve-lan: install
 # community games, so it runs after them, not in test-static.
 
 # Every suite, in the order they get slower.
-test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-taps test-same-device
+test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-same-device
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
-test-static: check-bindings check-colours check-changes (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
+test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
 
 # CI runs the slow suites in parallel shards (.github/workflows/test.yml),
 # grouped by time so they take about as long as each other: these are the
@@ -100,7 +100,7 @@ test-shard n:
     {{just}} _shard-{{n}}
 
 _shard-1: test-bots
-_shard-2: test-room test-party test-scan test-theme test-same-device
+_shard-2: test-room test-party test-scan test-theme test-same-device test-external
 _shard-3: test-pwa test-devkit test-managed test-portal test-protocol test-webapp test-rules-screen test-conformance
 _shard-4: test-wrangler
 _shard-5: test-taps
@@ -116,6 +116,10 @@ test-codec:
 # Recent Changes' entries (src/changes.json): dated, newest first, real games.
 check-changes:
     node scripts/check-changes.mjs
+
+# External Games' list (src/external.json): one-line blurbs, https addresses, a mode each.
+check-external:
+    node scripts/check-external.mjs
 
 # The room hub: codes, claims, rate limits, TTLs — no Cloudflare, no browser.
 test-hub:
@@ -360,6 +364,10 @@ test-theme:
 # add-your-game guide (CONTRIBUTING.md rendered), at 390x844.
 test-portal:
     node scripts/test-portal.mjs
+
+# External Games: their cards on All Games and the framed player at 390x844 and 844x390 (the sites stubbed, never loaded).
+test-external:
+    node scripts/test-external.mjs
 
 # Not part of `test`: phone-speed numbers (docs/perf.md) — 390x844, 4x CPU, a
 # throttling proxy for Slow 4G; portal, PLAY WITH BOTS, leaderboard, cold and

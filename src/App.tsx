@@ -21,6 +21,7 @@ const views: Record<Exclude<View, "party">, ReturnType<typeof lazy>> = {
 	contributors: lazy(() => import("./views/Contributors")),
 	collections: lazy(() => import("./views/Collections")),
 	changes: lazy(() => import("./views/Changes")),
+	external: lazy(() => import("./views/External")),
 };
 
 const TITLES: Record<View, string> = {
@@ -31,6 +32,7 @@ const TITLES: Record<View, string> = {
 	contributors: "Contributors — Arcade Games",
 	collections: "Collections — Arcade Games",
 	changes: "Recent Changes — Arcade Games",
+	external: "External Games — Arcade Games",
 };
 
 // The party screen and its game want the page unzoomable (as party.html
@@ -38,6 +40,9 @@ const TITLES: Record<View, string> = {
 const viewport = document.querySelector('meta[name="viewport"]');
 const ZOOMABLE = "width=device-width, initial-scale=1.0";
 const FIXED = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no";
+// Another site's game fills the screen, under a notch too (its stage keeps the
+// safe areas clear: src/views/external.css).
+const EDGE = `${FIXED}, viewport-fit=cover`;
 
 export default function App() {
 	const layer = document.getElementById("party-layer")!;
@@ -81,7 +86,7 @@ export default function App() {
 	createEffect(() => {
 		const v = currentView();
 		document.title = TITLES[v];
-		viewport?.setAttribute("content", v === "party" ? FIXED : ZOOMABLE);
+		viewport?.setAttribute("content", v === "party" ? FIXED : v === "external" ? EDGE : ZOOMABLE);
 		layer.hidden = v !== "party";
 		document.body.dataset.view = v;
 		if (v === "party" && !party() && !mounting) {
@@ -142,7 +147,8 @@ export default function App() {
 					</ErrorBoundary>
 				</Match>
 			</Switch>
-			<Show when={currentView() !== "party" && playing() !== null}>
+			{/* Not over another site's game: its own controls lead back. */}
+			<Show when={currentView() !== "party" && currentView() !== "external" && playing() !== null}>
 				<button type="button" class="back-to-game neon-btn neon-btn--accent" onClick={() => navigate("./?party")}>
 					{playing() ? "BACK TO GAME" : "BACK TO PARTY"}
 				</button>
