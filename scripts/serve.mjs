@@ -188,6 +188,22 @@ export async function settled(read, ok = Boolean, ms = 10_000, every = 100) {
  * person would. Waits for the table or the game, whichever comes; true when
  * there was a table.
  */
+/**
+ * Pick a game from the party screen's list as the host: since 2026-12-10 the
+ * pick opens its pre-game page (lib/party.js pickFromList), shown to every
+ * member, and START GAME there starts it. `card` is a locator of the
+ * `.party-game` card.
+ */
+export async function pickGame(page, card, timeout = 30_000) {
+	try {
+		await card.first().click({ timeout });
+	} catch (err) {
+		const seen = await page.evaluate(() => ({ title: document.querySelector(".lobby-title")?.textContent, games: [...document.querySelectorAll(".party-game .party-game-name")].map((n) => n.textContent), sub: document.querySelector(".lobby-sub")?.textContent, game: window.__party?.game ?? null })).catch(() => null);
+		throw new Error(`${err.message.split("\n")[0]} — the party screen showed ${JSON.stringify(seen)}`);
+	}
+	await page.locator(".party-quick .pregame-start:not([disabled])").first().click({ timeout });
+}
+
 export async function passTable(page, timeout = 30_000) {
 	const shown = () => {
 		const go = document.querySelector(".quick-table .quick-go button");

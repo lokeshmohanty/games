@@ -15,7 +15,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { serve, gameFrame, phoneFloors, readyToClick, settled } from "./serve.mjs";
+import { serve, gameFrame, phoneFloors, pickGame, readyToClick, settled } from "./serve.mjs";
 import { partyFilter } from "./check-game-filter.mjs";
 import { launchFirefox, loadPlaywright } from "./playwright.mjs";
 
@@ -224,6 +224,77 @@ try {
 	check("Connect 4 is startable with a valid roster", await c4.isEnabled());
 	await c4.click();
 
+	console.log("\nparty: the shared pre-game page (Lokesh, 2026-12-10)");
+	{
+		// The host's pick opens the game's pre-game page, and every other
+		// member sees the same page live, read-only: "<host> is setting up
+		// the game", the seats, START disabled; their colour and the rules
+		// still theirs.
+		const hostName = await host.evaluate(() => window.__party.room.self().name);
+		await host.locator(".party-quick .pregame-start").waitFor({ timeout: TIMEOUT });
+		const page = (pg) =>
+			pg.evaluate(() => ({
+				title: document.querySelector(".lobby-title")?.textContent,
+				about: !document.querySelector(".lobby-about")?.hidden && !!document.querySelector(".lobby-desc")?.textContent,
+				line: document.querySelector(".pregame-watch .pregame-host")?.textContent ?? null,
+				start: document.querySelector(".pregame-watch .pregame-start")?.disabled ?? null,
+				seats: [...document.querySelectorAll(".pregame-watch .quick-seat")].map((li) => li.querySelector(".party-tag")?.textContent),
+				controls: [...document.querySelectorAll(".pregame-watch button, .pregame-watch input, .pregame-watch select")].filter((b) => !b.disabled).length,
+				rules: !!document.querySelector(".pregame-watch details.pregame-rules"),
+				picker: document.querySelectorAll(".color-pick .color-swatch:not([disabled])").length,
+				game: window.__party.game ?? null,
+			}));
+		for (const [pg, tag] of [[p2, "p2"], [p3, "p3"]]) {
+			const ok = await pg.waitForFunction((n) => document.querySelector(".pregame-watch .pregame-host")?.textContent === `${n} is setting up the game.`, hostName, { timeout: TIMEOUT }).then(() => true, () => false);
+			const v = await page(pg);
+			check(`${tag} sees the host's pre-game page for Connect 4, read-only: the line, the description, START disabled, no control but the rules`, ok && v.title === "CONNECT 4" && v.about && v.start === true && v.controls === 0 && v.rules && !v.game, JSON.stringify(v));
+			check(`…with the seats as they will play (the host, ${tag}, and p3 watching)`, v.seats.length === 3 && v.seats.includes("YOU") && v.seats.includes("HOST") && (tag === "p3" || v.seats.includes("WATCHING")), JSON.stringify(v.seats));
+			check(`…and ${tag} may still pick a colour (eight swatches)`, v.picker === 8, v.picker);
+		}
+		// Live: the host seats p3 on Team A (one too many for Connect 4) and
+		// the guests' page follows, the problem included; then back to watching.
+		await host.locator(".party-member").nth(2).locator("button", { hasText: "TEAM A" }).click();
+		check("the host seats p3: p2's page shows the seat and why START cannot go yet", await p2.waitForFunction(() => ![...document.querySelectorAll(".pregame-watch .quick-seat .party-tag")].some((t) => t.textContent === "WATCHING") && /at most 2|one against one/.test(document.querySelector(".pregame-watch .share-hint")?.textContent ?? ""), null, { timeout: TIMEOUT }).then(() => true, () => false));
+		await host.locator(".party-member").nth(2).locator("button", { hasText: "WATCHING" }).click();
+		check("…and back to watching", await p2.waitForFunction(() => [...document.querySelectorAll(".pregame-watch .quick-seat .party-tag")].some((t) => t.textContent === "WATCHING"), null, { timeout: TIMEOUT }).then(() => true, () => false));
+		// A guest's colour pick works on the page.
+		await p3.locator('.color-swatch[data-color="6"]').first().click();
+		check("a guest picks a colour on the pre-game page: the host sees it", await host.waitForFunction((id) => window.__party.room.getMember(id)?.color === 6, await p3.evaluate(() => window.__party.room.selfId), { timeout: TIMEOUT }).then(() => true, () => false));
+		// The rules are on the page for everyone, folded or open, and open to read.
+		const rulesOn = await host.locator(".party-quick details.pregame-rules").count();
+		await p2.locator(".pregame-watch details.pregame-rules summary").click();
+		const read = await p2.waitForFunction(() => document.querySelector(".pregame-watch details.pregame-rules[open] .rules-body h1, .pregame-watch details.pregame-rules[open] .rules-body h2"), null, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("the rules are on the host's page and a guest's, and a guest can read them there", rulesOn === 1 && read);
+		check("…and the party record says p2 is reading them (rulesOpen)", await host.waitForFunction((id) => window.__party.room.getMember(id)?.rulesOpen === true, await p2.evaluate(() => window.__party.room.selfId), { timeout: TIMEOUT }).then(() => true, () => false));
+		await p2.locator(".pregame-watch details.pregame-rules summary").click();
+		check("…and closing them says so", await host.waitForFunction((id) => window.__party.room.getMember(id)?.rulesOpen !== true, await p2.evaluate(() => window.__party.room.selfId), { timeout: TIMEOUT }).then(() => true, () => false));
+		// A guest's page fits a phone.
+		for (const [w, h] of [[390, 844], [354, 696]]) {
+			for (const pg of [host, p2, p3]) await pg.setViewportSize({ width: w, height: h });
+			const f = await phoneFloors(p2, ".pregame-watch, .color-pick");
+			const sideways = await p2.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+			check(`${w}x${h}: a guest's pre-game page has no sideways scroll, 12px text, 44px taps`, !f.taps.length && !f.text.length && !sideways, JSON.stringify(f));
+			const fh = await phoneFloors(host, ".party-quick");
+			check(`${w}x${h}: …and the host's`, !fh.taps.length && !fh.text.length && !(await host.evaluate(() => document.documentElement.scrollWidth > innerWidth)), JSON.stringify(fh));
+		}
+		for (const pg of [host, p2, p3]) await pg.setViewportSize({ width: 390, height: 844 });
+		// The heir mid-setup: the crown handed to p2 carries the page on.
+		const p2Id = await p2.evaluate(() => window.__party.room.selfId);
+		await host.evaluate((id) => window.__party.room.transferHost(id), p2Id);
+		const carried = await p2.waitForFunction(() => document.querySelector(".party-quick:not(.pregame-watch) .pregame-start:not([disabled])") && document.querySelector(".lobby-title")?.textContent === "CONNECT 4", null, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("the crown handed over mid-setup: the new host has Connect 4's page, START live", carried);
+		const p2Name = await p2.evaluate(() => window.__party.room.self().name);
+		check("…and the old host now watches it, read-only, under the new host's name", await host.waitForFunction((n) => document.querySelector(".pregame-watch .pregame-host")?.textContent === `${n} is setting up the game.` && document.querySelector(".pregame-watch .pregame-start")?.disabled, p2Name, { timeout: TIMEOUT }).then(() => true, () => false));
+		await p2.evaluate((id) => window.__party.room.transferHost(id), await host.evaluate(() => window.__party.room.selfId));
+		check("…and handed back, the first host has it again", await host.waitForFunction(() => document.querySelector(".party-quick:not(.pregame-watch) .pregame-start:not([disabled])"), null, { timeout: TIMEOUT }).then(() => true, () => false));
+		// The guests' screens (taken by the frame as it opens) at 390x844, for the report.
+		if (process.env.PREGAME_SHOTS) {
+			await host.screenshot({ path: `${process.env.PREGAME_SHOTS}/host-pregame.png` });
+			await p2.screenshot({ path: `${process.env.PREGAME_SHOTS}/guest-pregame.png` });
+		}
+		await host.locator(".party-quick .pregame-start:not([disabled])").click();
+	}
+
 	for (const [page, tag] of [
 		[host, "host"],
 		[p2, "p2"],
@@ -313,10 +384,155 @@ try {
 	check("with people in the party, PARTY over the game offers no PLAY WITH FRIENDS", friendsOffered === 0, friendsOffered);
 	await host.locator(".party-peek button", { hasText: "BACK TO GAME" }).click();
 
+	console.log("\nparty: Neon Bid waits for its first readers, and keeps the future gems masked");
+	{
+		await host.evaluate(() => window.__party.room.setGame(null));
+		await host.locator(".party-game", { hasText: "NEON BID" }).first().click();
+		await p2.locator(".pregame-watch .pregame-host").waitFor({ timeout: TIMEOUT });
+		// p2 is reading the rules on the pre-game page when the host starts.
+		await p2.locator(".pregame-watch details.pregame-rules summary").click();
+		await host.waitForFunction((id) => window.__party.room.getMember(id)?.rulesOpen === true, await p2.evaluate(() => window.__party.room.selfId), { timeout: TIMEOUT });
+		await host.locator(".party-quick .pregame-start:not([disabled])").click();
+		const F = new Map();
+		for (const pg of [host, p2, p3]) F.set(pg, await gameFrame(pg, TIMEOUT));
+		check("p2 was reading at START: the rules carry on over the game, in the sheet", await p2.locator("dialog.rules-sheet[open]").waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+		// Neon Bid's own setup (friends' first game): a guest sees it read-only.
+		const p2Name = await host.evaluate((id) => window.__party.room.getMember(id).name, await p2.evaluate(() => window.__party.room.selfId));
+		const hostName = await host.evaluate(() => window.__party.room.self().name);
+		const guestSetup = await F.get(p3)
+			.waitForFunction((n) => document.querySelector(".nb-setup-host")?.textContent === `${n} is setting up the game.` && [...document.querySelectorAll(".nb-panel button")].every((b) => b.disabled) && document.querySelectorAll(".nb-panel button").length === 3, hostName, { timeout: TIMEOUT })
+			.then(() => true, () => false);
+		check("Neon Bid's own setup on a guest: \"<host> is setting up the game\", its choice and START shown, disabled", guestSetup);
+		// A click into a background page's frame goes to the <iframe> element
+		// unless that page has drawn since the game mounted (serve.mjs
+		// readyToClick): the host was last in front before p2 and p3 were used.
+		await readyToClick(host);
+		await F.get(host).locator('.nb-choice button[data-hot="true"]').click();
+		const hotLive = await F.get(p3).waitForFunction(() => document.querySelector('.nb-choice button[data-hot="true"]')?.getAttribute("aria-pressed") === "true", null, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("…and the host's choice shows there live (HOT COLOUR pressed)", hotLive, hotLive || JSON.stringify({ host: await F.get(host).evaluate(() => window.__game.handle.debug().setup), guest: await F.get(p3).evaluate(() => [window.__game.handle.debug().setup, document.querySelector(".nb-panel")?.textContent, document.querySelector('.nb-choice button[data-hot="true"]')?.outerHTML]) }));
+		await F.get(host).locator(".nb-start").click();
+		const dbg = (pg) => F.get(pg).evaluate(() => window.__game.handle.debug());
+		const waiting = await F.get(p3).waitForFunction((n) => (document.querySelector(".nb-readers")?.textContent ?? "") === `Waiting for ${n} to finish reading the rules`, p2Name, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("lot 1 waits: \"Waiting for <p2> to finish reading the rules\", on every phone", waiting && /Waiting for/.test(await F.get(host).evaluate(() => document.querySelector(".nb-readers")?.textContent ?? "")), await F.get(p3).evaluate(() => document.querySelector(".nb-panel")?.textContent));
+		await new Promise((r) => setTimeout(r, 2500));
+		const d0 = await dbg(host);
+		check("…and the bid timer has not started (no phase, lot 1 not bidding)", d0.phase !== "bid" && d0.readHold?.ids.length === 1, JSON.stringify({ phase: d0.phase, hold: d0.readHold }));
+		const cap = d0.readHold ? d0.readHold.until - Date.now() : 0;
+		check("…with a cap: it gives up waiting within 3 minutes", cap > 150_000 && cap <= 180_000, String(cap));
+		if (process.env.PREGAME_SHOTS) await p3.screenshot({ path: `${process.env.PREGAME_SHOTS}/neon-bid-waiting.png` });
+		// The gem row: only lot 1 drawn; eleven plain squares, nothing about them.
+		const row = (pg) =>
+			F.get(pg).evaluate(() => {
+				const slots = [...document.querySelectorAll(".nb-row .nb-slot")];
+				const future = slots.filter((s) => s.classList.contains("future"));
+				return {
+					n: slots.length,
+					future: future.length,
+					bare: future.every((s) => !s.querySelector(".nb-glow, svg, .nb-tiny") && !s.classList.contains("hot") && !/--gem/.test(s.outerHTML) && /not drawn yet/.test(s.getAttribute("aria-label"))),
+					same: new Set(future.map((s) => { const b = s.querySelector(".nb-mask").getBoundingClientRect(); return `${Math.round(b.width)}x${Math.round(b.height)}`; })).size <= 1,
+					order: window.__game.handle.debug().order.length,
+				};
+			});
+		for (const [pg, tag] of [[host, "host"], [p2, "p2"], [p3, "p3 (watching)"]]) {
+			const r = await row(pg);
+			check(`${tag}: twelve slots, eleven masked plain squares (no colour, cut or hot mark), and only lot 1 in the state it holds`, r.n === 12 && r.future === 11 && r.bare && r.same && r.order === 1, JSON.stringify(r));
+		}
+		// p2 closes the rules: the bidding starts.
+		await p2.locator("dialog.rules-sheet .rules-ok").click();
+		const started = await F.get(host).waitForFunction(() => window.__game.handle.debug().phase === "bid", null, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("p2 closes the rules (GOT IT): lot 1's bidding starts at once", started);
+		check("…and the waiting line is gone", await F.get(p3).waitForFunction(() => !document.querySelector(".nb-readers"), null, { timeout: TIMEOUT }).then(() => true, () => false));
+		// Opening ? mid-game holds nobody up.
+		await p2.locator(".top-actions .top-rules").click();
+		await p2.locator("dialog.rules-sheet[open]").waitFor({ timeout: TIMEOUT });
+		await new Promise((r) => setTimeout(r, 1200));
+		check("? mid-game: the rules open, nobody waits", (await dbg(host)).readHold === null && !(await F.get(p3).evaluate(() => !!document.querySelector(".nb-readers"))));
+		await p2.keyboard.press("Escape");
+		// Bid through two lots: each lot's gem appears as its bidding opens, never before.
+		for (let lot = 0; lot < 2; lot++) {
+			await F.get(host).waitForFunction((l) => { const d = window.__game.handle.debug(); return d.phase === "bid" && d.round === l; }, lot, { timeout: TIMEOUT });
+			for (const pg of [host, p2]) await F.get(pg).evaluate(() => [...document.querySelectorAll(".nb-panel button")].find((b) => /^(BID|PASS)/.test(b.textContent) && !b.disabled)?.click());
+			await F.get(host).waitForFunction((l) => { const d = window.__game.handle.debug(); return d.phase === "show" && d.round === l; }, lot, { timeout: TIMEOUT });
+			const r = await row(p3);
+			check(`lot ${lot + 1} on show: lot ${lot + 2}'s gem is still masked everywhere (state and screen)`, r.order === lot + 1 && r.future === 11 - lot && r.bare, JSON.stringify(r));
+		}
+		await F.get(host).waitForFunction(() => { const d = window.__game.handle.debug(); return d.phase === "bid" && d.round === 2; }, null, { timeout: TIMEOUT });
+		check("…and lot 3 drawn as its bidding opens", await F.get(p3).waitForFunction(() => window.__game.handle.debug().order.length === 3, null, { timeout: TIMEOUT }).then(() => true, () => false));
+		if (process.env.PREGAME_SHOTS) await p3.screenshot({ path: `${process.env.PREGAME_SHOTS}/neon-bid-masked-row.png` });
+	}
+
+	console.log("\nparty: the host's options and the turn timer, three people (Neon Fission)");
+	{
+		await host.evaluate(() => window.__party.room.setGame(null));
+		const rows = host.locator(".party-member");
+		for (const n of [0, 1, 2]) await rows.nth(n).locator("button", { hasText: "TEAM A" }).click();
+		await host.waitForFunction(() => window.__party.room.getMembers().every((m) => m.team === "A"), null, { timeout: TIMEOUT });
+		await host.locator(".party-game", { hasText: "NEON FISSION" }).first().click();
+		await host.locator(".pregame-options summary").click({ timeout: TIMEOUT });
+		await host.locator('.pregame-options [data-qt="opt-board-large"]').click({ timeout: TIMEOUT });
+		await host.locator('.pregame-options [data-qt="opt-turnTimer-15"]').click({ timeout: TIMEOUT });
+		const shown = await p2
+			.waitForFunction(() => {
+				const on = (q) => document.querySelector(`.pregame-watch ${q}`)?.getAttribute("aria-pressed") === "true";
+				const all = [...document.querySelectorAll(".pregame-watch .pregame-options button")];
+				return on('[data-qt="opt-board-large"]') && on('[data-qt="opt-turnTimer-15"]') && all.length >= 7 && all.every((b) => b.disabled);
+			}, null, { timeout: TIMEOUT })
+			.then(() => true, () => false);
+		check("a guest sees the host's options live — always large, a 15 s turn timer — every choice disabled", shown);
+		if (process.env.PREGAME_SHOTS) {
+			for (const pg of [host, p2]) await pg.evaluate(() => (document.scrollingElement.scrollTop = 0, document.querySelectorAll("*").forEach((n) => n.scrollTop && (n.scrollTop = 0))));
+			await host.screenshot({ path: `${process.env.PREGAME_SHOTS}/host-pregame-options.png` });
+			await p2.screenshot({ path: `${process.env.PREGAME_SHOTS}/guest-pregame-options.png` });
+		}
+		await host.locator(".party-quick .pregame-start:not([disabled])").click();
+		const F = new Map();
+		for (const pg of [host, p2, p3]) F.set(pg, await gameFrame(pg, TIMEOUT));
+		// Neon Fission's own setup (friends' first game): read-only on a guest.
+		const fsetup = await F.get(p3).waitForFunction(() => /is setting up the game\./.test(document.querySelector(".nf-setup-host")?.textContent ?? "") && [...document.querySelectorAll(".nf-setup button")].every((b) => b.disabled), null, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("Neon Fission's own setup on a guest: \"<host> is setting up the game\", its choices disabled", fsetup, await F.get(p3).evaluate(() => document.querySelector(".nf-setup")?.textContent));
+		await readyToClick(host); // as Neon Bid's HOT COLOUR, above
+		await F.get(host).locator(".nf-start").click();
+		const dims = await F.get(p2).waitForFunction(() => { const d = window.__game.handle.debug(); return d.phase === "play" && d.cols === 8 && d.rows === 12 && d.players.length === 3; }, null, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("the game got the options: three players on the large board (8x12)", dims, await F.get(p2).evaluate(() => { const d = window.__game.handle.debug(); return [d.phase, d.cols, d.rows]; }));
+		const count = (pg) => pg.evaluate(() => { const p = document.querySelector(".turn-clock"); return p && !p.hidden ? Number(p.textContent.replace(/\D/g, "")) : null; });
+		await host.waitForFunction(() => !document.querySelector(".turn-clock")?.hidden, null, { timeout: TIMEOUT });
+		await new Promise((r) => setTimeout(r, 2200));
+		const counts = await Promise.all([host, p2, p3].map(count));
+		check("the count shows on every phone, and drains", counts.every((c) => c !== null && c <= 14 && c >= 11), counts);
+		// Nobody moves: time runs out for whoever is on turn.
+		const turnOf = () => F.get(host).evaluate(() => window.__game.handle.debug().turn);
+		const t0 = await turnOf();
+		const ids = await Promise.all([host, p2, p3].map((pg) => pg.evaluate(() => window.__party.room.selfId)));
+		const order = await F.get(host).evaluate(() => window.__game.handle.debug().players.map((p) => p.id));
+		const holder = [host, p2, p3][ids.indexOf(order[t0])];
+		const others = [host, p2, p3].filter((pg) => pg !== holder);
+		await holder.locator(".turn-vote:not([hidden])").waitFor({ timeout: 25_000 });
+		const told = await holder.locator(".neon-toast", { hasText: "Time's up — play now" }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+		check("time's up: the player on turn is told \"Time's up — play now\", and gets no SKIP of their own", told && (await holder.locator(".turn-vote .turn-vote-skip").count()) === 0);
+		for (const pg of others) await pg.locator(".turn-vote .turn-vote-skip").waitFor({ timeout: TIMEOUT });
+		check("…the other two get SKIP TURN: 0 of 2 needed", (await others[0].locator(".turn-vote").textContent()).includes("0 of 2 needed"));
+		await others[0].locator(".turn-vote .turn-vote-skip").click();
+		const one = await others[1].waitForFunction(() => /1 of 2 needed/.test(document.querySelector(".turn-vote")?.textContent ?? ""), null, { timeout: TIMEOUT }).then(() => true, () => false);
+		await new Promise((r) => setTimeout(r, 800));
+		check("one vote of two is not a majority: the turn stays", one && (await turnOf()) === t0);
+		await others[1].locator(".turn-vote .turn-vote-skip").click();
+		const moved = await F.get(host).waitForFunction((t) => window.__game.handle.debug().turn !== t, t0, { timeout: TIMEOUT }).then(() => true, () => false);
+		check("the second vote is: the turn is skipped (Neon Fission's skip), and the next player's clock starts", moved && (await host.waitForFunction(() => Number(document.querySelector(".turn-clock")?.textContent.replace(/\D/g, "")) >= 14, null, { timeout: TIMEOUT }).then(() => true, () => false)));
+		for (const [w, h] of [[390, 844], [354, 696]]) {
+			for (const pg of [host, p2, p3]) await pg.setViewportSize({ width: w, height: h });
+			const f = await phoneFloors(p2, ".top-band");
+			check(`${w}x${h}: the top band with the count: 44px taps, 12px text, no sideways scroll`, !f.taps.length && !f.text.length && !(await p2.evaluate(() => document.documentElement.scrollWidth > innerWidth)), JSON.stringify(f));
+		}
+		for (const pg of [host, p2, p3]) await pg.setViewportSize({ width: 390, height: 844 });
+		await host.evaluate(() => window.__party.room.setGame(null));
+		await host.locator(".party-member").nth(2).locator("button", { hasText: "WATCHING" }).click();
+		await host.locator(".party-member").nth(1).locator("button", { hasText: "TEAM B" }).click();
+	}
+
 	console.log("\nparty: switching games without reconnecting");
 	const idsBefore = await host.evaluate(() => window.__party.room.directPeers().sort().join(","));
 	await host.evaluate(() => window.__party.room.setGame(null));
-	await host.locator(".party-game", { hasText: "NEON SURVIVAL" }).first().click();
+	await pickGame(host, host.locator(".party-game", { hasText: "NEON SURVIVAL" }), TIMEOUT);
 	for (const [page, tag] of [
 		[host, "host"],
 		[p2, "p2"],
@@ -346,7 +562,7 @@ try {
 		await rows.nth(2).locator("button", { hasText: "TEAM A" }).click();
 		const dg = host.locator(".party-game", { hasText: "DRAW & GUESS" });
 		await dg.waitFor({ timeout: TIMEOUT });
-		await dg.click();
+		await pickGame(host, dg, TIMEOUT);
 
 		// Draw & Guess runs framed (lokeshmohanty/web-games): its DOM is
 		// read in each page's game frame.

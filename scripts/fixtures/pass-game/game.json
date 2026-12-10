@@ -11,6 +11,7 @@
   "bots": true,
   "sameDevice": "private",
   "state": "managed",
+  "turnTimer": true,
   "license": "MIT",
   "author": "lokeshmohanty",
   "repo": "https://github.com/lokeshmohanty/games"

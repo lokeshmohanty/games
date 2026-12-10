@@ -15,6 +15,24 @@
     "max": 2
   },
   "bots": true,
+  "options": [
+    {
+      "id": "grid",
+      "label": "Grid",
+      "choices": [
+        {
+          "value": "3x3",
+          "label": "3×3 · THREE"
+        },
+        {
+          "value": "4x4",
+          "label": "4×4 · FOUR"
+        }
+      ],
+      "default": "3x3"
+    }
+  ],
+  "turnTimer": true,
   "sameDevice": "open",
   "tags": [
     "alone",

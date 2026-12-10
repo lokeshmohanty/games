@@ -1,7 +1,9 @@
 // games/neon-bid/rules.js — Neon Bid's rules: pure functions, no DOM, no wire.
 //
-// Twelve gems — four colours, three of each — are auctioned one at a time, in
-// an order everybody can see from the start. Every player has 100 credits for
+// Twelve gems — four colours, three of each — are auctioned one at a time.
+// Each lot's gem is drawn from those left only when its bidding opens
+// (Lokesh, 2026-12-10: the future gems are masked), so nobody — the host
+// included — knows a gem before it comes up; what is left is public. Every player has 100 credits for
 // the whole game. Each lot, everyone bids in secret at once; the highest bid
 // wins and pays the **second-highest** bid (a lone bidder pays the reserve, 1);
 // a tie for highest refunds everybody and the gem is lost. Sets score 1/3/6,
@@ -35,6 +37,20 @@
 	// becomes 2/4/7). `hot` below is that colour's index, or null without the
 	// option; every function taking it defaults to none, as before.
 	const HOT_BONUS = 1;
+	// The host's options on the pre-game page (game.json "options"; Lokesh,
+	// 2026-12-10), today's rule each one's default:
+	//   price   "second" (the winner pays the second-highest bid) | "first" (their own)
+	//   credits 100 | 60 | 150 to start with
+	//   tie     "none" (a tie for the top bid: nobody wins) | "earlier" (who sealed first wins)
+	//   reveal  "all" (every bid shown after each lot) | "winner" (only the winner's)
+	const CREDITS = [100, 60, 150];
+	/** The game's rules from the options, anything unknown its default. */
+	const rulesOf = (o = {}) => ({
+		price: o?.price === "first" ? "first" : "second",
+		credits: CREDITS.includes(Number(o?.credits)) ? Number(o.credits) : START_CREDITS,
+		tie: o?.tie === "earlier" ? "earlier" : "none",
+		reveal: o?.reveal === "winner" ? "winner" : "all",
+	});
 	/**
 	 * Why the setup's START must wait, or null: two seats at least (the
 	 * manifest's minimum), so a guest leaving during the setup does not leave
@@ -42,7 +58,7 @@
 	 */
 	const startProblem = (ids) => ((ids?.length ?? 0) < 2 ? "waiting for players" : null);
 
-	/** The twelve lots, shuffled. Made once by the host and then public. */
+	/** The twelve lots, shuffled (a whole order: the tests' measure of the draw). */
 	function shuffledOrder(rng = Math.random) {
 		const order = [];
 		for (let c = 0; c < COLOURS.length; c++) {
@@ -53,6 +69,29 @@
 			[order[i], order[j]] = [order[j], order[i]];
 		}
 		return order;
+	}
+
+	/** The gems not yet drawn: three of each colour, less the lots drawn so far. */
+	function pool(order) {
+		const left = [];
+		for (let c = 0; c < COLOURS.length; c++) {
+			const drawn = order.filter((x) => x === c).length;
+			for (let k = drawn; k < PER_COLOUR; k++) left.push(c);
+		}
+		return left;
+	}
+	/** One gem from those left, at random. */
+	const drawColour = (order, rng = Math.random) => {
+		const left = pool(order);
+		return left.length ? left[Math.floor(rng() * left.length)] : null;
+	};
+	/**
+	 * The gem of the lot under way, drawn now if it has not been: `game.order`
+	 * holds only the lots drawn so far (past and current), never a future one.
+	 */
+	function drawLot(game, rng = Math.random) {
+		while (game.order.length <= game.lot && game.order.length < LOTS) game.order.push(drawColour(game.order, rng));
+		return game.order[game.lot] ?? null;
 	}
 
 	const emptyHand = () => COLOURS.map(() => 0);
@@ -92,28 +131,41 @@
 	 * @param {Object<string, number>} bids  id -> amount; a missing id or 0 passes
 	 * @returns {{ kind: "won"|"tie"|"unsold", winner: string|null, price: number, top: number, tied?: string[] }}
 	 */
-	function resolveLot(bids) {
+	function resolveLot(bids, rules = {}, sealed = []) {
+		const r = rulesOf(rules);
 		const live = Object.entries(bids)
 			.filter(([, b]) => b > 0)
 			.sort((a, b) => b[1] - a[1]);
 		if (!live.length) return { kind: "unsold", winner: null, price: 0, top: 0 };
 		const top = live[0][1];
 		const atTop = live.filter(([, b]) => b === top);
+		let winner = live[0][0];
 		if (atTop.length > 1) {
-			return { kind: "tie", winner: null, price: 0, top, tied: atTop.map(([id]) => id) };
+			// "The earlier bidder wins": whoever sealed first (the clock's
+			// order of commitments); one with no seal on record comes last.
+			const at = (id) => (sealed.includes(id) ? sealed.indexOf(id) : Infinity);
+			if (r.tie !== "earlier") return { kind: "tie", winner: null, price: 0, top, tied: atTop.map(([id]) => id) };
+			winner = atTop.map(([id]) => id).sort((a, b) => at(a) - at(b))[0];
 		}
-		const price = live.length > 1 ? live[1][1] : RESERVE;
-		return { kind: "won", winner: live[0][0], price, top };
+		const second = live.find(([id]) => id !== winner)?.[1];
+		const price = r.price === "first" ? top : second ?? RESERVE;
+		return { kind: "won", winner, price, top, ...(atTop.length > 1 ? { tied: atTop.map(([id]) => id), byEarlier: true } : {}) };
 	}
 
-	/** A fresh game: public order, 100 credits each, empty hands; with `opts.hot`, a hot colour drawn after the order. */
-	const newGame = (ids, rng = Math.random, opts = {}) => ({
-		order: shuffledOrder(rng),
-		hot: opts?.hot ? Math.floor(rng() * COLOURS.length) : null,
-		lot: 0,
-		players: ids.map((id) => ({ id, credits: START_CREDITS, hand: emptyHand() })),
-		results: [],
-	});
+	/** A fresh game: lot 1's gem drawn, 100 credits each, empty hands; with `opts.hot`, a hot colour drawn first. */
+	function newGame(ids, rng = Math.random, opts = {}) {
+		const rules = rulesOf(opts);
+		const game = {
+			order: [],
+			hot: opts?.hot ? Math.floor(rng() * COLOURS.length) : null,
+			lot: 0,
+			players: ids.map((id) => ({ id, credits: rules.credits, hand: emptyHand() })),
+			results: [],
+			rules,
+		};
+		drawLot(game, rng);
+		return game;
+	}
 
 	/**
 	 * Apply one lot's bids to `game`, in place, and return what happened.
@@ -122,21 +174,24 @@
 	 * that forgot the audit still cannot overdraw anybody: an impossible bid is a
 	 * pass. Ids that are not seated are ignored.
 	 */
-	function applyLot(game, bids) {
-		if (game.lot >= game.order.length) throw new Error("applyLot: the auction is over");
-		const colour = game.order[game.lot];
+	function applyLot(game, bids, sealed = []) {
+		if (game.lot >= LOTS) throw new Error("applyLot: the auction is over");
+		const colour = drawLot(game);
 		const clean = {};
 		for (const p of game.players) {
 			const b = bids[p.id];
 			clean[p.id] = validBid(b, p.credits) ? b : 0;
 		}
-		const outcome = resolveLot(clean);
+		const outcome = resolveLot(clean, game.rules, sealed);
 		if (outcome.kind === "won") {
 			const p = game.players.find((x) => x.id === outcome.winner);
 			p.credits -= outcome.price;
 			p.hand[colour]++;
 		}
-		const result = { lot: game.lot, colour, ...outcome, bids: clean };
+		// Only the winner's bid shown (the option): the others are never
+		// kept, so no state sent and no screen has them.
+		const shown = game.rules?.reveal === "winner" ? (outcome.winner ? { [outcome.winner]: clean[outcome.winner] } : {}) : clean;
+		const result = { lot: game.lot, colour, ...outcome, bids: shown, ...(shown !== clean ? { hidden: true } : {}) };
 		game.results.push(result);
 		game.lot++;
 		return result;
@@ -200,9 +255,11 @@
 
 	function botBid(game, botId, rng = Math.random) {
 		const me = game.players.find((p) => p.id === botId);
-		if (!me || me.credits <= 0 || game.lot >= game.order.length) return 0;
 		const colour = game.order[game.lot];
-		const rest = game.order.slice(game.lot);
+		if (!me || me.credits <= 0 || game.lot >= LOTS || colour == null) return 0;
+		// This gem and the ones not yet drawn (what is left is public; the
+		// order it comes in is nobody's).
+		const rest = [colour, ...pool(game.order)];
 
 		const others = game.players.filter((p) => p.id !== botId);
 		const hot = game.hot ?? null;
@@ -216,18 +273,21 @@
 		const lotsToWin = Math.max(1, rest.length / bidders);
 		const perLot = me.credits / lotsToWin;
 		const noise = 0.85 + 0.3 * rng();
+		// Paying your own bid (first price), bidding your value overpays:
+		// shade it, more with fewer rivals to beat (n-1)/n, at least a half.
+		const shade = game.rules?.price === "first" ? Math.max(0.5, (bidders - 1) / bidders) : 1;
 		// Never simply all-in. At a big table the valuation runs past the balance,
 		// and bots with equal balances all bidding everything tie for highest —
 		// which throws the gem away, every lot, for the rest of the game (at 7–8
 		// seats that was most lots in every game, 2026-11-14). A ceiling a random
 		// step below the balance puts them on different numbers.
 		const ceiling = Math.floor(me.credits * (0.7 + 0.3 * rng()));
-		return Math.max(0, Math.min(ceiling, Math.round((value / mean) * perLot * noise)));
+		return Math.max(0, Math.min(ceiling, Math.round((value / mean) * perLot * noise * shade)));
 	}
 
 	globalThis.neonBidRules = {
-		COLOURS, PER_COLOUR, LOTS, START_CREDITS, RESERVE, SET_POINTS, RAINBOW, HOT_BONUS, startProblem,
-		shuffledOrder, emptyHand, score, marginal, worth, validBid, resolveLot,
+		COLOURS, PER_COLOUR, LOTS, START_CREDITS, CREDITS, rulesOf, RESERVE, SET_POINTS, RAINBOW, HOT_BONUS, startProblem,
+		shuffledOrder, pool, drawColour, drawLot, emptyHand, score, marginal, worth, validBid, resolveLot,
 		newGame, applyLot, standings, auditBid, gemValue, botBid,
 	};
 })();

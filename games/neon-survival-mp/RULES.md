@@ -6,6 +6,8 @@ Dodge the red swarm and catch the green gems. Everyone shares one arena, and eac
 - Every player flies a glowing square ship in the same arena. Play alone with bots filling the other ships, or with friends.
 - Red dots fly in from the edges. Each one is aimed at a ship still flying and keeps going in a straight line.
 - Touch a red dot and your ship is down. You then watch the rest of the run.
+- Before the game the host may pick **three lives**: each hit but the last costs a life, and your ship blinks for 2 seconds, when nothing can hit it. Your lives show beside your score.
+- The host may also pick a **fast** pace: the red dots fly faster and arrive sooner from the start.
 - Green gems appear around the arena, up to three at a time.
 - Every gem anyone catches makes the swarm tougher. Red dots arrive more often and fly faster.
 - Bots move at a fixed top speed, so a fast swarm can catch them.

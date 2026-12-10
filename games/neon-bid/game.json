@@ -4,7 +4,7 @@
   "name": "NEON BID",
   "title": "Neon Bid",
   "blurb": "Twelve gems, 100 credits, sealed bids. The winner pays the second-highest bid.",
-  "description": "Twelve gems, a hundred credits, every bid sealed. The winner pays the second-highest bid, so bid what a gem is really worth to you \u2014 sets and a rainbow score.",
+  "description": "Twelve gems, a hundred credits, every bid sealed. The winner pays the second-highest bid, so bid what a gem is really worth to you — sets and a rainbow score.",
   "entry": "index.html",
   "rules": "RULES.md",
   "shape": "free",
@@ -13,6 +13,72 @@
     "max": 8
   },
   "bots": true,
+  "options": [
+    {
+      "id": "price",
+      "label": "Winner pays",
+      "choices": [
+        {
+          "value": "second",
+          "label": "2ND BID"
+        },
+        {
+          "value": "first",
+          "label": "OWN BID"
+        }
+      ],
+      "default": "second"
+    },
+    {
+      "id": "credits",
+      "label": "Credits",
+      "choices": [
+        {
+          "value": 100,
+          "label": "100"
+        },
+        {
+          "value": 60,
+          "label": "60"
+        },
+        {
+          "value": 150,
+          "label": "150"
+        }
+      ],
+      "default": 100
+    },
+    {
+      "id": "tie",
+      "label": "Top bids tie",
+      "choices": [
+        {
+          "value": "none",
+          "label": "NO WINNER"
+        },
+        {
+          "value": "earlier",
+          "label": "FIRST SEAL"
+        }
+      ],
+      "default": "none"
+    },
+    {
+      "id": "reveal",
+      "label": "After a lot",
+      "choices": [
+        {
+          "value": "all",
+          "label": "ALL BIDS"
+        },
+        {
+          "value": "winner",
+          "label": "WINNER'S"
+        }
+      ],
+      "default": "all"
+    }
+  ],
   "sameDevice": true,
   "kind": "ffa",
   "tags": [

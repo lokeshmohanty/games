@@ -18,11 +18,13 @@
 // commit and reveal (lib/secrets.js) — see the `unrefereed-honesty` memory in
 // the multiplayer skill.
 //
-// The lot order is a shuffle the host makes once and publishes before the
-// first bid; with the "Hot colour" option, the hot colour is drawn with it and
-// published with it. Those are the only random things in the game, and once
-// they are public there is nothing left for anybody to know that the others
-// do not.
+// Each lot's gem is drawn by the host from the gems left as its bidding
+// opens, and published then (Lokesh, 2026-12-10: the future gems are masked,
+// a plain square each, until they come up). For the bots' bids the host
+// draws the next gem while the last one is on show (`upcoming`), and keeps
+// it to itself: it is in no state sent and on no screen until its lot opens.
+// With the "Hot colour" option, the hot colour is drawn at the deal and
+// published at once. What is left is public; its order is nobody's.
 //
 // ## People on one phone
 //
@@ -153,6 +155,9 @@
 	let opts = { hot: false }; // host: this game's options
 	let nextOpts = null; // host: picked at the end for NEW GAME
 	let lastOpts = null; // this phone's last played (storage)
+	// The host's options from the pre-game page (game.json "options": price,
+	// credits, tie, reveal), in `init.options`; R.rulesOf fills the defaults.
+	let platformOpts = {};
 	let choosingNext = false;
 	const cleanOpts = (o) => ({ hot: o?.hot === true });
 	const hotOf = () => game?.hot ?? null;
@@ -167,6 +172,15 @@
 	// clock has said anything.
 	let tick = { round: 0, phase: null, submitted: [], secondsLeft: 0, finished: false };
 	let starting = null; // host: the interval that repeats `start` until the clock answers
+	// Host: the next lot's gem, drawn early for the bots' bids, published only
+	// as its bidding opens (`revealLot`). Never in a state sent.
+	let upcoming = null; // { lot, colour }
+	// The first lot of a run waits for its first readers (Lokesh, 2026-12-10):
+	// every person at the table who has the rules open (the roster's
+	// `rulesOpen`, docs/sdk-v2.md) has closed them once, or READ_CAP_MS has
+	// passed. Host: `readHold` is { ids, until } while it waits, and published.
+	const READ_CAP_MS = 180_000;
+	let readHold = null;
 
 	/** Tell the platform how it ended — places by points, then credits. */
 	function reportOver() {
@@ -275,7 +289,7 @@
 	 * freezes (an unrefereed game learned this the hard way).
 	 */
 	function pushState() {
-		if (isHost()) stateCh.send({ game, digests, over, setup });
+		if (isHost()) stateCh.send({ game, digests, over, setup, held: readHold });
 		render();
 	}
 
@@ -352,8 +366,19 @@
 		const held = botCommits[botId];
 		if (held && held.lot === info.round && !botsIn.has(botId)) {
 			botsIn.add(botId);
-			clock("submitFor", { bot: botId, value: held.commit.digest });
+			sealForBot(botId, held, info.round);
 		}
+	}
+
+	/**
+	 * Host: a bot's sealed bid goes in. Under "the earlier bidder wins" a bot
+	 * that sealed the instant bidding opened would win every tie, so it takes
+	 * 1–6 s, as a person might.
+	 */
+	function sealForBot(id, held, round) {
+		const send = () => !disposed && phase === "bid" && lotNow() === round && clock("submitFor", { bot: id, value: held.commit.digest });
+		if (game?.rules?.tie === "earlier") setTimeout(send, 1000 + Math.random() * 5000);
+		else send();
 	}
 
 	/**
@@ -386,6 +411,7 @@
 		// in the party, so the phase waits for them: answer for them.
 		if (!me && players().includes(self())) clock("submit", { value: "pass" });
 		if (!isHost()) return;
+		revealLot(info.round);
 		// A backstop for `onBot`: if a bot's commitment was not ready when the
 		// phase opened, submit it the moment it is.
 		prepareBots(info.round).then(() => {
@@ -393,7 +419,7 @@
 			for (const [id, held] of Object.entries(botCommits)) {
 				if (held.lot !== info.round || botsIn.has(id)) continue;
 				botsIn.add(id);
-				clock("submitFor", { bot: id, value: held.commit.digest });
+				sealForBot(id, held, info.round);
 			}
 		});
 	}
@@ -415,15 +441,31 @@
 		if (ok) myCommit = held;
 	}
 
+	/** Host: lot `lot`'s gem — drawn already, or the one drawn early, or drawn now — kept off the wire. */
+	function gemFor(lot) {
+		if (game.order[lot] != null) return game.order[lot];
+		if (upcoming?.lot !== lot) upcoming = { lot, colour: R.drawColour(game.order) };
+		return upcoming.colour;
+	}
+	/** Host: lot `lot`'s bidding opened — its gem goes on the table, for everyone. */
+	function revealLot(lot) {
+		if (!game || lot !== game.order.length || lot >= LOTS) return;
+		game.order.push(gemFor(lot));
+		upcoming = null;
+		pushState();
+	}
+
 	/** Host side. Decide and commit every bot's bid for `lot`, once. */
 	function prepareBots(lot) {
 		if (!isHost() || !game) return Promise.resolve();
 		if (botPrep.lot === lot) return botPrep.promise;
 		// Decided from the state as it stands before the lot opens, all at
-		// once, so no bot's bid can depend on another's.
+		// once, so no bot's bid can depend on another's. The lot's gem may be
+		// the one drawn early, which only this copy holds.
+		const view = { ...game, order: lot < game.order.length ? game.order : [...game.order, gemFor(lot)] };
 		const bids = game.players
 			.filter((p) => isBot(p.id) && !isLocal(p.id))
-			.map((p) => [p.id, R.botBid(game, p.id)]);
+			.map((p) => [p.id, R.botBid(view, p.id)]);
 		const promise = (async () => {
 			for (const [id, bid] of bids) {
 				const c = await commit(bid);
@@ -569,7 +611,8 @@
 			bids[s.id] = audits[i].bid;
 			if (audits[i].problem) problems[s.id] = audits[i].problem;
 		});
-		const result = R.applyLot(game, bids);
+		// The seal order: the clock's commitments, in the order they came.
+		const result = R.applyLot(game, bids, Object.keys(digests));
 		result.problems = problems;
 		settledLot = lot;
 		settling = false;
@@ -584,6 +627,7 @@
 		if (isHost() || from !== hostId()) return;
 		game = msg.game;
 		setup = msg.setup ?? null;
+		readHold = msg.held ?? null;
 		if (setup) phase = "setup";
 		else if (phase === "setup") phase = "waiting";
 		digests = msg.digests ?? {};
@@ -699,7 +743,17 @@
 		}
 		const current = curLot();
 		gemRow.replaceChildren(
-			...game.order.map((colour, i) => {
+			...Array.from({ length: LOTS }, (_, i) => {
+				const colour = game.order[i];
+				// A lot not yet up: a plain square, no colour, no shape, no hot mark.
+				if (colour == null) {
+					const slot = el("div", "nb-slot future");
+					const mask = el("span", "nb-mask");
+					mask.setAttribute("aria-hidden", "true");
+					slot.append(mask, el("span", "nb-mark none"));
+					slot.setAttribute("aria-label", `Lot ${i + 1}: not drawn yet`);
+					return slot;
+				}
 				const result = game.results[i];
 				const slot = el("div", "nb-slot");
 				if (colour === hotOf()) slot.classList.add("hot");
@@ -761,6 +815,7 @@
 		if (!game || over) return;
 		if (i < 0 || i >= LOTS) return;
 		const colour = game.order[i];
+		if (colour == null) return void (lotKey = ""); // drawn a moment from now
 		// The gem on a lit pedestal, turning slowly (not under reduced motion).
 		const big = el("div", "nb-big");
 		big.style.setProperty("--gem", COLOURS[colour].hex);
@@ -1412,7 +1467,10 @@
 		const colour = gemName(result.colour);
 		if (result.kind === "won") {
 			banner.textContent = `${nameOf(result.winner)} ${isYou(result.winner) ? "win" : "wins"} the ${colour} gem`;
-			banner.append(el("small", null, `pays ${result.price} — the second-highest bid${result.price === R.RESERVE && Object.values(result.bids).filter((b) => b > 0).length === 1 ? " (nobody else bid: the reserve)" : ""}`));
+			const first = game.rules?.price === "first";
+			const lone = !first && !result.hidden && result.price === R.RESERVE && Object.values(result.bids).filter((b) => b > 0).length === 1;
+			const why = result.byEarlier ? " (a tie: sealed first)" : "";
+			banner.append(el("small", null, `pays ${result.price} — ${first ? "their own bid" : "the second-highest bid"}${lone ? " (nobody else bid: the reserve)" : ""}${why}`));
 		} else if (result.kind === "tie") {
 			banner.textContent = `Tie at ${result.top} — nobody pays`;
 			banner.append(el("small", null, `the ${colour} gem is lost`));
@@ -1427,7 +1485,9 @@
 		const byId = new Map();
 		game.players.forEach((p) => {
 			const amt = result.bids[p.id] ?? 0;
-			const card = el("div", "nb-card");
+			// Only the winner's bid shown (the option): the rest stay sealed.
+			const sealedCard = !!result.hidden && result.winner !== p.id;
+			const card = el("div", "nb-card" + (sealedCard ? " sealed" : ""));
 			card.style.setProperty("--tilt", `${(Math.random() * 5 - 2.5).toFixed(1)}deg`);
 			card.style.setProperty("--seat", seatHex(p.id));
 			card.dataset.opens = String(order.indexOf(p.id));
@@ -1435,12 +1495,13 @@
 			if (result.tied?.includes(p.id)) card.classList.add("tie");
 			const problem = result.problems?.[p.id];
 			if (problem) card.classList.add("bad");
-			card.append(el("span", "who", nameOf(p.id)), el("span", "amt", amt ? "0" : "–"));
-			if (problem) card.append(el("span", null, "⚠ forfeited"));
+			card.append(el("span", "who", nameOf(p.id)), el("span", "amt", sealedCard ? "?" : amt ? "0" : "–"));
+			if (sealedCard) card.append(el("span", null, "sealed"));
+			else if (problem) card.append(el("span", null, "⚠ forfeited"));
 			else if (result.winner === p.id) card.append(el("span", "pays", `pays ${result.price}`));
 			else card.append(el("span", null, amt ? "bid" : "pass"));
 			if (problem) card.title = problem;
-			byId.set(p.id, { card, amt });
+			byId.set(p.id, { card, amt, sealedCard });
 			cards.append(card);
 		});
 		panel.append(banner, cards);
@@ -1448,7 +1509,8 @@
 		if (bad.length) setNotice(bad.map(([id, why]) => `${nameOf(id)} ${why} — counted as 0`).join(" · "));
 
 		const allOpen = () => {
-			for (const [, { card, amt }] of byId) {
+			for (const [, { card, amt, sealedCard }] of byId) {
+				if (sealedCard) continue;
 				card.classList.add("open", "still");
 				const n = card.querySelector(".amt");
 				if (n && amt) n.textContent = String(amt);
@@ -1476,7 +1538,8 @@
 		const drum = n > 1 && (result.kind === "won" || result.kind === "tie");
 		const DRUM_MS = 700;
 		order.forEach((id, i) => {
-			const { card, amt } = byId.get(id);
+			const { card, amt, sealedCard } = byId.get(id);
+			if (sealedCard) return;
 			const last = i === n - 1;
 			const at = last ? (n - 1) * gap + (drum ? DRUM_MS : 0) : Math.round(i * gap + (i ? Math.random() * 40 : 0));
 			if (last && drum) later(() => (card.classList.add("drum"), drumroll(DRUM_MS)), (n - 1) * gap);
@@ -1561,8 +1624,16 @@
 			});
 			panel.append(go);
 		} else {
+			// The host's choices, live, and disabled here (Lokesh, 2026-12-10).
 			const hostName = members().find((m) => m.id === hostId())?.name || "The host";
-			panel.append(el("p", "nb-setup-text", `${hostName} is setting up: ${setup.hot ? "a hot colour" : "no hot colour"}.`));
+			panel.append(el("p", "nb-setup-host", `${hostName} is setting up the game.`));
+			const choice = hotButtons(setup.hot, () => {});
+			for (const b of choice.querySelectorAll("button")) b.disabled = true;
+			panel.append(choice);
+			const go = el("button", "neon-btn neon-btn--accent nb-go nb-start", "START");
+			go.type = "button";
+			go.disabled = true;
+			panel.append(go);
 		}
 	}
 	/** At the end, the host's: "Next game: … · CHANGE". */
@@ -1603,7 +1674,7 @@
 		// The reveal is built once a lot (with its result), whatever the phase
 		// says meanwhile: a rebuild would open its envelopes again.
 		const revealing = (phase === "open" || phase === "show") && !!game?.results[curLot()] && !over;
-		const key = JSON.stringify(revealing ? ["reveal", curLot(), themeNow(), isHost()] : [phase, setup, setup ? players().length : 0, curLot(), !!over, draft, inEnv, me?.credits, !!myCommit, committing, actorId(),
+		const key = JSON.stringify(revealing ? ["reveal", curLot(), themeNow(), isHost()] : [phase, setup, readHold?.ids, readHold ? readHold.ids.map(nameOf) : 0, setup ? players().length : 0, curLot(), !!over, draft, inEnv, me?.credits, !!myCommit, committing, actorId(),
 			phase === "bid" ? stillToBid() : 0, game?.players.length, themeNow(), isHost()]);
 		if (key === panelKey) return;
 		panelKey = key;
@@ -1614,9 +1685,21 @@
 		if (had) queueMicrotask(() => [...panel.querySelectorAll("[aria-label]")].find((n) => n.getAttribute("aria-label") === had && !n.disabled)?.focus());
 		if (setup) return renderSetup();
 		if (!game) return;
+		if (readHold && !over) return renderReaders();
 		if (over) renderEnd();
 		else if (phase === "bid") renderBidPanel();
 		else if (phase === "open" || phase === "show") renderReveal();
+	}
+
+	/** Lot 1 waits for the people still reading the rules for the first time. */
+	const readersLine = () => `Waiting for ${listNames(readHold.ids.map((id) => (isYou(id) ? "you" : nameOf(id))))} to finish reading the rules`;
+	const listNames = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
+	function renderReaders() {
+		const p = el("p", "nb-readers", readersLine());
+		p.setAttribute("role", "status");
+		panel.append(p);
+		if (readHold.ids.includes(self())) panel.append(el("p", "nb-setup-text", "Close the rules (GOT IT) when you are ready: the bidding starts then."));
+		else panel.append(el("p", "nb-setup-text", "The bidding starts as soon as they close them (3 minutes at most)."));
 	}
 
 	function renderHud() {
@@ -1631,6 +1714,8 @@
 			parts.push({ key: "s", text: "Setting up", className: "g-muted" });
 		} else if (!game) {
 			parts.push({ key: "s", text: "Laying out the gems…", className: "g-muted" });
+		} else if (readHold) {
+			parts.push({ key: "s", text: "Reading the rules", className: "g-muted" });
 		} else if (phase === "bid") {
 			if (hotOf() != null) parts.push({ key: "h", text: `Hot: ${gemName(hotOf())}`, className: "nb-hot-says" });
 			// A shared phone: whose envelope this is.
@@ -1665,7 +1750,7 @@
 		nextOpts = null;
 		choosingNext = false;
 		keepOpts(opts);
-		game = R.newGame(players(), Math.random, opts);
+		game = R.newGame(players(), Math.random, { ...platformOpts, ...opts });
 		matchNo++;
 		over = null;
 		digests = {};
@@ -1677,11 +1762,45 @@
 		draft = 0;
 		inEnv = [];
 		setNotice("");
-		// The order goes out before anybody bids — it is public on purpose.
+		upcoming = null;
+		// Lot 1's gem goes out now (the rest are drawn as they come up).
 		pushState();
 		await prepareBots(0);
 		if (disposed) return;
+		// The run's first game waits for its first readers.
+		if (matchNo === 1) await readersDone();
+		if (disposed) return;
 		startClock();
+	}
+
+	/**
+	 * Host: wait while a person at the table has the rules open for the first
+	 * time this run (`rulesOpen` on their roster record), at most
+	 * READ_CAP_MS. One who closes them is done; opening ? again later holds
+	 * nobody up. Bots and people on this phone (bot seats) are not waited for.
+	 */
+	function readersDone() {
+		const done = new Set();
+		const until = Date.now() + READ_CAP_MS;
+		return new Promise((resolve) => {
+			let timer = null;
+			const check = () => {
+				const people = (game?.players ?? []).map((p) => p.id).filter((id) => !isBot(id));
+				const reading = people.filter((id) => !done.has(id) && members().find((m) => m.id === id)?.rulesOpen === true);
+				for (const id of people) if (readHold?.ids.includes(id) && !reading.includes(id)) done.add(id);
+				const wait = disposed || !isHost() || Date.now() >= until ? [] : reading;
+				const was = JSON.stringify(readHold?.ids ?? []);
+				readHold = wait.length ? { ids: wait, until } : null;
+				if (JSON.stringify(readHold?.ids ?? []) !== was) pushState();
+				if (readHold) return;
+				clearInterval(timer);
+				offRoster();
+				resolve();
+			};
+			const offRoster = onRosterChange(check);
+			timer = setInterval(check, 1000);
+			check();
+		});
 	}
 
 	// A gem's name follows the theme (the runtime has already set <html>'s
@@ -1690,7 +1809,10 @@
 	// A player picked another colour (docs/sdk-v2.md "Seat colours"):
 	// redraw, only then — the roster changes for many other reasons.
 	let seatColorsShown = "";
+	const rosterWatchers = new Set();
+	const onRosterChange = (fn) => (rosterWatchers.add(fn), () => rosterWatchers.delete(fn));
 	arcade.on("roster", () => {
+		for (const fn of [...rosterWatchers]) fn();
 		const now = JSON.stringify(arcade.seatColors?.(game?.players.map((p) => p.id) ?? []) ?? null);
 		if (now === seatColorsShown) return;
 		seatColorsShown = now;
@@ -1746,6 +1868,7 @@
 		// bidding; the two drifting apart is how lots got thrown away.
 		round: lotNow(),
 		order: game ? [...game.order] : [],
+		readHold: readHold ? { ids: [...readHold.ids], until: readHold.until } : null,
 		players: game ? game.players.map((p) => ({ id: p.id, credits: p.credits, hand: [...p.hand] })) : [],
 		results: game ? game.results.map((r) => ({ ...r })) : [],
 		digests: Object.keys(digests).length,
@@ -1766,6 +1889,7 @@
 
 	arcade.init.then(async (init) => {
 		session = { ...(init.session ?? {}) };
+		platformOpts = init.options && typeof init.options === "object" ? { ...init.options } : {};
 		const o = init.storage?.opts;
 		if (o && typeof o === "object") lastOpts = cleanOpts(o);
 		render();

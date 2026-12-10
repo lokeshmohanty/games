@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCHEMA, deref, validate } from "./protocol-check.mjs";
-import { PORT_OFFSET, gameFrame, serve, spawnServer } from "./serve.mjs";
+import { PORT_OFFSET, gameFrame, pickGame, serve, spawnServer } from "./serve.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -126,7 +126,7 @@ try {
 		const r = window.__party.room;
 		for (const m of r.getMembers()) r.setTeam(m.id, "A");
 	});
-	await host.locator(".party-game", { hasText: "PROTOCOL CHECK" }).first().click({ timeout: TIMEOUT });
+	await pickGame(host, host.locator(".party-game", { hasText: "PROTOCOL CHECK" }), TIMEOUT);
 	const frames = await Promise.all(pages.map((p) => gameFrame(p, TIMEOUT)));
 	check("the fixture mounts on all three", frames.length === 3);
 

@@ -23,7 +23,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { serve, gameScope, readyToClick, phoneFloors, phoneSizes as onPhones, communityHas, registryLists } from "./serve.mjs";
+import { serve, gameScope, pickGame, readyToClick, phoneFloors, phoneSizes as onPhones, communityHas, registryLists } from "./serve.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 
 const SITE = await serve(8734);
@@ -301,6 +301,10 @@ try {
 		(await G.locator("button", { hasText: "WORDS: ANIMALS · HARD" }).count()) === 1);
 
 	await G.locator("button", { hasText: "BLANK: OFF" }).click();
+	// The discussion timer (2026-12-10): OFF, then 60 S, on the setup.
+	check("the setup's TIMER is off by default", (await G.locator("button", { hasText: "TIMER: OFF" }).count()) === 1);
+	await G.locator("button", { hasText: "TIMER: OFF" }).click();
+	check("…a tap makes it 60 S", (await G.locator("button", { hasText: "TIMER: 60 S" }).count()) === 1);
 	await G.locator("button", { hasText: "DEAL" }).click();
 	await G.waitForFunction(() => window.__game.handle.debug().phase === "pass", null, { timeout: TIMEOUT });
 
@@ -408,6 +412,9 @@ try {
 	check("the blank saw no word at all",
 		seen.find((x) => byName[x.who].role === "blank").shown === "—");
 	check("dealing ends in the describing round", uc.phase === "describe", uc.phase);
+	await page.waitForTimeout(2600);
+	const talk = await G.evaluate(() => ({ left: window.__game.handle.debug().talk, hud: document.querySelector(".g-hud")?.textContent ?? "" }));
+	check("the discussion timer runs from the first clue: under a minute, in the status line", talk.left > 50 && talk.left < 60 && /0:5\d|1:00/.test(talk.hud), JSON.stringify(talk));
 	check("the speaking order is everybody, shuffled", uc.order.length === 6 && new Set(uc.order).size === 6);
 
 	// A vote must take two taps: one to pick, one to confirm. A stray thumb on a
@@ -452,7 +459,9 @@ try {
 
 	let nb = await debug(page);
 	check("eight seats, 100 credits each", nb.players.length === 8 && nb.players.every((p) => p.credits === 100), JSON.stringify(nb.players.map((p) => p.credits)));
-	check("all twelve lots are laid out before the first bid", nb.order.length === 12 && nb.lot === 0, `${nb.order.length} lots, at ${nb.lot}`);
+	// Masked (2026-12-10): only the lot under way is drawn; eleven plain squares.
+	const masked = await G.evaluate(() => ({ slots: document.querySelectorAll(".nb-row .nb-slot").length, future: document.querySelectorAll(".nb-row .nb-slot.future .nb-mask").length }));
+	check("twelve slots before the first bid: lot 1's gem, eleven masked", nb.order.length === 1 && nb.lot === 0 && masked.slots === 12 && masked.future === 11, JSON.stringify({ order: nb.order.length, lot: nb.lot, ...masked }));
 	await G.waitForFunction(() => window.__game.handle.debug().submitted.length === 7, null, { timeout: TIMEOUT })
 		.catch(() => {});
 	nb = await debug(page);
@@ -615,7 +624,8 @@ try {
 			const d = window.__game.handle.debug();
 			return { hot: d.hot, lotHot: d.order[d.round] === d.hot, slots: document.querySelectorAll(".nb-slot.hot").length, line: document.querySelector(".nb-lot .lotno")?.textContent ?? "", hud: document.getElementById("hud").textContent };
 		});
-		check("neon bid · NEW GAME: a hot colour, its three slots marked, named in the status line (and on a hot lot's LOT line)", hot.slots === 3 && /Hot: /.test(hot.hud) && /HOT \+1/.test(hot.line) === hot.lotHot, JSON.stringify(hot));
+		// Only a drawn hot gem is marked: a mark on a masked slot would name its colour (2026-12-10).
+		check("neon bid · NEW GAME: a hot colour, its slot marked only once drawn, named in the status line (and on a hot lot's LOT line)", hot.slots === (hot.lotHot ? 1 : 0) && /Hot: /.test(hot.hud) && /HOT \+1/.test(hot.line) === hot.lotHot, JSON.stringify(hot));
 		await floorsAt("bidding with a hot colour, eight seats");
 		// BID/PASS wholly on a 354x696 screen with eight seats (it ran 19px
 		// off before 2026-11-25), under the band and above the bottom edge.
@@ -1118,7 +1128,8 @@ try {
 	await page.locator("button", { hasText: "START GAME" }).first().waitFor({ timeout: TIMEOUT });
 	check("playing the bots shows no party code either", (await page.locator(".party-code-digits").count()) === 0);
 	const quickFit = await page.evaluate(() => {
-		const btns = [...document.querySelectorAll(".party-quick button")].map((b) => b.getBoundingClientRect());
+		// What is on screen: not the choices folded away under OPTIONS (2026-12-10).
+		const btns = [...document.querySelectorAll(".party-quick button")].filter((b) => b.checkVisibility()).map((b) => b.getBoundingClientRect());
 		return {
 			labels: [...document.querySelectorAll(".party-quick .lobby-row button")].map((b) => b.textContent),
 			left: Math.min(...btns.map((b) => b.left)),
@@ -1930,7 +1941,7 @@ try {
 		await h.locator(".party-member").nth(2).locator(".party-person").click();
 		await h.waitForFunction(() => window.__party.room.getMembers()[2].local === true, null, { timeout: TIMEOUT });
 		// Neon Fission from the party screen: the roster's PERSON plays.
-		await h.locator(".party-game", { hasText: "NEON FISSION" }).click();
+		await pickGame(h, h.locator(".party-game", { hasText: "NEON FISSION" }), TIMEOUT);
 		const F = await gameScope(h, TIMEOUT);
 		await F.waitForFunction(() => window.__game.handle.debug().match != null, null, { timeout: TIMEOUT });
 		check("…and the roster's PERSON plays in the game started from the party screen", (await fission(F)).players.map((p) => p.kind).join() === "human,bot,local");

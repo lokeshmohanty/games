@@ -14,6 +14,28 @@
     "max": 8
   },
   "bots": true,
+  "options": [
+    {
+      "id": "board",
+      "label": "Board",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "BY PLAYERS"
+        },
+        {
+          "value": "small",
+          "label": "SMALL"
+        },
+        {
+          "value": "large",
+          "label": "LARGE"
+        }
+      ],
+      "default": "auto"
+    }
+  ],
+  "turnTimer": true,
   "sameDevice": true,
   "kind": "ffa",
   "tags": [

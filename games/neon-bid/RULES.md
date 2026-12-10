@@ -3,12 +3,20 @@
 Twelve gems go up for auction one at a time. Bid in secret with 100 credits and collect the gems that score you the most points.
 
 ## Setting up
-- The setup shows only the first time, for a party's first game with friends. The host picks **no hot colour** or **hot colour**, then taps **START**. START waits until at least two players are seated.
-- With a **hot colour**, one of the four colours is drawn at random when the gems are laid out. It is shown all game: its three gems are underlined, and it is named under each lot. Holding any gem of the hot colour scores 1 more point.
+- The setup shows only the first time, for a party's first game with friends. The host picks **no hot colour** or **hot colour**, then taps **START**. START waits until at least two players are seated. Everyone else sees the choice as it is made.
+- With a **hot colour**, one of the four colours is drawn at random when the gems are laid out. It is named all game, and each gem of it is underlined as it comes up. Holding any gem of the hot colour scores 1 more point.
 - **NEW GAME** goes straight on with the same choice, and so does a game started alone with bots (with the choice you last played). At the end the host sees **Next game: … · CHANGE** under NEW GAME.
 
+## The host's options
+Before the game, on the setup page everyone can see, the host may change any of these (the first of each is the usual game, and what the rest of these rules describe):
+- **Winner pays:** the second-highest bid, or their own bid.
+- **Credits:** 100, 60 or 150 to start with.
+- **Top bids tie:** nobody wins the gem, or whoever sealed their bid first wins it (paying as usual).
+- **After a lot:** every bid is shown, or only the winner's; the other envelopes stay sealed.
+
 ## How to play
-- There are twelve gems: four colours, three of each. All twelve are shown in order from the start.
+- There are twelve gems: four colours, three of each. The row at the top has a square for each. A gem shows only when its turn comes: until then its square is plain, so you know what is left (three of each, less the gems already shown) but not the order it comes in.
+- In the first game, the first gem's bidding waits until everyone who has the rules open has closed them (3 minutes at most).
 - You get 100 credits for the whole game. There is no income.
 - For each gem, everyone bids at once, in secret: a whole number from 0 up to your credits. 0 is a pass.
 - You have 60 seconds. Bidding closes early once everyone has sealed a bid. No bid counts as a pass.

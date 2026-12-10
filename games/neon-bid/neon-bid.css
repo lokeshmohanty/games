@@ -285,3 +285,16 @@
 	.nb-env { height: 46px; }
 	.nb-env output { font-size: 1.45rem; }
 }
+
+/* A lot not drawn yet (2026-12-10): a plain square the size of a gem's slot —
+   no colour, no cut, no hot mark — in the theme's own surface and rule, so it
+   reads in light and dark alike. */
+.nb-mask { display: block; width: 100%; aspect-ratio: 5 / 6; box-sizing: border-box;
+	border: 1px solid var(--rule); border-radius: 4px; background: var(--surface-2); }
+/* The setup as a guest sees it, and lot 1 waiting for its first readers. */
+.nb-setup-host, .nb-readers { margin: 0; max-width: 24em; padding: 6px 10px; border: 1px dashed var(--accent);
+	border-radius: 8px; color: var(--ink); font-size: 0.9rem; line-height: 1.35; text-align: center; }
+.nb-choice .neon-btn:disabled { opacity: 0.75; cursor: not-allowed; }
+/* Only the winner's bid shown (the host's option): the others stay sealed. */
+.nb-card.sealed { opacity: 0.7; }
+.nb-card.sealed .amt { color: var(--ink-3); }
