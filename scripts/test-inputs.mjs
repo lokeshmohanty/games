@@ -622,7 +622,16 @@ async function playCards(page, F, { hand, table, step, card, gone, plays }) {
 			continue;
 		}
 		const how = plays[done.length];
-		const from = await spot(F, `${hand}[data-card="${c}"]`);
+		// At rest first (playwright-traps: a dealt or flying card is not
+		// where it will be): the same box twice, 150 ms apart.
+		let from = await spot(F, `${hand}[data-card="${c}"]`);
+		for (let k = 0; k < 15; k++) {
+			await sleep(150);
+			const again = await spot(F, `${hand}[data-card="${c}"]`);
+			const still = Math.abs(again.x - from.x) < 0.5 && Math.abs(again.y - from.y) < 0.5;
+			from = again;
+			if (still) break;
+		}
 		if (how === "drag") {
 			const to = await spot(F, table);
 			await f.drag([from.x, from.y], [to.x, to.y], { steps: 14, ms: 20 });
