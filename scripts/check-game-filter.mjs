@@ -78,6 +78,11 @@ export async function portalFilter(browser, url, check) {
 		check(`${w}: nothing matches: says so with CLEAR`, none.shown && /No game matches/.test(none.text) && /CLEAR/.test(none.text), none);
 		await p.locator(".filter-clear").click();
 		check(`${w}: CLEAR: chips off, search empty, sections back`, await p.evaluate(() => !document.querySelector('.filter-chip[aria-pressed="true"]') && document.querySelector("[data-search]").value === "" && !document.querySelector("[data-sections]").hidden));
+		// Alone: games with bots, not a one-phone game that needs three people.
+		await p.locator('.filter-chip[data-chip="solo"]').click();
+		const alone = await grid();
+		check(`${w}: Alone: Connect 4 (bots) in, Undercover (three people) out`, alone.includes("connect4") && !alone.includes("undercover"), alone);
+		await p.locator('.filter-chip[data-chip="solo"]').click();
 		// Back restores
 		await p.locator('.filter-chip[data-chip="strategy"]').click();
 		const before = await grid();
