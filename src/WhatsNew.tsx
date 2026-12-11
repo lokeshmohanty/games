@@ -25,9 +25,14 @@ import { ChangeEntry, type Change } from "./views/ChangeEntry";
 const A = (window as any).NeonArcade;
 const SHOW = 6;
 
-/** Open the sheet, unless the page moved on or another sheet or dialog is up meanwhile. */
+/**
+ * Open the sheet, unless the page moved on, or another sheet or dialog, or
+ * a friend request or group invitation waiting for an answer (lib/account-ui.js
+ * .neon-invite: a tapped group-invite notification opens ./?page=profile),
+ * is up meanwhile.
+ */
 export function openWhatsNew() {
-	if (!PLAIN_VIEWS.includes(currentView()) || document.querySelector("dialog[open]")) return;
+	if (!PLAIN_VIEWS.includes(currentView()) || document.querySelector("dialog[open], .neon-invite")) return;
 	const all: Change[] = A.changes.unseen();
 	if (!all.length) return;
 	const shown = all.slice(0, SHOW);

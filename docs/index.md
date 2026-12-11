@@ -478,7 +478,8 @@ about no game) and its **kind** tag: New, Improved or Fixed.
     hash and nothing in the query but `page`, `tab`, `rs`, `mockroom` —
     judged on `NeonArcade.landing`, the address index.html saw before
     `lib/account.js` took a sign-in out of it), the view is still a plain
-    one and no other dialog is open. A game, party, invite, sign-in, search,
+    one and no other dialog, nor a friend request or group invitation
+    waiting for an answer, is up. A game, party, invite, sign-in, search,
     Recent Changes itself, Add your game or Feedback: not then; the entries
     stay unseen for the next plain visit. A first visit has seen
     everything, so first-time players never get it.
