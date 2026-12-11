@@ -8,6 +8,8 @@
 //   ./?page=games&tab=mine     the portal's tabs: My Games | All Games
 //   ./?page=games&tab=all      (and its search, ?q=, on All Games)
 //   ./?page=profile            profile | contribute | contributors | collections | changes
+//   ./?page=leaderboards       your groups' boards (&group=<id>), 2026-12-11
+//   ./?page=feedback           Feedback & Suggestions (&game=<id>): to GitHub, pre-filled
 //   ./?page=external&id=florr  another site's game, framed (docs/external-games.md)
 //   ./?game=connect4 …         the party (its words: game, mode, fresh, dev,
 //   ./?party  ./?party#i=…     party — and any invite or code link)
@@ -26,8 +28,8 @@
 // and Back returns to the tab you left.
 import { createMemo, createRoot, createSignal } from "solid-js";
 
-export type View = "portal" | "party" | "profile" | "contribute" | "contributors" | "collections" | "changes" | "external";
-const PAGES: View[] = ["profile", "contribute", "contributors", "collections", "changes", "external"];
+export type View = "portal" | "party" | "profile" | "contribute" | "contributors" | "collections" | "changes" | "external" | "leaderboards" | "feedback";
+const PAGES: View[] = ["profile", "contribute", "contributors", "collections", "changes", "external", "leaderboards", "feedback"];
 // Not ?rs= or ?mockroom= (they choose the room server and ride along on any view).
 const PARTY_KEYS = ["game", "mode", "fresh", "dev", "party"];
 

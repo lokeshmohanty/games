@@ -4,7 +4,8 @@
 // a pushed invite, a Connect 4 game between two signed-in people and the
 // head-to-head it makes (on the end card and both profiles, at 390x844 and
 // 354x696), nothing sent alone or against bots (no boards since 2026-11-25),
-// groups and their leaderboard, the feedback sheet, and deleting the account.
+// groups and their leaderboard, Leaderboards (the nav's tab), the feedback
+// sheet, and deleting the account.
 //
 // Needs wrangler (scripts/wrangler.mjs); skips with a message without it.
 
@@ -573,6 +574,57 @@ try {
 		check("Neon Fission against a bot, won: nothing reported", seen.reports.length === 0, seen);
 		check("…and the end card has no head-to-head line", await dee.p.locator(".managed-over .managed-rating").isHidden().catch(() => true));
 		await dee.ctx.close();
+	}
+
+	console.log("\nsocial: Leaderboards (the nav's fourth tab, 2026-12-11)");
+	{
+		// Signed out: what it is, and SIGN IN.
+		const outCtx = await browser.newContext(phone);
+		const op = await outCtx.newPage();
+		op.on("pageerror", (e) => check(`no page error signed out (${e.message})`, false));
+		await op.goto(page("?page=leaderboards"));
+		check("signed out, Leaderboards says what it is and offers SIGN IN", await op.locator('.view-leaderboards [data-section="signin"] button', { hasText: "SIGN IN" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+		await outCtx.close();
+
+		// Lee: no group yet (a person of their own, so Ana's groups below are untouched).
+		const lee = await device("Lee");
+		await lee.p.goto(page("?page=leaderboards"));
+		const tab = lee.p.locator('[data-nav] .site-tab[data-tab="leaderboards"]');
+		await tab.waitFor({ timeout: TIMEOUT });
+		const short = await tab.evaluate((a) => ({ icon: getComputedStyle(a.querySelector("svg")).display !== "none", label: a.querySelector(".site-tab-label").getBoundingClientRect().width <= 1, name: a.getAttribute("aria-label"), lit: a.classList.contains("is-on") && a.getAttribute("aria-current") === "page", h: a.getBoundingClientRect().height }));
+		check("390x844: the tab is a trophy named Leaderboards, lit, 44px", short.icon && short.label && short.name === "Leaderboards" && short.lit && short.h >= 44, short);
+		const start = lee.p.locator('[data-section="start"]');
+		await start.waitFor({ timeout: TIMEOUT });
+		check("…with no group: make one (a name) or join one (a code)", (await start.locator('input[aria-label="New group name"]').count()) === 1 && (await start.locator('input[aria-label="Group join code"]').count()) === 1);
+		await start.locator('input[aria-label="New group name"]').fill("Board club");
+		await start.locator("button", { hasText: "CREATE" }).click();
+		const pick = lee.p.locator("[data-group-pick]");
+		await pick.waitFor({ timeout: TIMEOUT });
+		await lee.p.locator('[data-section="board"] [data-board-toggle]').waitFor({ timeout: TIMEOUT });
+		const made = await lee.p.evaluate(() => ({ picked: document.querySelector("[data-group-pick]").selectedOptions[0]?.textContent, board: document.querySelector('[data-section="board"] h2')?.textContent, link: document.querySelector(".board-open")?.getAttribute("href") }));
+		check("…making one shows its board (SOLO BESTS toggle and all) and a link to its page", made.picked === "Board club" && made.board === "Leaderboard" && /^\.\/\?page=profile&group=/.test(made.link ?? ""), made);
+		check("…and fits the phone", await noSideScroll(lee.p));
+		if (SHOTS) await lee.p.screenshot({ path: join(SHOTS, "leaderboards-390.png"), fullPage: true });
+		// A second group, then back to the first with the picker.
+		await lee.p.locator('[data-section="more"] input[aria-label="New group name"]').fill("Night owls");
+		await lee.p.locator('[data-section="more"] button', { hasText: "CREATE" }).click();
+		await lee.p.waitForFunction(() => document.querySelector("[data-group-pick]")?.options.length === 2, null, { timeout: TIMEOUT });
+		const clubId = await lee.p.evaluate(() => [...document.querySelector("[data-group-pick]").options].find((o) => o.textContent === "Board club").value);
+		check("…a second group is shown once made", (await lee.p.evaluate(() => document.querySelector("[data-group-pick]").selectedOptions[0].textContent)) === "Night owls");
+		const boards = [];
+		lee.p.on("request", (r) => r.url().includes("/board") && boards.push(new URL(r.url()).pathname));
+		await pick.selectOption(clubId);
+		await lee.p.locator('[data-section="board"] [data-board-toggle]').waitFor({ timeout: TIMEOUT });
+		await lee.p.waitForTimeout(300);
+		check("the picker switches groups: that group's board, its address, remembered on this device", boards.at(-1) === `/api/groups/${clubId}/board` && new URL(lee.p.url()).searchParams.get("group") === clubId && (await lee.p.evaluate(() => localStorage.getItem("neon.board.group"))) === clubId, { boards, url: lee.p.url() });
+		await lee.p.goto(page("?page=leaderboards"));
+		await pick.waitFor({ timeout: TIMEOUT });
+		check("…and opened again with no group named, it shows the one last picked", (await pick.inputValue()) === clubId);
+		await lee.p.setViewportSize({ width: 1280, height: 800 });
+		await lee.p.waitForTimeout(200);
+		const wide = await tab.evaluate((a) => ({ icon: getComputedStyle(a.querySelector("svg")).display !== "none", text: a.querySelector(".site-tab-label").getBoundingClientRect().width > 40 }));
+		check("1280x800: the tab says Leaderboards in words", !wide.icon && wide.text, wide);
+		await lee.ctx.close();
 	}
 
 	console.log("\nsocial: groups");

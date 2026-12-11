@@ -1,0 +1,21 @@
+/* src/views/leaderboards.css — Leaderboards (lib/leaderboards.js), on top
+   of profile.css (its <main> is .view-profile too). */
+.view-leaderboards .board-pick {
+  flex: 1 1 12rem;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.view-leaderboards .board-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--accent);
+}

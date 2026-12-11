@@ -22,6 +22,8 @@ const views: Record<Exclude<View, "party">, ReturnType<typeof lazy>> = {
 	collections: lazy(() => import("./views/Collections")),
 	changes: lazy(() => import("./views/Changes")),
 	external: lazy(() => import("./views/External")),
+	leaderboards: lazy(() => import("./views/Leaderboards")),
+	feedback: lazy(() => import("./views/Feedback")),
 };
 
 const TITLES: Record<View, string> = {
@@ -33,6 +35,8 @@ const TITLES: Record<View, string> = {
 	collections: "Collections — Arcade Games",
 	changes: "Recent Changes — Arcade Games",
 	external: "External Games — Arcade Games",
+	leaderboards: "Leaderboards — Arcade Games",
+	feedback: "Feedback & Suggestions — Arcade Games",
 };
 
 // The party screen and its game want the page unzoomable (as party.html
