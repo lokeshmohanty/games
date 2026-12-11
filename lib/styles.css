@@ -1833,6 +1833,10 @@ canvas {
   color: var(--ink-2);
   font-size: 0.9rem;
 }
+/* A name too long for the row beside its buttons (lib/changes.js). */
+.settings-row-wide .settings-label {
+  flex-basis: 100%;
+}
 
 /* A game page's first choice (party.js quickBlock): two big buttons, one
    above the other on a phone. */

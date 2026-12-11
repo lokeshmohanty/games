@@ -6,22 +6,20 @@
 // (Lokesh: "easy to take in at a glance"): Today, Yesterday, then dates;
 // each entry its subject (the game's poster and name, or Arcade) and its
 // kind (New, Improved, Fixed); **bold** words as <strong>, built as text
-// (lib/changes.js segments), never HTML. A filter (`&about=` in the
+// (lib/changes.js segments), never HTML — src/views/ChangeEntry.tsx, which
+// the What's new sheet (src/WhatsNew.tsx) shows too. A filter (`&about=` in the
 // address, so it can be linked): Arcade, My Games, or one game, collection
 // or maker. What is shown is seen (lib/changes.js markSeen): the nav's dot
 // and My Games' notes go; what was new when the page opened stays marked
 // for this visit.
 import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { ChangeEntry, titleOf, type Change } from "./ChangeEntry";
 import "./changes.css";
 
 const A = (window as any).NeonArcade;
 const C = A.changes;
 
-type Kind = "new" | "improved" | "fixed";
-type Change = { date: string; game: string | null; kind?: Kind; text: string };
 type About = { type: string; value: string | null } | null;
-
-const KIND: Record<Kind, string> = { new: "New", improved: "Improved", fixed: "Fixed" };
 
 export default function Changes() {
 	// Game titles, collections and makers come with the catalogs (the community one loads after the first paint).
@@ -31,7 +29,6 @@ export default function Changes() {
 	// New when the page opened: marked for this visit, though seen from now on.
 	const fresh = new Set(all.filter((c) => C.isNew(c)));
 
-	const titleOf = (id: string): string => C.extOf(id)?.title ?? C.gameOf(id)?.title ?? C.gameOf(id)?.name ?? id;
 	const shown = createMemo(() => {
 		catalogs();
 		const a = about();
@@ -120,37 +117,6 @@ export default function Changes() {
 			{label}
 		</button>
 	);
-	const words = (text: string) => <For each={C.segments(text)}>{(s: { text: string; bold: boolean }) => (s.bold ? <strong>{s.text}</strong> : s.text)}</For>;
-	/** An entry's subject: the game's poster (or emoji) and name, a link to it; or Arcade. */
-	const subjectOf = (c: Change) => {
-		if (!c.game)
-			return (
-				<span class="changes-arcade">
-					<img class="changes-thumb changes-icon" src="assets/icon.svg" alt="" />
-					<span class="changes-name">Arcade</span>
-				</span>
-			);
-		const id = c.game;
-		const ext = C.extOf(id);
-		const tab = ext?.mode === "tab";
-		const href = ext ? (tab ? ext.url : `./?${new URLSearchParams({ page: "external", id: ext.id })}`) : `./?game=${encodeURIComponent(id)}`;
-		return (
-			<a class="changes-game" href={href} target={tab ? "_blank" : undefined} rel={tab ? "noopener noreferrer" : undefined}>
-				<Show
-					when={!ext && catalogs() >= 0 && C.gameOf(id)?.poster}
-					fallback={
-						<span class="changes-thumb changes-glyph" aria-hidden="true">
-							{ext?.emoji ?? ([...titleOf(id)][0] ?? "?").toUpperCase()}
-						</span>
-					}
-				>
-					{(src) => <img class="changes-thumb" src={src()} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
-				</Show>
-				<span class="changes-name">{catalogs() >= 0 && titleOf(id)}</span>
-			</a>
-		);
-	};
-
 	onMount(() => {
 		A.nav.draw();
 		seen();
@@ -206,18 +172,7 @@ export default function Changes() {
 								<For each={list}>
 									{(c) => (
 										<li class="changes-item" classList={{ "is-new": fresh.has(c) }} data-game={c.game ?? ""} data-kind={c.kind ?? ""}>
-											<div class="changes-head">
-												{subjectOf(c)}
-												<Show when={c.kind}>
-													<span class="changes-kind" data-kind={c.kind}>
-														{KIND[c.kind!]}
-													</span>
-												</Show>
-												<Show when={fresh.has(c)}>
-													<span class="changes-new">New to you</span>
-												</Show>
-											</div>
-											<p class="changes-text">{words(c.text)}</p>
+											<ChangeEntry c={c} catalogs={catalogs} fresh={fresh.has(c)} />
 										</li>
 									)}
 								</For>

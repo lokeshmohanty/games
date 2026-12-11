@@ -464,9 +464,39 @@ about no game) and its **kind** tag: New, Improved or Fixed.
   game, until the entry is seen. Settings › "Tell me about changes to My
   Games" (on by default; `neon.changes.notify`, this device only — the
   sound and vibration settings do not sync either) turns it off.
+- **What's new** (Lokesh, 2026-12-11: "When a user opens the website,
+  show a popup of the recent changes (if any), and don't show it to
+  first-time users. On by default, can be turned off in settings."): a
+  sheet (`src/WhatsNew.tsx`, house `dialog.neon-sheet`, modal, Esc closes)
+  of the unseen entries, drawn by the same component as the page
+  (`src/views/ChangeEntry.tsx`): those about a game in My Games first, then
+  the rest (`lib/changes.js` `unseen`), at most six and "+N more".
+  - **When**: once per page load, after the first paint and the catalogs
+    (`src/main.tsx`; its chunk is loaded only when it will open), if the
+    load **landed on a plain visit** (`src/router.ts` `plainVisit`: the
+    portal, Collections, Contributors, Profile or Leaderboards, with no
+    hash and nothing in the query but `page`, `tab`, `rs`, `mockroom` —
+    judged on `NeonArcade.landing`, the address index.html saw before
+    `lib/account.js` took a sign-in out of it), the view is still a plain
+    one and no other dialog, nor a friend request or group invitation
+    waiting for an answer, is up. A game, party, invite, sign-in, search,
+    Recent Changes itself, Add your game or Feedback: not then; the entries
+    stay unseen for the next plain visit. A first visit has seen
+    everything, so first-time players never get it.
+  - **Seen**: GOT IT, ✕, Esc, a tap outside or a game's link marks
+    everything seen (as opening Recent Changes does), so it does not come
+    back. SEE ALL opens Recent Changes, which marks them seen itself and
+    shows them as "New to you".
+  - **Setting**: Settings › "Show what's new when I open the arcade", under
+    the My Games one; on by default, `neon.changes.popup` ("0" off), this
+    device only.
 - Tests: `test-portal.mjs` "Recent Changes" — the dot, day labels, kind
   tags, subjects, emphasis that cannot inject HTML, each filter narrowing
-  and surviving a reload, the My Games note and its setting, 390x844.
+  and surviving a reload, the My Games note and its setting, 390x844;
+  "What's new" — never on a first visit, once for a returning visitor (My
+  Games first, six and +N more, 44px taps, no sideways scroll), GOT IT /
+  Esc / SEE ALL seen, not on a game, party, search or Recent Changes, back
+  on the next plain visit, and its setting.
 
 ## Connecting players
 
