@@ -18,7 +18,7 @@ only (2026-12-10, "The group's leaderboard").
 | Portal cards, stars, counts, account bar | the page | `lib/portal.js` |
 | Token, API calls, favourites sync, match reports, live socket | the page | `lib/account.js` |
 | Sign-in chooser, ADD FRIEND, INVITE, a pushed request's ACCEPT/DECLINE, "Players you just played", the shared friends list, feedback sheet | the page | `lib/account-ui.js` |
-| Profile view (head-to-head included) | the page | `./?page=profile` (`src/views/Profile.tsx` + `lib/profile.js`); the old `./?page=leaderboard` and `leaderboard.html` land there (`src/router.ts` legacyAddress); docs/spa.md |
+| Profile view (head-to-head included) | the page | `./?page=profile` (`src/views/Profile.tsx` + `lib/profile.js`); docs/spa.md. The old `./?page=leaderboard` and `leaderboard.html` land on Leaderboards, `./?page=leaderboards`, keeping a `group=` (since 2026-12-11; `src/router.ts` legacyAddress) |
 | The API | the room server (Cloudflare Worker) | `worker/api/*.js` |
 | Accounts, matches, friends, groups | D1 database `arcade` | `worker/migrations/0001_accounts.sql` |
 | Head-to-head: each account's record against each other, from confirmed matches | the room server, read from D1 `match_players` | `worker/api/match.js` (`headToHead`, `rivalsOf`) |
@@ -255,10 +255,12 @@ head-to-head only, no global boards".* Removed in branch `standings`:
   (`worker/api/lb.js`, `lib/leaderboard.js`, `src/views/Leaderboard.tsx`,
   the Leaderboards tab). `GET /api/lb/…` answers **410** with a reason, so
   an older cached page gets a plain answer. `./?page=leaderboard` (with any
-  `game=`, `scope=`, `vs=`) is replaced by `./?page=profile` as it is
-  entered or popped (`src/router.ts` legacyAddress), and `leaderboard.html`
-  is a static stub (copied by scripts/assemble.mjs, precached) that sends a
-  bookmark to the same place.
+  `game=`, `scope=`, `vs=`) is replaced as it is entered or popped
+  (`src/router.ts` legacyAddress), and `leaderboard.html` is a static stub
+  (copied by scripts/assemble.mjs) that sends a bookmark to the same place:
+  the profile until 2026-12-11, **Leaderboards** (`./?page=leaderboards`,
+  the groups' boards) since, with a `group=` the old address named kept and
+  everything else dropped (Lokesh, 2026-12-11).
 - **Ratings**: pairwise Elo, provisional K, the end card's "Rating +12 →
   1534" (`ratingDeltas`, `sideDeltas`, `shownRating`). Nothing writes
   `ratings` any more; `GET /api/me/matches` and public profiles carry
@@ -495,6 +497,61 @@ call when the page opens.
   Worker), at most 2000 (member, game) rows, never the platform's `"*"`.
   The matches are one query over the members' `match_players` rows
   (`match_players_account`), unbounded in time like head-to-head.
+
+### Group invitations
+
+*Lokesh, 2026-12-11: "members get INVITE FRIENDS: a sheet listing their
+friends who aren't in the group yet … Invited friends get an invitation they
+can ACCEPT/DECLINE … ACCEPT joins the group (same effect as joining with its
+code, but without needing the code)". Contract: `worker/api/social.js`
+`inviteToGroup`, `acceptGroupInvite`, `declineGroupInvite`,
+`listGroupInvites`; drawn by `lib/group-board.js` `inviteButton`. **No
+migration**: kept in D1 `kv`.*
+
+- **Who invites: any member** — as any member may share the join code
+  (`GET /api/groups/<id>` gives it to every member). Nothing in the
+  owner's powers (rename, new code, remove, hand over) needs it to be
+  owner-only: a removal bans (`group_bans`), and a ban is respected here
+  too (below).
+- **Whom: friends only**, as a party invite (a block ends a friendship, so a
+  blocked pair cannot; anyone else in the list: 403 for the lot). The sheet,
+  on the group's page and on Leaderboards beside the picker, lists your
+  friends not in the group, each row a 44px tap with a box; SEND (n) sends
+  to all picked at once (`POST /api/groups/<id>/invites { to }`). Share the
+  code or link as before; nothing changed there.
+- **Per person** the answer is `"invited"`, `"pending"` (an invitation to
+  this group waits for them already, from anyone: no duplicate, nothing
+  pushed again) or `"member"` (already in: nothing). Quietly `"invited"`
+  with nothing kept or pushed — as a mute drops a party invite — when they
+  muted you, when the owner removed them from the group (a member cannot
+  undo the owner's ban), or when they declined an invitation to this group
+  within 7 days (`DECLINE_COOLDOWN_MS`, as a friend request's).
+- **How it arrives**: the friend-request machinery. Pushed once to their
+  open pages (live socket, `{t:"group"}`) as a notice in the bottom stack
+  with ACCEPT / DECLINE (`lib/account-ui.js` `groupInviteNotice`); listed at
+  the top of the profile's Friends, above friend requests; counted with
+  friend requests on the ☰ / chip badge (`incomingCount`; its label says
+  "1 group invitation"). They come with `GET /api/friends` as
+  `groupInvites: [{ group: {id,name}, from: {id,name}, at }]`, so the list
+  that already drives requests drives these. **Not** a Web Push
+  notification: that scope is party invites only, and widening it needs
+  asking Lokesh (above, "Party invites by notification").
+- **ACCEPT** (`POST /api/groups/<id>/accept`) joins as the code would: not
+  if removed (403), within the 20 groups and 100 members caps; on the
+  profile it then opens the group's page. **DECLINE**
+  (`POST /api/groups/<id>/decline`) hides it and is remembered (above).
+- **Limits.** An invitation lasts 7 days (`GROUP_INVITE_TTL_MS`; then 410 or
+  404, and it is no longer a duplicate); one per person and group; at most
+  30 new invitations a sender an hour, any groups (429), 50 people a call.
+  One waits only while its group exists and its inviter is still in it (one
+  removed takes theirs along: 410), and only for someone neither in it nor
+  removed from it.
+- **Stored**: `kv` rows `gi:<recipient>:<group>` → `{ from, at }` (`no`:
+  when declined) — a key range lists one person's — and `gis:<sender>`, the
+  last hour's send times. Expired, cooled-down and orphaned rows go as the
+  recipient's list is read; unfriending, blocking or muting drops those
+  between the two; deleting the group drops its rows; deleting the account
+  drops every row to or from it. In the export as `groupInvites`.
 
 **Profile QR** (D17): SVG, one path of whole modules with
 `shape-rendering: crispEdges`, sharp at any pixel density.
@@ -765,6 +822,7 @@ address per 5-minute window (IpGate `api`).
 | `DELETE /api/push` `{ endpoint }` | anyone holding the endpoint (no sign-in: an expired session still forgets its device) | `{ on: false }` |
 | `POST /api/me/friend-code` | signed in | a new friend code; the old one dies |
 | `GET/POST /api/groups`, `POST /api/groups/join`, `GET/PATCH/DELETE /api/groups/<id>`, `POST /api/groups/<id>/code`, `POST /api/groups/<id>/owner`, `DELETE /api/groups/<id>/members/<acct>`, `DELETE /api/groups/<id>/bans/<acct>` | signed in | |
+| `POST /api/groups/<id>/invites` `{ to: [ids] }`, `POST /api/groups/<id>/accept`, `POST /api/groups/<id>/decline` | invite: a member, friends only; accept/decline: the invited | "Group invitations" (2026-12-11): `{ results: { [id]: "invited" \| "pending" \| "member" } }`; accept → `{ id, name }`; waiting ones in `GET /api/friends` as `groupInvites` |
 | `GET /api/groups/<id>/board` | a member (403 otherwise) | `{ games: [{ game, last, players: [{ id, name, wins, played }] }], records: [{ game, players: [{ id, name, r }] }] }` — "The group's leaderboard" (2026-12-10) |
 | `GET /api/feedback/<game>` / `POST` | read: anyone; post: GitHub connected, 5 a day | posted as the player |
 | `POST /api/me/link/<github\|google>`, `DELETE /api/me/identities/<provider>` | signed in | connect / disconnect a sign-in (never the last) |
@@ -784,7 +842,7 @@ or loopback; public reads are open.
 | Sessions (id, expiry; 60 days, sliding) | D1 `sessions` | no |
 | Favourites, friends, groups, presence | D1 | no (friends see each other online unless "appear offline") |
 | Friend code | D1 `accounts.friend_code` | to whoever you give it; rotatable |
-| Blocks, declines (7 days), mutes, group bans, waiting invites (10 minutes), when a request was last pushed | D1 `friends`, `mutes`, `group_bans`, `invites`, `request_pushes` | no; in the export (your own rows; never a block of someone else's on you; group bans of you and by you; when your requests were pushed); deleted with the account |
+| Blocks, declines (7 days), mutes, group bans, waiting invites (10 minutes), when a request was last pushed; group invitations (7 days; declined ones remembered 7 days) and the last hour's send times | D1 `friends`, `mutes`, `group_bans`, `invites`, `request_pushes`; `kv` `gi:…`, `gis:…` (no migration) | no; in the export (your own rows; never a block of someone else's on you; group bans of you and by you; when your requests were pushed); deleted with the account |
 | Devices getting party invites as notifications: the push service's endpoint, the browser's public key and auth secret, which VAPID key (a fingerprint), created, last refreshed; when a waiting invite last made a notification | D1 `push_subs` (0006), at most 5 an account; `invite_notices` (sender, recipient, code, when; per pair) | no; in the export as push service host and the two dates only (no endpoint, no keys); deleted on TURN OFF, sign-out, a 404/410 from the push service, and with the account |
 | Matches among signed-in people (who played, in what place) and the head-to-head read from them | D1 `matches`, `match_players` | recent matches on public profiles, unless hidden; a head-to-head only to the two people in it |
 | Reports not yet settled, "I am seated" starts, outcomes waiting to be read | D1 `reports` (15 min; starts 1 h after their last beat) | no; in the export (`reports`); deleted with the account |

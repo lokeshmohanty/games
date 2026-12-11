@@ -20,7 +20,7 @@
 
 import { linkUrl, signOut } from "./auth.js";
 import { GAME_ID, HttpError, body } from "./http.js";
-import { ensureFriendCode, handover } from "./social.js";
+import { ensureFriendCode, exportGroupInvites, forgetAllGroupInvites, handover } from "./social.js";
 
 const parse = (text) => {
 	try {
@@ -117,6 +117,7 @@ export async function deleteMe(env, me) {
 		...handover(env, id),
 		env.DB.prepare("DELETE FROM group_bans WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM invites WHERE recipient = ? OR sender = ?").bind(id, id),
+		...forgetAllGroupInvites(env, id),
 		env.DB.prepare("DELETE FROM mutes WHERE account = ? OR muted = ?").bind(id, id),
 		env.DB.prepare("DELETE FROM request_pushes WHERE asker = ? OR target = ?").bind(id, id),
 		env.DB.prepare("DELETE FROM push_subs WHERE account = ?").bind(id),
@@ -176,6 +177,8 @@ export async function exportMe(env, me, page = 0) {
 		// When a request of ours was last pushed (one a pair a day).
 		requestPushes: await q("SELECT target, at FROM request_pushes WHERE asker = ?", me.id),
 		invites: await q("SELECT sender, recipient, code, at FROM invites WHERE recipient = ? OR sender = ?", me.id, me.id),
+		// Group invitations to and from us (kv, worker/api/social.js).
+		groupInvites: await exportGroupInvites(env, me.id),
 		sessions: await q("SELECT created, exp FROM sessions WHERE account = ?", me.id),
 		// Devices getting invites as notifications (worker/api/push.js): which
 		// push service, since when, last refreshed. Not the endpoint nor the

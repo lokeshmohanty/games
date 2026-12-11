@@ -16,14 +16,17 @@ import { pushKey, subscribe, unsubscribe } from "./push.js";
 import { getRecords, putRecords } from "./records.js";
 import { runSnapshot } from "./snapshot.js";
 import {
+	acceptGroupInvite,
 	addFriend,
 	block,
 	createGroup,
+	declineGroupInvite,
 	deleteGroup,
 	dismissInvite,
 	getGroup,
 	groupBoard,
 	invite,
+	inviteToGroup,
 	isFriendCode,
 	joinGroup,
 	listFriends,
@@ -164,6 +167,9 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 		if (a === "groups" && b && c === "owner" && !d && method === "POST") return send(await transferGroup(env, await me(), b, request));
 		if (a === "groups" && b && c === "members" && d && method === "DELETE") return send(await removeMember(env, await me(), b, d));
 		if (a === "groups" && b && c === "bans" && d && method === "DELETE") return send(await unban(env, await me(), b, d));
+		if (a === "groups" && b && c === "invites" && !d && method === "POST") return send(await inviteToGroup(env, await me(), b, request));
+		if (a === "groups" && b && c === "accept" && !d && method === "POST") return send(await acceptGroupInvite(env, await me(), b));
+		if (a === "groups" && b && c === "decline" && !d && method === "POST") return send(await declineGroupInvite(env, await me(), b));
 
 		// ------------------------------------------------ tests only
 		if (a === "admin" && b === "snapshot" && method === "POST" && env.AUTH_TEST === "1" && /^127\.|^localhost$/.test(url.hostname)) {
