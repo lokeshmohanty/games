@@ -739,8 +739,10 @@ try {
 		["./?page=contributors", "Community", "Contributors"],
 		["./?page=collections", "Community", "Collections"],
 		["./?page=changes", "Community", "Recent Changes"],
+		["./?page=leaderboards", "Leaderboards", null],
 		["./?page=contribute", null, null],
 		["./?page=profile", null, null],
+		["./?page=feedback", null, null],
 	]) {
 		await p.goto(site.url(page));
 		await p.locator("[data-nav] .site-menu-list").waitFor({ state: "attached", timeout: TIMEOUT }); // nav.js's row, not the static first frame's
@@ -758,7 +760,8 @@ try {
 					btn: { w: Math.round(box(".site-menu-btn").width), h: Math.round(box(".site-menu-btn").height), right: Math.round(box(".site-menu-btn").right) },
 					open: !list.hidden,
 					expanded: document.querySelector(".site-menu-btn").getAttribute("aria-expanded"),
-					items: [...list.querySelectorAll(".site-menu-item")].map((i) => ({ text: i.textContent.trim(), href: i.getAttribute("href"), h: Math.round(i.getBoundingClientRect().height) })),
+					items: [...list.querySelectorAll(".site-menu-item:not([hidden])")].map((i) => ({ text: i.textContent.trim(), href: i.getAttribute("href"), h: Math.round(i.getBoundingClientRect().height), on: i.classList.contains("is-on") })),
+					out: [...document.querySelectorAll("[data-nav] .site-end > :not(.site-menu)")].filter((n) => n.getClientRects().length).length,
 					listBox: list.hidden ? null : { left: Math.round(box(".site-menu-list").left), right: Math.round(box(".site-menu-list").right) },
 					sideways: document.documentElement.scrollWidth > innerWidth,
 					// Links stay links: each inside a listitem, none a listitem itself.
@@ -766,14 +769,17 @@ try {
 				};
 			});
 		let nav = await read();
-		check(`${page}: tabs My Games · All Games · Community, no Leaderboards${tab ? `, on ${tab}` : ""}`, nav.tabs.join() === "My Games,All Games,Community" && nav.on === tab, nav);
+		check(`${page}: tabs My Games · All Games · Community · Leaderboards${tab ? `, on ${tab}` : ""}`, nav.tabs.join() === "My Games,All Games,Community,Leaderboards" && nav.on === tab, nav);
 		check(`${page}: ${sub ? `${tab}'s tabs ${SUBS[tab].replace(",", " · ")}, on ${sub}, 44px tall` : "no sub-tabs"}`, sub ? nav.subs.join() === SUBS[tab] && nav.subOn === sub && nav.subH >= 44 : nav.subs.length === 0, nav);
 		check(`${page}: every tab a link inside a listitem`, nav.roles, nav);
 		check(`${page}: tabs and ☰ in one row, ☰ 44px at the right, closed`, nav.oneRow && nav.btn.w >= 44 && nav.btn.h >= 44 && nav.btn.right > 340 && !nav.open && nav.expanded === "false", nav);
 		await p.locator(".site-menu-btn").click();
 		nav = await read();
 		const texts = nav.items.map((i) => i.text);
-		check(`${page}: ☰ lists Add your game, Settings, account and GitHub, 44px each, inside the phone`, nav.open && nav.expanded === "true" && texts[0] === "Add your game" && texts[1] === "Settings" && /^(Sign in|Profile|.+)$/.test(texts[2]) && texts.at(-1) === "Source on GitHub" && nav.items[0].href === "./?page=contribute" && nav.items.at(-1).href === "https://github.com/lokeshmohanty/games" && nav.items.every((i) => i.h >= 44) && nav.listBox.left >= 0 && nav.listBox.right <= 390, nav);
+		// A phone: everything is in ☰, nothing beside it (lib/nav.js fit).
+		check(`${page}: ☰ lists Add your game, Settings, account, Feedback & Suggestions and GitHub, 44px each, inside the phone; nothing else at the right`, nav.open && nav.expanded === "true" && nav.out === 0 && texts.length === 5 && texts[0] === "Add your game" && texts[1] === "Settings" && /^(Sign in|Profile|.+)$/.test(texts[2]) && texts[3] === "Feedback & Suggestions" && texts.at(-1) === "Source on GitHub" && nav.items[0].href === "./?page=contribute" && nav.items[3].href === "./?page=feedback" && nav.items.at(-1).href === "https://github.com/lokeshmohanty/games" && nav.items.every((i) => i.h >= 44) && nav.listBox.left >= 0 && nav.listBox.right <= 390, nav);
+		const lit = { "./?page=contribute": "Add your game", "./?page=feedback": "Feedback & Suggestions" }[page] ?? null;
+		check(`${page}: ☰ lights ${lit ?? "no entry"}`, nav.items.filter((i) => i.on).map((i) => i.text).join() === (lit ?? ""), nav.items);
 		check(`${page}: fits the phone`, !nav.sideways);
 		await p.keyboard.press("Escape");
 		check(`${page}: Esc closes it, focus back on ☰`, await p.evaluate(() => document.querySelector(".site-menu-list").hidden && document.activeElement === document.querySelector(".site-menu-btn")));
@@ -844,6 +850,186 @@ try {
 	await p.locator("[data-nav] .site-tab", { hasText: "Community" }).click();
 	await p.waitForTimeout(300);
 	check("…nor a link it lands on (Community)", (await p.evaluate(() => document.body.dataset.view)) === "portal" && new URL(p.url()).searchParams.get("page") !== "collections", p.url());
+
+	console.log("\nportal: the row as the window narrows (⚙ and you fold into ☰ one by one)");
+	// Lokesh, 2026-12-11: Settings and your chip come out of ☰ when there is
+	// room, Settings folding first; Add your game, Feedback & Suggestions and
+	// GitHub stay in ☰. One window, resized, so lib/nav.js's ResizeObserver
+	// refolds it; signed out and signed in (a stubbed server on 127.0.0.1:9,
+	// never production), with a friend request waiting.
+	{
+		const SHOTS = process.env.NEON_SHOTS ?? null;
+		const SIZES = [[1280, 800], [768, 1024], [640, 800], [390, 844], [1280, 800]];
+		// What shows beside ☰ at each width (measured with the self-hosted fonts).
+		const WANT = { out: { 1280: "settings,signin", 768: "settings,signin", 640: "signin", 390: "" }, in: { 1280: "settings,me", 768: "settings,me", 640: "me", 390: "" } };
+		for (const who of ["out", "in"]) {
+			const wc = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+			await wc.addInitScript((signed) => {
+				localStorage.setItem("neon.rs", "http://127.0.0.1:9");
+				if (signed) localStorage.setItem("neon.token", "test-token");
+			}, who === "in");
+			await wc.route("http://127.0.0.1:9/**", (r) => {
+				const path = new URL(r.request().url()).pathname;
+				const body = path === "/api/me" ? { id: "acct-ana", name: "Ana Lima", friendCode: "ABCDEFGH" } : path === "/api/friends" ? { friends: [], incoming: [{ id: "acct-kit", name: "Kit" }], outgoing: [], blocked: [] } : null;
+				return r.fulfill({ status: body ? 200 : 404, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(body ?? { error: "not here" }) });
+			});
+			await wc.route("**/api/stats/summary", (r) => r.abort());
+			const wp = await wc.newPage();
+			wp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+			await wp.goto(site.url(ALL));
+			await wp.locator("[data-nav] .site-menu-list").waitFor({ state: "attached", timeout: TIMEOUT });
+			if (who === "in") {
+				await wp.locator("[data-nav] .site-chip .site-menu-name", { hasText: "Ana Lima" }).waitFor({ state: "attached", timeout: TIMEOUT });
+				await wp.waitForFunction(() => document.querySelector("[data-nav] .site-badge"), null, { timeout: TIMEOUT });
+			}
+			await wp.evaluate(() => document.fonts.ready);
+			for (const [w, h] of SIZES) {
+				await wp.setViewportSize({ width: w, height: h });
+				await wp.waitForTimeout(250);
+				const R = await wp.evaluate(() => {
+					const r = (n) => n.getBoundingClientRect();
+					const shown = (n) => n.getClientRects().length > 0;
+					const row = document.querySelector("[data-nav] .site-row");
+					const tabs = row.querySelector(".site-tabs");
+					const menuBtn = row.querySelector(".site-menu-btn");
+					const outs = [...row.querySelectorAll(".site-end > [data-fold]")].filter(shown);
+					const name = (n) => (n.classList.contains("site-settings") ? "settings" : n.classList.contains("acct-signin") ? "signin" : "me");
+					const inMenu = [...row.querySelectorAll(".site-menu-item")].filter((n) => !n.hidden).map((n) => n.textContent.trim());
+					const right = [...outs, menuBtn].map(r);
+					const tabBoxes = [...tabs.querySelectorAll(".site-tab")].map(r);
+					const focusables = [...row.querySelectorAll(".site-tab, .site-end > [data-fold], .site-menu-btn")].filter(shown).map(r);
+					const meOut = row.querySelector(".site-end > .acct-me");
+					const meIn = row.querySelector(".site-menu-item.acct-me");
+					return {
+						out: outs.map(name).join(),
+						inMenu,
+						sideways: document.documentElement.scrollWidth > innerWidth,
+						// One row: every tab whole, nothing over anything, all on one line.
+						tabsWhole: tabs.scrollWidth <= tabs.clientWidth + 1 && !tabs.classList.contains("fade-end"),
+						apart: right.every((b, i) => i === 0 || right[i - 1].right <= b.left + 0.5) && (right[0]?.left ?? 0) >= r(tabs).right - 0.5 && tabBoxes.at(-1).right <= r(tabs).right + 0.5,
+						oneLine: right.every((b) => b.top < tabBoxes[0].bottom && b.bottom > tabBoxes[0].top) && tabBoxes.every((b) => Math.abs(b.top - tabBoxes[0].top) < 1),
+						inside: right.every((b) => b.right <= innerWidth - 15),
+						taps: right.every((b) => b.height >= 44 && b.width >= 44),
+						// Focus goes left to right: the order on screen is the order in the page.
+						ltr: focusables.every((b, i) => i === 0 || focusables[i - 1].left < b.left),
+						trophy: getComputedStyle(tabs.querySelector('[data-tab="leaderboards"] svg')).display !== "none",
+						settingsLabel: row.querySelector(".site-settings")?.getAttribute("aria-label"),
+						badge: { chip: meOut && shown(meOut) ? (meOut.querySelector(".site-badge")?.textContent ?? null) : null, menu: menuBtn.querySelector(".site-badge")?.textContent ?? null, entry: meIn && !meIn.hidden ? (meIn.querySelector(".site-badge")?.textContent ?? null) : null, label: menuBtn.getAttribute("aria-label") },
+					};
+				});
+				const want = WANT[who][w];
+				const at = `${w}x${h} signed ${who}`;
+				check(`${at}: ${want ? want.replace(",", " and ") : "nothing"} beside ☰${w === 640 ? " (Settings folded first)" : ""}`, R.out === want, R);
+				const folded = { settings: "Settings", signin: "Sign in", me: "Ana Lima" };
+				const wantMenu = ["Add your game", ...["settings", who === "in" ? "me" : "signin"].filter((k) => !want.split(",").includes(k)).map((k) => folded[k]), "Feedback & Suggestions", "Source on GitHub"];
+				check(`${at}: ☰ holds Add your game, Feedback & Suggestions, GitHub and only what is folded`, R.inMenu.map((t) => t.replace(/\d+$/, "")).join() === wantMenu.join(), R.inMenu);
+				check(`${at}: one row, every tab whole, nothing overlapping, inside the gutter, no sideways scroll`, !R.sideways && R.tabsWhole && R.apart && R.oneLine && R.inside, R);
+				check(`${at}: 44px targets, focus order left to right, Leaderboards ${w <= 390 ? "a trophy" : "in words"}`, R.taps && R.ltr && R.trophy === (w <= 390), R);
+				if (want.includes("settings")) check(`${at}: ⚙ is labelled Settings`, R.settingsLabel === "Settings", R.settingsLabel);
+				if (who === "in") {
+					const chipOut = want.includes("me");
+					check(`${at}: the friend-request count on ${chipOut ? "your chip, not ☰" : "☰ and your entry in it"}`, chipOut ? R.badge.chip === "1" && R.badge.menu === null && R.badge.label === "Menu" : R.badge.chip === null && R.badge.menu === "1" && R.badge.entry === "1" && R.badge.label === "Menu, 1 friend request", R.badge);
+				}
+				if (SHOTS) await wp.screenshot({ path: `${SHOTS}/row-${who}-${w}.png` });
+			}
+			// The row's own buttons do what their ☰ entries do.
+			await wp.setViewportSize({ width: 1280, height: 800 });
+			await wp.waitForTimeout(250);
+			await wp.locator("[data-nav] .site-end > .site-settings").click();
+			check(`signed ${who}: ⚙ opens the Settings sheet`, await wp.locator("dialog.neon-sheet h2", { hasText: "Settings" }).isVisible({ timeout: TIMEOUT }).catch(() => false));
+			await wp.keyboard.press("Escape");
+			if (who === "out") {
+				await wp.locator("[data-nav] .site-end > .acct-signin").click();
+				check("signed out: Sign in, in the row, opens the sign-in choice", await wp.locator("dialog.neon-sheet").isVisible({ timeout: TIMEOUT }).catch(() => false));
+				await wp.keyboard.press("Escape");
+			} else {
+				await wp.locator("[data-nav] .site-end > .acct-me").click();
+				await wp.waitForFunction(() => document.body.dataset.view === "profile" && document.querySelector('[data-nav][data-page="profile"] .site-end > .acct-me'), null, { timeout: TIMEOUT }).catch(() => {});
+				const lit = await wp.evaluate(() => ({ view: document.body.dataset.view, on: document.querySelector("[data-nav] .site-end > .acct-me")?.classList.contains("is-on") }));
+				check("signed in: your chip opens your profile, and is lit there", lit.view === "profile" && lit.on === true, lit);
+			}
+			// ☰ keeps its keys at any width: Esc closes it, focus back on it.
+			await wp.locator("[data-nav] .site-menu-btn").click();
+			const first = await wp.evaluate(() => document.activeElement?.textContent.trim());
+			await wp.keyboard.press("Escape");
+			check(`signed ${who}, 1280: ☰ opens on its first entry (Add your game), Esc closes it, focus back on ☰`, first === "Add your game" && (await wp.evaluate(() => document.querySelector("[data-nav] .site-menu-list").hidden && document.activeElement === document.querySelector("[data-nav] .site-menu-btn"))), first);
+			await wc.close();
+		}
+	}
+
+	console.log("\nportal: Leaderboards signed out, and Feedback & Suggestions");
+	{
+		await p.goto(site.url("./?page=leaderboards"));
+		const why = p.locator('.view-leaderboards [data-section="signin"]');
+		await why.waitFor({ timeout: TIMEOUT });
+		await why.locator("button", { hasText: "SIGN IN" }).click();
+		check("Leaderboards signed out: says what it is and offers SIGN IN (the sign-in choice)", (await p.locator("dialog.neon-sheet").isVisible()) && /group/i.test(await why.textContent()) && !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+		await p.keyboard.press("Escape");
+
+		// The link: pure, so every case is checked here (lib/feedback-page.js).
+		await p.goto(site.url("./?page=feedback&game=connect4"));
+		await p.locator("[data-go]").waitFor({ timeout: TIMEOUT });
+		const L = await p.evaluate(() => {
+			const f = NeonArcade.feedbackLink;
+			const read = (x) => {
+				const u = new URL(x.url);
+				return { ...x, path: u.pathname, q: Object.fromEntries(u.searchParams) };
+			};
+			const own = NeonArcade.CATALOG.find((g) => g.id === "connect4");
+			const ludo = { id: "lokeshmohanty/ludo", title: "Ludo", repo: "https://github.com/lokeshmohanty/web-games" };
+			const rummy = { id: "lokeshmohanty/rummy", title: "Rummy", repo: "https://github.com/lokeshmohanty/card-games" };
+			const odd = "A & B? #1 = 100% ünï 😀 +";
+			return {
+				platformBug: read(f({ kind: "bug", title: "It froze", body: "Tapped twice.", env: ["Device / browser: X"] })),
+				platformIdea: read(f({ kind: "idea", title: "Dark mode", body: "Please." })),
+				own: read(f({ game: own, kind: "idea", title: "More colours", body: "" })),
+				webIdea: read(f({ game: ludo, kind: "idea", title: "Faster dice", body: "b" })),
+				cardBug: read(f({ game: rummy, kind: "bug", title: "Card vanished", body: "c", env: ["About: Rummy"] })),
+				odd: read(f({ kind: "bug", title: odd, body: odd })),
+				oddRaw: f({ kind: "bug", title: odd, body: odd }).url,
+				long: (() => {
+					const x = f({ kind: "bug", title: "Long", body: "😀ab".repeat(4000), env: ["Device / browser: X"] });
+					let whole = true;
+					try {
+						decodeURIComponent(x.url);
+					} catch {
+						whole = false;
+					}
+					return { ...read(x), len: x.url.length, whole };
+				})(),
+			};
+		});
+		check("Feedback link: the arcade, something broken → an issue on lokeshmohanty/games labelled bug, the device lines at the end", L.platformBug.path === "/lokeshmohanty/games/issues/new" && L.platformBug.q.title === "It froze" && L.platformBug.q.body === "Tapped twice.\n\n---\nDevice / browser: X" && L.platformBug.q.labels === "bug" && L.platformBug.where === "issue", L.platformBug);
+		check("…the arcade, a suggestion → a discussion in Ideas", L.platformIdea.path === "/lokeshmohanty/games/discussions/new" && L.platformIdea.q.category === "ideas" && L.platformIdea.q.title === "Dark mode" && !("labels" in L.platformIdea.q), L.platformIdea);
+		check("…one of the arcade's own games → a discussion in Game feedback, the game named in the title", L.own.path === "/lokeshmohanty/games/discussions/new" && L.own.q.category === "game-feedback" && L.own.q.title === "Connect 4: More colours", L.own);
+		check("…a web-games game's suggestion → an issue on lokeshmohanty/web-games labelled enhancement (no Discussions there)", L.webIdea.path === "/lokeshmohanty/web-games/issues/new" && L.webIdea.q.title === "Suggestion: Ludo: Faster dice" && L.webIdea.q.labels === "enhancement" && L.webIdea.where === "issue", L.webIdea);
+		check("…a card-games game, broken → an issue on lokeshmohanty/card-games", L.cardBug.path === "/lokeshmohanty/card-games/issues/new" && L.cardBug.q.title === "Rummy: Card vanished" && L.cardBug.q.body.endsWith("---\nAbout: Rummy") && L.cardBug.q.labels === "bug", L.cardBug);
+		check("…& ? # = % + and emoji encoded: they come back exactly", L.odd.q.title === "A & B? #1 = 100% ünï 😀 +" && L.odd.q.body === "A & B? #1 = 100% ünï 😀 +" && !L.oddRaw.includes("#") && !L.oddRaw.includes(" ") && (L.oddRaw.match(/&/g) ?? []).length === 2, L.oddRaw);
+		check("…a text too long for one link is cut to fit (under 7000), never mid-emoji, said in the text, the device lines kept", L.long.len <= 7000 && L.long.cut && L.long.whole && L.long.q.body.includes("cut to fit the link") && L.long.q.body.endsWith("Device / browser: X"), { len: L.long.len, cut: L.long.cut, whole: L.long.whole });
+
+		// The page, at 390x844: the game preselected, the template, the link.
+		const before = await p.evaluate(() => ({ about: document.querySelector("[data-about]").value, href: document.querySelector("[data-go]").href, target: document.querySelector("[data-go]").target, rel: document.querySelector("[data-go]").rel }));
+		check("Feedback page: &game=connect4 preselects Connect 4; CONTINUE ON GITHUB opens a new tab (noopener)", before.about === "connect4" && before.href.startsWith("https://github.com/lokeshmohanty/games/discussions/new?category=game-feedback") && before.target === "_blank" && before.rel === "noopener", before);
+		await p.locator(".fb-kind", { hasText: "Something's broken" }).click();
+		await p.locator(".fb-title").fill("Board & pieces");
+		const bug = await p.evaluate(() => ({ text: document.querySelector(".fb-body-input").value, q: Object.fromEntries(new URL(document.querySelector("[data-go]").href).searchParams) }));
+		check("…Something's broken: the template to fill, an issue with the game, device and arcade added", /What happened\?/.test(bug.text) && /What did you expect\?/.test(bug.text) && bug.q.title === "Connect 4: Board & pieces" && bug.q.body.includes(`Device / browser: ${await p.evaluate(() => navigator.userAgent)}`) && bug.q.body.includes("About: Connect 4 (connect4)") && /Arcade: http/.test(bug.q.body), bug);
+		await p.locator(".fb-find").fill("zzzz");
+		const filtered = await p.evaluate(() => [...document.querySelectorAll("[data-about] option")].map((o) => o.value));
+		await p.locator(".fb-find").fill("");
+		await p.locator("[data-about]").selectOption("");
+		const arcade = await p.evaluate(() => new URL(document.querySelector("[data-go]").href).pathname);
+		check("…the game list filters as you type (the arcade always there); the arcade sends it to lokeshmohanty/games", filtered[0] === "" && filtered.length <= 2 && arcade === "/lokeshmohanty/games/issues/new", { filtered, arcade });
+		const floors = await phoneFloors(p, "[data-feedback]", { exempt: [{ sel: ".fb-kind", tap: 12, why: "a radio inside its 44px label: the label is what is tapped" }] });
+		check("…44px taps, 12px text, no sideways scroll at 390x844", floors.measured.taps >= 4 && !floors.taps.length && !floors.text.length && !(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), floors);
+
+		// The game's 💬 sheet links here, the game preselected.
+		await p.goto(site.url("index.html?game=connect4"));
+		await p.locator(".top-feedback").click({ timeout: TIMEOUT });
+		await p.locator("dialog.neon-sheet .fb-github").click({ timeout: TIMEOUT });
+		await p.locator("[data-go]").waitFor({ timeout: TIMEOUT });
+		check("the 💬 sheet's \"Suggest or report on GitHub ↗\" opens Feedback & Suggestions on that game", (await p.locator("[data-about]").inputValue()) === "connect4" && (await p.locator("dialog.neon-sheet").count()) === 0, p.url());
+	}
 
 	console.log("\nportal: the old leaderboard addresses land on the profile (no boards since 2026-11-25)");
 	for (const from of ["./?page=leaderboard", "./?page=leaderboard&game=neon-fission&scope=friends&vs=bots", "leaderboard.html", "leaderboard.html?game=connect4&scope=global"]) {
@@ -1042,9 +1228,12 @@ console.log("\nportal: My Games · All Games");
 	// The first paint: index.html's static frame, before any of the app's
 	// code runs, already lights the tab that will show — and the drawn row
 	// lands exactly on it, with no sub-tab row on either.
-	for (const [storage, want] of [
-		[{}, "all"],
-		[{ "neon.recent": ["connect4"] }, "mine"],
+	// A wide window too (2026-12-11): ⚙ and you come out beside ☰ there, to
+	// its left, so ☰ and the tabs still do not move.
+	for (const [storage, want, width, height] of [
+		[{}, "all", 390, 844],
+		[{ "neon.recent": ["connect4"] }, "mine", 390, 844],
+		[{}, "all", 1280, 800],
 	]) {
 		// Two things ran the app's code past the abort below, so the static
 		// frame was gone when sampled (CI 2026-12-03 to -10, last runs
@@ -1056,7 +1245,7 @@ console.log("\nportal: My Games · All Games");
 		//   pending, and the storage phone() set.
 		// - sw.js, registered by that load, could control this one: page.route
 		//   does not see a request the worker answers. So no worker.
-		const { c, pg: setup } = await phone(storage, { serviceWorkers: "block" });
+		const { c, pg: setup } = await phone(storage, { serviceWorkers: "block", width, height });
 		await setup.close();
 		const pg = await c.newPage();
 		pg.on("pageerror", (e) => check(`no page error (${e.message})`, false));
@@ -1078,6 +1267,8 @@ console.log("\nportal: My Games · All Games");
 					on: document.querySelector(".site-tab.is-on")?.dataset.tab ?? null,
 					current: document.querySelector('.site-tab[aria-current="page"]')?.dataset.tab ?? null,
 					h1: box(document.querySelector("h1")),
+					menu: box(document.querySelector(".site-menu-btn")),
+					trophy: getComputedStyle(document.querySelector('.site-tab[data-tab="leaderboards"] svg')).display !== "none",
 				};
 			});
 		const first = await frame();
@@ -1089,8 +1280,9 @@ console.log("\nportal: My Games · All Games");
 		await pg.waitForFunction(() => !document.querySelector(".boot") && document.querySelector("[data-nav] .site-tab.is-on") && document.querySelector("main h1"), null, { timeout: TIMEOUT }).catch(() => {});
 		const drawn = await frame();
 		const other = want === "mine" ? "all" : "mine";
-		check(`first paint (${want === "mine" ? "a game played" : "a first visit"}): the static frame lights ${want === "mine" ? "My Games" : "All Games"}, as the app does`, first.boot && first.bg[want] === drawn.bg[want] && first.bg[other] === drawn.bg[other] && first.bg[want] !== first.bg[other] && drawn.on === want && first.current === want && drawn.current === want, { first, drawn });
-		check("…the same tabs in the same places, no sub-tab row, and the title does not move", !drawn.boot && first.tabs === drawn.tabs && first.subs === 0 && drawn.subs === 0 && first.h1 === drawn.h1, { first, drawn });
+		const at = width === 390 ? "" : `, ${width}x${height}`;
+		check(`first paint (${want === "mine" ? "a game played" : "a first visit"}${at}): the static frame lights ${want === "mine" ? "My Games" : "All Games"}, as the app does`, first.boot && first.bg[want] === drawn.bg[want] && first.bg[other] === drawn.bg[other] && first.bg[want] !== first.bg[other] && drawn.on === want && first.current === want && drawn.current === want, { first, drawn });
+		check(`…the same tabs in the same places${width === 390 ? " (Leaderboards a trophy)" : " (Leaderboards in words)"}, ☰ where it was, no sub-tab row, and the title does not move`, !drawn.boot && first.tabs === drawn.tabs && first.menu === drawn.menu && first.trophy === drawn.trophy && first.trophy === (width === 390) && first.subs === 0 && drawn.subs === 0 && first.h1 === drawn.h1, { first, drawn });
 		await c.close();
 	}
 
@@ -1304,7 +1496,7 @@ console.log("\nportal: My Games · All Games");
 			});
 			const at = `${width}x${height} ${t === "mine" ? "My Games" : "All Games"}`;
 			check(`${at}: no sideways scroll`, !L.sideways);
-			check(`${at}: My Games · All Games · Community and ☰ in one row, every tab whole (no fade), ${t} lit, no sub-tab row`, L.bar.tabs === "My Games,All Games,Community" && L.bar.whole && !L.bar.fade && L.bar.apart && L.bar.row && L.bar.lit === t && L.bar.current === t && L.bar.subs === 0, L.bar);
+			check(`${at}: My Games · All Games · Community · Leaderboards and ☰ in one row, every tab whole (no fade), ${t} lit, no sub-tab row`, L.bar.tabs === "My Games,All Games,Community,Leaderboards" && L.bar.whole && !L.bar.fade && L.bar.apart && L.bar.row && L.bar.lit === t && L.bar.current === t && L.bar.subs === 0, L.bar);
 			check(`${at}: every tap target 44px tall (START A PARTY, JOIN WITH A CODE, tabs, chips, PLAY SOMETHING…)`, L.targets.length >= 8 && L.targets.every((x) => x.h >= 44), L.targets.filter((x) => x.h < 44));
 			check(`${at}: every line on a card 12px or more`, L.text.length > 0 && L.text.every((x) => x.size >= 12), L.text.filter((x) => x.size < 12));
 			check(`${at}: …and the meta line still on one line`, L.metaLines <= 1, L.metaLines);

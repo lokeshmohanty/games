@@ -7,6 +7,7 @@
 // only the address, so it is drawn again whenever the address does.
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import { currentUrl, currentView } from "../router";
+import "../../lib/group-board.js";
 import "../../lib/profile.js";
 import "./profile.css";
 

@@ -27,6 +27,7 @@ only (2026-12-10, "The group's leaderboard").
 | Presence and pushed invites | Durable Object `UserLive`, one per account | `worker/api/live.js` |
 | Invites as notifications (Web Push): devices, encryption, VAPID; the offer card and the profile switch; the notification and its tap | the room server + D1 `push_subs`; the page; the service worker | `worker/api/push.js`, `worker/api/webpush.js`, `worker/migrations/0006_push.sql`; `lib/push.js`; `sw.js` |
 | Feedback | GitHub Discussions, posted by the arcade's GitHub App | `worker/api/feedback.js` |
+| Feedback & Suggestions (☰; "Suggest or report on GitHub ↗" in the 💬 sheet) | nothing here: a pre-filled new-issue or new-discussion page on the game's own repository, which the player posts themselves (2026-12-11). Suggestions are Discussions only where the repo has them (`lib/feedback-page.js` DISCUSSIONS: this repo, Ideas / Game feedback); web-games, card-games and locale-chess have none (checked 2026-12-11), so theirs are issues labelled enhancement. Bugs are always issues; the text is cut to keep the link under 7000 characters | `lib/feedback-page.js` |
 | Public hourly snapshot (play counts only) | GitHub branch `stats` | `worker/api/snapshot.js` |
 
 Game frames never see any of it: they are sandboxed (docs/platform.md), and the
@@ -452,8 +453,11 @@ it. The group cap (20) holds on join as on create. The group page,
 *Lokesh, 2026-12-10: "the group page should show the leaderboard of the
 games and group players (include only the games and players who have
 participated, with an toggle button to view leaderboard for single player
-games as well)". Contract: `worker/api/social.js` `groupBoard`; page:
-`lib/profile.js` `boardSection`. No migration.*
+games as well)". Contract: `worker/api/social.js` `groupBoard`; drawn by
+`lib/group-board.js` `board` on the group's page and on **Leaderboards**,
+the nav's fourth tab (2026-12-11, `lib/leaderboards.js`: a picker of your
+groups, the last one remembered on the device as `neon.board.group`; with
+no group, make or join one there). No migration.*
 
 The one board since "No boards" (2026-11-25) — an exception Lokesh
 confirmed on 2026-12-10 — and kept casual: only the

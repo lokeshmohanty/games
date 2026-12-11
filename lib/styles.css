@@ -1588,6 +1588,13 @@ canvas {
   margin-top: 10px;
   color: var(--accent);
 }
+/* To the Feedback & Suggestions page: a tap target of its own. */
+.fb-github {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 6px;
+}
 .party-account {
   display: flex;
   flex-direction: column;
@@ -1813,9 +1820,10 @@ canvas {
   cursor: pointer;
 }
 
-/* lib/nav.js: one row, the tabs (My Games · All Games · Community) and
-   the ☰ menu (Add your game, Theme, account, GitHub); Community's sub-tabs
-   (Collections · Contributors) under it. The portal has no sub-tab row:
+/* lib/nav.js: one row, the tabs (My Games · All Games · Community ·
+   Leaderboards) at the left and, at the right, Add your game, Settings,
+   you and GitHub, folded into ☰ one by one as the row narrows (lib/nav.js
+   fit); Community's sub-tabs (Collections · Contributors) under it. The portal has no sub-tab row:
    nothing is held for one. The row's height is held so the static first
    frame (index.html) does not jump when the nav is drawn; on the portal
    that frame draws the same row itself. */
@@ -1829,7 +1837,7 @@ canvas {
 }
 .site-row {
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
   border-bottom: 1px solid var(--rule);
@@ -1838,9 +1846,9 @@ canvas {
    Firefox at 130%, 2026-11-15), they scroll sideways inside it rather than
    run under ☰. (The scroller clips the tab's 1px overlap of the rule.) */
 .site-tabs {
-  grid-column: 2;
+  grid-column: 1;
   display: flex;
-  justify-content: safe center;
+  justify-content: flex-start;
   gap: 4px;
   min-width: 0;
   overflow-x: auto;
@@ -1918,12 +1926,66 @@ html[data-home="all"] .boot .site-tab[data-tab="all"] {
   background: var(--accent);
   border-color: var(--accent);
 }
-.site-menu {
-  grid-column: 3;
-  position: relative;
+/* The right of the row: + Add your game, ⚙, you, GitHub, ☰. Whatever
+   lib/nav.js folded is hidden here and shown in ☰ (and ☰ itself only with
+   something in it). */
+.site-end {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   align-self: center;
   margin-bottom: 4px;
 }
+.site-end [hidden],
+.site-menu-list > [hidden] {
+  display: none !important;
+}
+.site-menu {
+  position: relative;
+}
+.site-out {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 12rem;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.site-out:hover,
+.site-out:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.site-out.is-on {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.site-chip img {
+  width: 26px;
+  height: 26px;
+  margin-left: -8px;
+  border-radius: 50%;
+}
+.site-chip > .site-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+}
+.site-icon-btn,
 .site-menu-btn {
   position: relative;
   display: grid;
@@ -1937,6 +1999,12 @@ html[data-home="all"] .boot .site-tab[data-tab="all"] {
   color: var(--ink-2);
   cursor: pointer;
 }
+.site-icon-btn {
+  box-sizing: border-box;
+  text-decoration: none;
+}
+.site-icon-btn:hover,
+.site-icon-btn:focus-visible,
 .site-menu-btn:hover,
 .site-menu.is-open .site-menu-btn {
   color: var(--accent);
@@ -2019,36 +2087,54 @@ html[data-home="all"] .boot .site-tab[data-tab="all"] {
   border-radius: 0 0 8px 8px;
   color: var(--ink-2);
 }
-/* A phone: the tabs take the row's left, no empty column to balance the ☰. */
+/* A phone: tighter tabs. */
 @media (max-width: 559px) {
-  .site-row {
-    grid-template-columns: 1fr 44px;
-  }
   .site-tabs {
-    grid-column: 1;
-    justify-content: flex-start;
     gap: 2px;
-  }
-  .site-menu {
-    grid-column: 2;
   }
   .site-tab {
     padding: 0 9px;
   }
 }
+/* Leaderboards, short: its trophy, the name kept for screen readers. A
+   container query (in em, like the rest), not lib/nav.js's measuring, so
+   index.html's static first frame draws the same with no script. */
+.site-tab-icon {
+  display: none;
+}
+.site-tab[data-tab="leaderboards"] {
+  position: relative;
+}
+@container site-row (max-width: 31em) {
+  .site-tab-icon {
+    display: block;
+  }
+  /* Held inside its tab (relative, below), so the strip clips it: loose,
+     it would widen the page at a large text size. */
+  .site-tab-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 /* Narrower still, or the phone's text larger (Firefox for Android scales
-   it): tighter tabs, so all three stay whole. Measured in em of the row, so
-   a larger text size tightens them sooner (320px at 100%, 354 and 390 at
-   130%: test-portal). Past that the strip scrolls, with a fade (above). */
+   it): tighter tabs, so all four stay whole beside ☰. Measured in em of
+   the row, so a larger text size tightens them sooner (390px and under at
+   100%: test-portal). Past that the strip scrolls, with a fade (above). */
 .site-row {
   container: site-row / inline-size;
 }
-@container site-row (max-width: 20em) {
+@container site-row (max-width: 23em) {
   .site-tab {
     padding: 0 5px;
   }
 }
-@container site-row (max-width: 18.5em) {
+@container site-row (max-width: 20.5em) {
   .site-tabs {
     gap: 0;
   }
@@ -2057,9 +2143,16 @@ html[data-home="all"] .boot .site-tab[data-tab="all"] {
     font-size: 0.85rem;
   }
 }
-@container site-row (max-width: 16em) {
+@container site-row (max-width: 18.5em) {
   .site-tab {
     font-size: 0.8rem;
+  }
+}
+/* A small phone with its text larger still (354 wide at 130%). */
+@container site-row (max-width: 16em) {
+  .site-tab {
+    padding: 0 1px;
+    font-size: 0.75rem;
   }
 }
 
