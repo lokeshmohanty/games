@@ -216,3 +216,68 @@ jobs:
             echo "::error::a suite skipped (above): wrangler did not start"
             exit 1
           fi
+
+  # The suites that matter most on a phone, in the other two engines: WebKit
+  # as an iPhone 15 (Safari's engine) and Firefox (docs/development.md
+  # "Engines"). Beside the shards, each its own runner. Playwright's own
+  # browsers, cached per Playwright version and engine; their system
+  # libraries come from apt each run (--with-deps). `just test-engine <e>`
+  # runs the same locally.
+  engine:
+    needs: [static, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+    name: ${{ matrix.engine }}
+    env:
+      NEON_BROWSER: ${{ matrix.engine }}
+      NEON_DIST: dist-engine
+      NEON_PORT_OFFSET: "600"
+      NEON_BUILT: "1"
+      # A Firefox that does not start is a failure here, not a skip.
+      NEON_FIREFOX: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install just
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/just.tgz" https://github.com/casey/just/releases/download/1.58.0/just-1.58.0-x86_64-unknown-linux-musl.tar.gz
+          echo "4a5cc2f53e6f0f8c59092a6cc38291eb729d46a7dd95d3ae582008881b84931d  $RUNNER_TEMP/just.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin" && tar -xzf "$RUNNER_TEMP/just.tgz" -C "$RUNNER_TEMP/bin" just
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Install pnpm
+        run: npm install -g pnpm@12.9.0
+      - name: Install the shell's dependencies
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+      - name: Playwright's version
+        id: pw
+        run: echo "version=$(node -p 'require("./node_modules/playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Restore the browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ matrix.engine }}-${{ steps.pw.outputs.version }}
+      # apt can hang (2026-12-08): each try is held to 6 minutes, three tries.
+      - name: Install ${{ matrix.engine }} and its system libraries
+        run: |
+          ok=
+          for try in 1 2 3; do
+            timeout 360 node_modules/.bin/playwright install --with-deps ${{ matrix.engine }} && { ok=1; break; }
+            echo "try $try did not finish"; sleep 5
+          done
+          [ -n "$ok" ]
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: ${{ env.NEON_DIST }}
+      - name: just test-engine ${{ matrix.engine }}
+        run: just test-engine ${{ matrix.engine }}

@@ -16,6 +16,15 @@ separate `TODO.md`.*
 
 ## Now (2026-12-11)
 
+**Every input method has a test; Neon Bid's ruler; WebKit and Firefox
+lanes (branch `inputs`).** Lokesh, 2026-12-11. The ruler jumped back to its
+old value on release in Firefox (the panel was rebuilt inside the ruler's
+pointerup; fixed). His report was from Android Chrome, which was **not
+reproduced**: VERIFY on his phone. The inventory is docs/inputs.md, the
+checks are `just test-inputs` (shard 5), and the lanes are `just test-engine
+webkit|firefox` (CI jobs `webkit` and `firefox`; test-inputs and test-taps).
+test-portal and test-pwa are not in the lanes yet: docs/development.md
+"Engines" says why.
 **Error reports, recovery screen, away status (branch `resilience`).**
 Lokesh, 2026-12-11. Reports: POST /api/errors into D1 `kv` (ring of 500,
 30 days; no migration), `just errors` to read, Settings "Send error

@@ -3,10 +3,10 @@
 // the Contributors and Collections pages and the add-your-game guide, at
 // 390x844 (and Lokesh's phone, 354x696).
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { PHONE_SIZES, communityHas, passTable, phoneFloors, serve, settled } from "./serve.mjs";
 import { portalFilter } from "./check-game-filter.mjs";
-import { launchFirefox, loadPlaywright } from "./playwright.mjs";
+import { ENGINE, engineSkip, launchEngine, launchFirefox, loadPlaywright } from "./playwright.mjs";
 
 const TIMEOUT = 20_000;
 let failures = 0;
@@ -15,12 +15,21 @@ const check = (label, ok, detail = "") => {
 	if (!ok) failures++;
 };
 const pw = loadPlaywright();
-const chrome = [process.env.CHROME, "/run/current-system/sw/bin/google-chrome-stable", "/run/current-system/sw/bin/chromium", "/usr/bin/google-chrome"].filter(Boolean).find(existsSync);
+/**
+ * A page error fails the run. WebKit also reports a cross-origin fetch that
+ * failed ("… due to access control checks") as one, though the page caught
+ * it (lib/account.js's stats summary, when GitHub is out of reach): said,
+ * not failed, there.
+ */
+const pageErr = (e) => {
+	if (ENGINE === "webkit" && /due to access control checks\.?$/.test(e.message)) return console.log(`  note webkit: a failed cross-origin fetch the page caught (${e.message.slice(0, 90)})`);
+	check(`no page error (${e.message})`, false);
+};
 const site = await serve(8740);
-const browser = await pw.chromium.launch({ executablePath: chrome, args: ["--no-sandbox"] });
+const browser = await launchEngine(pw);
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const p = await ctx.newPage();
-p.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+p.on("pageerror", pageErr);
 // The search's results: one grid in place of the home screen's sections.
 // All Games, by its address: once a game is played, ./ opens on My Games.
 const ALL = "index.html?page=games&tab=all";
@@ -189,7 +198,7 @@ try {
 		const jp = await jc.newPage();
 		let native = 0;
 		jp.on("dialog", (d) => (native++, d.dismiss().catch(() => {})));
-		jp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		jp.on("pageerror", pageErr);
 		await jp.goto(site.url("index.html?mockroom=1"));
 		await jp.locator(".join-code-btn").waitFor({ timeout: TIMEOUT });
 		await jp.evaluate(() => (window.__samePage = true));
@@ -202,7 +211,7 @@ try {
 			const d = document.querySelector("dialog.join-code");
 			const f = document.querySelector("#join-code-field");
 			const r = d.getBoundingClientRect();
-			return { modal: d.matches(":modal"), focus: document.activeElement === f, inputmode: f.inputMode, auto: f.autocomplete, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, label: f.labels?.[0]?.textContent ?? "" };
+			return { modal: d.matches(":modal"), focus: document.activeElement === f, inputmode: f.inputMode, auto: f.getAttribute("autocomplete"), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, label: f.labels?.[0]?.textContent ?? "" };
 		});
 		const at = `${w}x${h}`;
 		check(`${at}: JOIN WITH A CODE opens an in-page dialog (modal, on screen), the field focused, a number keypad (inputmode numeric, one-time-code)`, look.modal && look.focus && look.inputmode === "numeric" && look.auto === "one-time-code" && look.inside && /six-digit/.test(look.label), look);
@@ -297,7 +306,7 @@ try {
 			const sc = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
 			await sc.route("**/api/stats/summary", (r) => r.abort());
 			const sp = await sc.newPage();
-			sp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+			sp.on("pageerror", pageErr);
 			await sp.goto(site.url("index.html?mockroom=1"));
 			await sp.locator(".join-code-btn").waitFor({ timeout: TIMEOUT });
 			await sp.evaluate((ms) => {
@@ -590,21 +599,23 @@ try {
 		// A swipe up the page, starting on a card: the page scrolls, and no
 		// game opens. Real touch events (CDP), as a finger sends them. (All
 		// Games' sections are grids that scroll with the page, 2026-12-08.)
-		await tp.evaluate(() => scrollTo(0, 0));
-		const box = await tcard.boundingBox();
-		const cdp = await touch.newCDPSession(tp);
-		const x = box.x + box.width / 2;
-		let y = Math.min(box.y + box.height - 10, h - 20);
-		await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-		for (let i = 0; i < 10; i++) {
-			y -= 18;
-			await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
-			await tp.waitForTimeout(16);
+		if (!engineSkip(["webkit", "firefox"], `${at}: a swipe up the page that starts on a card`, "a real touch drag is CDP, Chromium only")) {
+			await tp.evaluate(() => scrollTo(0, 0));
+			const box = await tcard.boundingBox();
+			const cdp = await touch.newCDPSession(tp);
+			const x = box.x + box.width / 2;
+			let y = Math.min(box.y + box.height - 10, h - 20);
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+			for (let i = 0; i < 10; i++) {
+				y -= 18;
+				await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+				await tp.waitForTimeout(16);
+			}
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await tp.waitForTimeout(600);
+			const swiped = { y: await tp.evaluate(() => scrollY), url: tp.url(), view: await tp.evaluate(() => document.body.dataset.view) };
+			check(`${at}: a swipe that starts on a card scrolls the page and opens nothing`, swiped.y > 0 && swiped.view === "portal" && new URL(swiped.url).searchParams.get("tab") === "all", swiped);
 		}
-		await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-		await tp.waitForTimeout(600);
-		const swiped = { y: await tp.evaluate(() => scrollY), url: tp.url(), view: await tp.evaluate(() => document.body.dataset.view) };
-		check(`${at}: a swipe that starts on a card scrolls the page and opens nothing`, swiped.y > 0 && swiped.view === "portal" && new URL(swiped.url).searchParams.get("tab") === "all", swiped);
 		// The same for a click that ends a scroll: the page moved under the
 		// pointer between its down and its click (a slow swipe a browser
 		// still reports as a click).
@@ -702,7 +713,7 @@ try {
 		});
 		await slow.route("**/summary.json", (r) => r.abort());
 		const sp = await slow.newPage();
-		sp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		sp.on("pageerror", pageErr);
 		await sp.goto(site.url(ALL));
 		await sp.locator('[data-section="popular"] .game-card').first().waitFor({ timeout: TIMEOUT });
 		const row = sp.locator('[data-section="popular"] .section-row');
@@ -827,7 +838,7 @@ try {
 		await cc.addInitScript(() => localStorage.setItem("neon.rs", "http://127.0.0.1:9"));
 		await cc.route("**/api/stats/summary", (r) => r.abort());
 		const cp = await cc.newPage();
-		cp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		cp.on("pageerror", pageErr);
 		const SEEN_DAY = "2026-12-09";
 		await cp.goto(site.url("./?page=contribute"));
 		await cp.evaluate((d) => {
@@ -1217,7 +1228,7 @@ try {
 			});
 			await wc.route("**/api/stats/summary", (r) => r.abort());
 			const wp = await wc.newPage();
-			wp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+			wp.on("pageerror", pageErr);
 			await wp.goto(site.url(ALL));
 			await wp.locator("[data-nav] .site-menu-list").waitFor({ state: "attached", timeout: TIMEOUT });
 			if (who === "in") {
@@ -1536,7 +1547,7 @@ console.log("\nportal: My Games · All Games");
 		await c.route("**/api/stats/summary", counts ?? ((r) => r.abort()));
 		await c.route("**/summary.json", (r) => r.abort());
 		const pg = await c.newPage();
-		pg.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		pg.on("pageerror", pageErr);
 		await pg.goto(site.url("?page=contribute"));
 		await pg.evaluate((s) => {
 			for (const [k, v] of Object.entries(s)) localStorage.setItem(k, JSON.stringify(v));
@@ -1591,7 +1602,7 @@ console.log("\nportal: My Games · All Games");
 		const { c, pg: setup } = await phone(storage, { serviceWorkers: "block", width, height });
 		await setup.close();
 		const pg = await c.newPage();
-		pg.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		pg.on("pageerror", pageErr);
 		// The app's code held back on purpose: not a failed start for
 		// index.html's boot watch to recover from (docs/spa.md).
 		await pg.addInitScript(() => {
@@ -2102,48 +2113,50 @@ console.log("\nportal: My Games · All Games");
 	// fetched once and shared (lib/portal.js clip). Measured with the HTTP
 	// cache off, as on Lokesh's phone, where each card fetched it again
 	// (neon-bid.webm three times, 2026-11-15); the cache did not save it either.
-	const cp = await ctx.newPage();
-	const cdp = await ctx.newCDPSession(cp);
-	await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-	const clipRequests = {};
-	cp.on("request", (r) => {
-		const url = r.url();
-		if (!url.startsWith("blob:") && /\.(webm|mp4)$/.test(new URL(url).pathname)) clipRequests[new URL(url).pathname] = (clipRequests[new URL(url).pathname] ?? 0) + 1;
-	});
-	await cp.goto(site.url(ALL));
-	await cp.waitForSelector(".game-card:visible");
-	await cp.evaluate(() => NeonArcade.catalogs);
-	// A clip plays (not paused) from play(), before its fetch and decode
-	// have landed: until every playing one has a frame to show.
-	const firstScreen = await settled(
-		() =>
-			cp.evaluate(() =>
-				[...document.querySelectorAll("video.card-preview")]
-					.filter((v) => !v.paused)
-					.map((v) => ({ game: v.closest(".game-card").dataset.game, src: v.currentSrc, poster: !!v.poster, ready: v.readyState })),
-			),
-		(vs) => vs.length > 0 && vs.every((v) => v.poster && v.src.startsWith("blob:") && v.ready >= 2),
-		15_000,
-	);
-	check("at 390x844 the first screen plays its previews, over their posters", firstScreen.length > 0 && firstScreen.every((v) => v.poster && v.src.startsWith("blob:") && v.ready >= 2), firstScreen);
-	await cp.evaluate(async () => {
-		for (const c of document.querySelectorAll(".game-card")) {
-			c.scrollIntoView();
-			await new Promise((r) => setTimeout(r, 80));
-		}
-	});
-	await cp.waitForTimeout(1500);
-	const twice = Object.entries(clipRequests).filter(([, n]) => n > 1);
-	const shared = await cp.evaluate(() => {
-		const by = {};
-		for (const v of document.querySelectorAll("video.card-preview[src]")) (by[v.closest(".game-card").dataset.game] ??= new Set()).add(v.getAttribute("src"));
-		const cards = (id) => document.querySelectorAll(`.game-card[data-game="${CSS.escape(id)}"] video.card-preview[src]`).length;
-		return Object.entries(by).filter(([id]) => cards(id) > 1).map(([id, srcs]) => [id, cards(id), srcs.size]);
-	});
-	check("every card scrolled past: each clip fetched once, however many sections show its game", Object.keys(clipRequests).length >= 5 && !twice.length, { fetched: Object.keys(clipRequests).length, twice });
-	// All Games shows each game once now (2026-12-08); any shown twice still shares one copy.
-	check("…and a game shown more than once plays one shared copy", shared.every(([, , srcs]) => srcs === 1), shared);
-	await cp.close();
+	if (!engineSkip(["webkit", "firefox"], "one fetch per preview clip", "it turns the HTTP cache off with CDP (Network.setCacheDisabled), Chromium only")) {
+		const cp = await ctx.newPage();
+		const cdp = await ctx.newCDPSession(cp);
+		await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+		const clipRequests = {};
+		cp.on("request", (r) => {
+			const url = r.url();
+			if (!url.startsWith("blob:") && /\.(webm|mp4)$/.test(new URL(url).pathname)) clipRequests[new URL(url).pathname] = (clipRequests[new URL(url).pathname] ?? 0) + 1;
+		});
+		await cp.goto(site.url(ALL));
+		await cp.waitForSelector(".game-card:visible");
+		await cp.evaluate(() => NeonArcade.catalogs);
+		// A clip plays (not paused) from play(), before its fetch and decode
+		// have landed: until every playing one has a frame to show.
+		const firstScreen = await settled(
+			() =>
+				cp.evaluate(() =>
+					[...document.querySelectorAll("video.card-preview")]
+						.filter((v) => !v.paused)
+						.map((v) => ({ game: v.closest(".game-card").dataset.game, src: v.currentSrc, poster: !!v.poster, ready: v.readyState })),
+				),
+			(vs) => vs.length > 0 && vs.every((v) => v.poster && v.src.startsWith("blob:") && v.ready >= 2),
+			15_000,
+		);
+		check("at 390x844 the first screen plays its previews, over their posters", firstScreen.length > 0 && firstScreen.every((v) => v.poster && v.src.startsWith("blob:") && v.ready >= 2), firstScreen);
+		await cp.evaluate(async () => {
+			for (const c of document.querySelectorAll(".game-card")) {
+				c.scrollIntoView();
+				await new Promise((r) => setTimeout(r, 80));
+			}
+		});
+		await cp.waitForTimeout(1500);
+		const twice = Object.entries(clipRequests).filter(([, n]) => n > 1);
+		const shared = await cp.evaluate(() => {
+			const by = {};
+			for (const v of document.querySelectorAll("video.card-preview[src]")) (by[v.closest(".game-card").dataset.game] ??= new Set()).add(v.getAttribute("src"));
+			const cards = (id) => document.querySelectorAll(`.game-card[data-game="${CSS.escape(id)}"] video.card-preview[src]`).length;
+			return Object.entries(by).filter(([id]) => cards(id) > 1).map(([id, srcs]) => [id, cards(id), srcs.size]);
+		});
+		check("every card scrolled past: each clip fetched once, however many sections show its game", Object.keys(clipRequests).length >= 5 && !twice.length, { fetched: Object.keys(clipRequests).length, twice });
+		// All Games shows each game once now (2026-12-08); any shown twice still shares one copy.
+		check("…and a game shown more than once plays one shared copy", shared.every(([, , srcs]) => srcs === 1), shared);
+		await cp.close();
+	}
 
 	// ------------------------------------------------- one tap, against bots
 	//

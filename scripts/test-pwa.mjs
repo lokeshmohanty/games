@@ -25,7 +25,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORT_OFFSET, SITE_DIR, gameFrame, spawnServer } from "./serve.mjs";
-import { loadPlaywright } from "./playwright.mjs";
+import { engineSkip, launchEngine, loadPlaywright } from "./playwright.mjs";
 
 // NEON_PORT_OFFSET moves it, as every suite's (scripts/serve.mjs), so two runs
 // on one machine do not share a server.
@@ -54,7 +54,8 @@ const check = (label, ok, detail = "") => {
 	if (!ok) failures++;
 };
 
-const { chromium } = loadPlaywright();
+const pw = loadPlaywright();
+const { chromium } = pw;
 
 // A copy of the site, served, so a test can stage a new deploy by changing
 // real files in it — exactly what a deploy does — without touching the repo.
@@ -73,7 +74,12 @@ const cleanup = () => {
 };
 process.on("exit", cleanup);
 
-const browser = await chromium.launch({ executablePath: chromePath(), args: ["--no-sandbox"] });
+// The whole suite is the service worker's (offline, updates, install), and
+// Playwright drives service workers in Chromium only (its docs: "Service
+// workers are only supported on Chromium-based browsers"; WebKit's page went
+// away and Firefox's offline loads failed with NS_ERROR_OFFLINE, 2026-12-11).
+if (engineSkip(["webkit", "firefox"], "test-pwa", "Playwright supports service workers in Chromium only")) process.exit(0);
+const browser = await launchEngine(pw);
 // A phone, because that is where an installed app earns its keep.
 const ctx = await browser.newContext({
 	viewport: { width: 390, height: 844 },

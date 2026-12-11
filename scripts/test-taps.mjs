@@ -23,11 +23,9 @@
  * is a ninth of a 330px board on that phone, and the reason it is still
  * usable (select, then a larger number pad) is the exemption's text.
  */
-import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { homedir } from "node:os";
 import { communityHas, registryLists, gameScope, phoneFloors, phoneSizes, readyToClick, serve, settled } from "./serve.mjs";
-import { loadPlaywright } from "./playwright.mjs";
+import { ENGINE, engineSkip, launchEngine, loadPlaywright } from "./playwright.mjs";
 
 const TIMEOUT = 30_000;
 const VERBOSE = !!process.env.NEON_TAPS_VERBOSE;
@@ -68,16 +66,9 @@ const EXEMPT = {
 	"neon-bid": [],
 };
 
-const chrome = [process.env.CHROME, "/run/current-system/sw/bin/google-chrome-stable", "/run/current-system/sw/bin/chromium", join(homedir(), ".nix-profile", "bin", "google-chrome-stable"), "/usr/bin/google-chrome"]
-	.filter(Boolean)
-	.find(existsSync);
-if (!chrome) {
-	console.error("error: no system Chrome found; set CHROME=/path/to/chrome");
-	process.exit(1);
-}
-const { chromium } = loadPlaywright();
+const pw = loadPlaywright();
 const site = await serve(8749);
-const browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+const browser = await launchEngine(pw, { args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
 
 // The platform's own games are addressed by their bare id; a community game by owner/id.
 const PLATFORM = new Set(["neon-fission", "neon-bid"]);
@@ -147,6 +138,7 @@ async function keepOnPhone(page, id, value) {
  * context, closed after: the solo play goes on in `page`.
  */
 async function friendsSetup(page, id, { min }) {
+	if (engineSkip(["webkit"], `${id}: ${"two phones joined by invite (WebRTC between two pages)"}`, "flaky in Playwright's WebKit on CI: every invite timed out on one run (2026-12-11) and passed on the run before")) return;
 	const ctx = await phone();
 	const host = watch(await ctx.newPage());
 	const guest = watch(await ctx.newPage());
@@ -741,6 +733,7 @@ const GAMES = {
 
 	/** Two people (no bots): drawing and guessing, the reveal, game over — both phones. */
 	async "draw-guess"(host) {
+		if (engineSkip(["webkit"], "draw-guess: two phones joined by invite (WebRTC between two pages)", "flaky in Playwright's WebKit on CI: every invite timed out on one run (2026-12-11) and passed on the run before")) return;
 		const guest = watch(await host.context().newPage());
 		await host.goto(site.url("?game=lokeshmohanty%2Fdraw-guess&fresh=1"));
 		await host.locator("button", { hasText: "MULTI-PLAYER" }).first().click();

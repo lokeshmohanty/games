@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-11", "game": "neon-bid", "kind": "fixed", "text": "**The ruler** for your bid could jump back to where it started as you let go of it. It now keeps the bid you slid to." },
 	{ "date": "2026-12-11", "game": null, "kind": "new", "text": "**Away**: your friends list now shows a friend as away (a dimmed dot) when they have the arcade open but haven't touched it for 5 minutes, or it has been in the background that long. Someone playing or watching a game is never away. They're back to online the moment they use it again, and you can still invite them." },
 	{ "date": "2026-12-11", "game": null, "kind": "fixed", "text": "If the arcade ever fails to load, you now get a screen saying so with a **RELOAD** button instead of a blank page, and it first tries to fix itself once by fetching a fresh copy. Offline, your saved copy is left alone." },
 	{ "date": "2026-12-11", "game": null, "kind": "new", "text": "**Send error reports** in Settings (on unless you turn it off): when something breaks, the arcade tells us what went wrong, with no name, no account and nothing you typed, so it can be fixed." },
