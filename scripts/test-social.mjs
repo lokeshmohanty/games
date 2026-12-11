@@ -591,6 +591,10 @@ try {
 		await lee.p.goto(page("?page=leaderboards"));
 		const tab = lee.p.locator('[data-nav] .site-tab[data-tab="leaderboards"]');
 		await tab.waitFor({ timeout: TIMEOUT });
+		// Measured once laid out: while the view's chunk lands the row can
+		// be in the page with no box yet (h 0 — seen 2026-12-11 after the
+		// group-invite and shortcuts merges, never at rest).
+		await tab.evaluate((a) => new Promise((ok) => { const t0 = Date.now(); (function f() { if (a.getBoundingClientRect().height > 0 || Date.now() - t0 > 5000) ok(); else requestAnimationFrame(f); })(); }));
 		const short = await tab.evaluate((a) => ({ icon: getComputedStyle(a.querySelector("svg")).display !== "none", label: a.querySelector(".site-tab-label").getBoundingClientRect().width <= 1, name: a.getAttribute("aria-label"), lit: a.classList.contains("is-on") && a.getAttribute("aria-current") === "page", h: a.getBoundingClientRect().height }));
 		check("390x844: the tab is a trophy named Leaderboards, lit, 44px", short.icon && short.label && short.name === "Leaderboards" && short.lit && short.h >= 44, short);
 		const start = lee.p.locator('[data-section="start"]');
