@@ -321,15 +321,20 @@ self.addEventListener("fetch", (event) => {
 	event.respondWith(isAsset(url) ? cacheFirst(request) : DEV ? networkFirst(request) : snapshot(request, event));
 });
 
-// ------------------------------------------------- party invites, pushed
+// ------------------------------------------------- invites, pushed
 //
 // Opt-in per device (lib/push.js): an invite a friend sent while no arcade
 // page of ours was open arrives here, encrypted end to end from the room
 // server (worker/api/push.js). Every push shows a notification — Chrome
 // requires that of a subscription made with userVisibleOnly — even one whose
-// payload cannot be read. Tapping it focuses an open arcade page and has it
-// show the invite (JOIN / NOT NOW, lib/account.js), or opens one at
-// `./?invite=<sender>`, which shows the invites waiting on the server.
+// payload cannot be read. A party invite: tapping it focuses an open arcade
+// page and has it show the invite (JOIN / NOT NOW, lib/account.js), or opens
+// one at `./?invite=<sender>`, which shows the invites waiting on the server.
+// A group invitation (`t: "group"`, 2026-12-11): tapping it focuses an open
+// page and has it show that invitation (ACCEPT / DECLINE, lib/account-ui.js),
+// or opens the profile, whose Friends list has it at the top.
+
+const said = (x, max) => (typeof x === "string" && x.trim() ? x.trim().slice(0, max) : "");
 
 self.addEventListener("push", (event) => {
 	let msg = {};
@@ -337,8 +342,23 @@ self.addEventListener("push", (event) => {
 		msg = event.data?.json() ?? {};
 	} catch {}
 	const from = typeof msg.from?.id === "string" ? msg.from.id : null;
-	const name = typeof msg.from?.name === "string" && msg.from.name.trim() ? msg.from.name.trim().slice(0, 40) : "A friend";
-	const game = typeof msg.game === "string" && msg.game.trim() ? msg.game.trim().slice(0, 60) : "";
+	const name = said(msg.from?.name, 40) || "A friend";
+	const group = msg.t === "group" && typeof msg.group?.id === "string" ? msg.group.id : null;
+	if (group) {
+		const gname = said(msg.group.name, 40);
+		event.waitUntil(
+			self.registration.showNotification(`${name} invited you to ${gname || "a group"}`, {
+				body: "Tap to answer.",
+				// One notification per group: a newer invitation to it replaces it.
+				tag: `group:${group}`,
+				renotify: true,
+				icon: "./assets/icon-192.png",
+				data: { t: "group", group },
+			}),
+		);
+		return;
+	}
+	const game = said(msg.game, 60);
 	event.waitUntil(
 		self.registration.showNotification(`${name} invited you to a party`, {
 			body: game || "Tap to see the invite.",
@@ -358,14 +378,16 @@ self.addEventListener("notificationclick", (event) => {
 
 /** Focus an arcade page and have it show the invite; open one if none is. */
 async function openInvite(data) {
+	const group = data.t === "group" && typeof data.group === "string" ? data.group : null;
 	const from = typeof data.from === "string" ? data.from : null;
-	const url = new URL(`./${from ? `?invite=${encodeURIComponent(from)}` : ""}`, self.registration.scope).href;
+	const path = group ? "./?page=profile" : `./${from ? `?invite=${encodeURIComponent(from)}` : ""}`;
+	const url = new URL(path, self.registration.scope).href;
 	const pages = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter(
 		(c) => c.frameType !== "nested" && c.url.startsWith(self.registration.scope),
 	);
 	const page = pages.find((c) => c.focused) ?? pages[0];
 	if (page) {
-		page.postMessage({ t: "neon-invite", from });
+		page.postMessage(group ? { t: "neon-group-invite", group } : { t: "neon-invite", from });
 		try {
 			await page.focus();
 		} catch {}

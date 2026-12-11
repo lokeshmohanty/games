@@ -1,6 +1,7 @@
-// worker/api/push.js — party invites as notifications, when the arcade is
-// closed (Web Push; Lokesh, 2026-11-15 and 2026-11-18). Opt-in per device,
-// party invites only: no friend requests, no reminders, nothing else.
+// worker/api/push.js — party invites and group invitations as
+// notifications, when the arcade is closed (Web Push; Lokesh, 2026-11-15,
+// 2026-11-18, and for group invitations 2026-12-11). Opt-in per device,
+// invites only: no friend requests, no reminders, nothing else.
 //
 //   GET    /api/push   { key }: the VAPID public key a page subscribes with,
 //                      or null while the server has none (nothing is offered)
@@ -22,7 +23,10 @@
 // of their devices, after the
 // sender has been answered (ctx.waitUntil), so the answer is the same
 // `{ invited: true }` whether anything was pushed (D16). Mutes, blocks and
-// every invite limit apply before this is reached. A 404 or 410 from the push
+// every invite limit apply before this is reached. A group invitation
+// (social.js inviteToGroup) that is kept — not "pending", "member" or a quiet
+// one — goes the same way to each invited friend with no page in view
+// (pushGroupInvite). A 404 or 410 from the push
 // service deletes the device's row; so does an endpoint no longer allowed.
 //
 // Table push_subs (0006). The export lists a player's devices by push
@@ -91,8 +95,38 @@ export async function unsubscribe(env, request) {
 	return { on: false };
 }
 
-/** A Topic header (≤ 32 base64url characters): a newer invite from the same sender replaces one not yet delivered. */
-const topicOf = (sender) => `inv${String(sender).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 29)}`;
+/** A Topic header (≤ 32 base64url characters): a newer message with the same topic replaces one not yet delivered. */
+const topicOf = (prefix, id) => `${prefix}${String(id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32 - prefix.length)}`;
+
+/**
+ * The devices of `account` that can be sent to, newest first (at most
+ * PUSH_DEVICES_MAX). Rows made with an older VAPID key go now: the push
+ * service would refuse them (403, not 410); their pages subscribe again on
+ * their next visit.
+ */
+async function devicesOf(env, account, fp) {
+	const rows = (await env.DB.prepare("SELECT endpoint, p256dh, auth, vapid FROM push_subs WHERE account = ? ORDER BY at DESC").bind(account).all()).results ?? [];
+	if (rows.some((s) => s.vapid !== fp)) await env.DB.prepare("DELETE FROM push_subs WHERE account = ? AND vapid != ?").bind(account, fp).run();
+	return rows.filter((s) => s.vapid === fp).slice(0, devicesMax(env));
+}
+
+/** `text` to each of `subs` (devices of `account`): how many a push service accepted. */
+async function sendAll(env, account, subs, text, opts) {
+	let sent = 0;
+	await Promise.all(
+		subs.map(async (s) => {
+			try {
+				const r = await sendPush(env, s, text, opts);
+				if (r.gone) await env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND account = ?").bind(s.endpoint, account).run();
+				else if (r.status >= 200 && r.status < 300) sent++;
+				else console.error("push", r.status, new URL(s.endpoint).host);
+			} catch (err) {
+				console.error("push", err);
+			}
+		}),
+	);
+	return sent;
+}
 
 /**
  * The invite `msg` to every device of `account`. Never throws: it runs after
@@ -101,28 +135,45 @@ const topicOf = (sender) => `inv${String(sender).replace(/[^A-Za-z0-9_-]/g, "").
 export async function pushInvite(env, account, msg, { ttlMs, loopback = false } = {}) {
 	if (!vapidReady(env)) return 0;
 	try {
-		const fp = await vapidFingerprint(env);
-		const rows = (await env.DB.prepare("SELECT endpoint, p256dh, auth, vapid FROM push_subs WHERE account = ? ORDER BY at DESC").bind(account).all()).results ?? [];
-		// Made with an older VAPID key: the push service would refuse them (403,
-		// not 410), so they go now; their pages subscribe again on their next visit.
-		if (rows.some((s) => s.vapid !== fp)) await env.DB.prepare("DELETE FROM push_subs WHERE account = ? AND vapid != ?").bind(account, fp).run();
-		const subs = rows.filter((s) => s.vapid === fp).slice(0, devicesMax(env));
+		const subs = await devicesOf(env, account, await vapidFingerprint(env));
 		if (!subs.length) return 0;
-		const text = JSON.stringify(msg);
-		let sent = 0;
-		await Promise.all(
-			subs.map(async (s) => {
-				try {
-					const r = await sendPush(env, s, text, { ttl: ttlMs / 1000, topic: topicOf(msg.from?.id), loopback });
-					if (r.gone) await env.DB.prepare("DELETE FROM push_subs WHERE endpoint = ? AND account = ?").bind(s.endpoint, account).run();
-					else if (r.status >= 200 && r.status < 300) sent++;
-					else console.error("push", r.status, new URL(s.endpoint).host);
-				} catch (err) {
-					console.error("push", err);
+		return await sendAll(env, account, subs, JSON.stringify(msg), { ttl: ttlMs / 1000, topic: topicOf("inv", msg.from?.id), loopback });
+	} catch (err) {
+		console.error("push", err);
+		return 0;
+	}
+}
+
+/**
+ * A group invitation `msg` (social.js inviteToGroup) to the devices of each
+ * of `accounts` — at most PUSH_DEVICES_MAX devices in all, one call being one
+ * Worker invocation's CPU (above): each person's newest device first, then
+ * their second, and so on. Someone past that still has the invitation in the
+ * arcade (the profile, ☰). Topic per group, so it never replaces a party
+ * invite; urgency normal, as an invitation is not a party about to start.
+ * Never throws.
+ */
+export async function pushGroupInvite(env, accounts, msg, { ttlMs, loopback = false } = {}) {
+	if (!vapidReady(env) || !accounts.length) return 0;
+	try {
+		const fp = await vapidFingerprint(env);
+		const lists = await Promise.all(accounts.map((a) => devicesOf(env, a, fp)));
+		const picked = accounts.map(() => []);
+		for (let round = 0, left = devicesMax(env); left > 0; round++) {
+			let any = false;
+			lists.forEach((subs, i) => {
+				if (left > 0 && subs[round]) {
+					picked[i].push(subs[round]);
+					left--;
+					any = true;
 				}
-			}),
-		);
-		return sent;
+			});
+			if (!any) break;
+		}
+		const text = JSON.stringify(msg);
+		const opts = { ttl: ttlMs / 1000, topic: topicOf("gi", msg.group?.id), urgency: "normal", loopback };
+		const sent = await Promise.all(accounts.map((a, i) => (picked[i].length ? sendAll(env, a, picked[i], text, opts) : 0)));
+		return sent.reduce((x, y) => x + y, 0);
 	} catch (err) {
 		console.error("push", err);
 		return 0;

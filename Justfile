@@ -338,7 +338,7 @@ test-accounts:
 test-social:
     node scripts/test-social.mjs
 
-# Party invites as notifications (Web Push): the API under wrangler dev
+# Party invites and group invitations as notifications (Web Push): the API under wrangler dev
 # sending to a fake push service that decrypts and checks VAPID, then the
 # offer card, the profile switch and the service worker in Chromium at
 # 390x844 and 354x696. Needs wrangler.

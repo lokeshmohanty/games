@@ -1,5 +1,5 @@
-// scripts/test-push.mjs — party invites as notifications (Web Push), end to
-// end: the API under `wrangler dev` with a local D1, sending to a fake push
+// scripts/test-push.mjs — party invites and group invitations as
+// notifications (Web Push), end to end: the API under `wrangler dev` with a local D1, sending to a fake push
 // service (scripts/push-fake.mjs) that decrypts every message as the browser
 // would and checks its VAPID signature; then the page in Chromium at 390x844
 // and 354x696 — the offer card, the profile's switch, the service worker's
@@ -353,6 +353,61 @@ try {
 		idle.close();
 	}
 
+	console.log("\npush: group invitations to closed phones (Lokesh, 2026-12-11)");
+	{
+		const [gio, kai, lou, moe, ned] = [await login("Gio"), await login("Kai"), await login("Lou"), await login("Moe"), await login("Ned")];
+		for (const x of [kai, lou, moe, ned]) await befriend(gio, x);
+		await subscribeAs(kai, await fake.subscription("kai1"));
+		await subscribeAs(lou, await fake.subscription("lou1"));
+		await subscribeAs(moe, await fake.subscription("moe1"));
+		const g = (await call("POST", "/api/groups", { token: gio.token, body: { name: "Lunch table" } })).body;
+		const groupInvite = (to) => call("POST", `/api/groups/${g.id}/invites`, { token: gio.token, body: { to } });
+
+		const first = await groupInvite([kai.id]);
+		await fake.waitFor(() => fake.to("kai1").length >= 1);
+		const m = fake.to("kai1")[0];
+		check("a group invitation to a subscribed friend with the arcade closed: one notification", first.body.results?.[kai.id] === "invited" && fake.to("kai1").length === 1, { first: first.body, sent: fake.to("kai1").length });
+		check("…signed and decrypting to the invitation: who, which group", m?.ok === true && m.payload?.t === "group" && m.payload.group?.id === g.id && m.payload.group.name === "Lunch table" && m.payload.from?.id === gio.id && m.payload.from.name === "Gio", m?.error ?? m?.payload);
+		check("…TTL the invitation's 7 days, urgency normal, one topic per group (not the sender's party topic)", m?.ttl === String(7 * 86_400) && m.urgency === "normal" && m.topic === `gi${g.id}`.slice(0, 32) && m.padded === 512, { ttl: m?.ttl, urgency: m?.urgency, topic: m?.topic });
+
+		const pending = await groupInvite([kai.id]);
+		await sleep(1500);
+		check("inviting again while it waits (\"pending\"): no second notification", pending.body.results?.[kai.id] === "pending" && fake.to("kai1").length === 1, { pending: pending.body, sent: fake.to("kai1").length });
+
+		await call("POST", `/api/friends/${gio.id}/mute`, { token: lou.token });
+		const muted = await groupInvite([lou.id]);
+		await sleep(1500);
+		check("muted by them: answered \"invited\" as ever, and no notification", muted.body.results?.[lou.id] === "invited" && fake.to("lou1").length === 0, { muted: muted.body, sent: fake.to("lou1").length });
+
+		const seen = await listen(moe.token);
+		seen.send({ t: "vis", visible: true, active: true });
+		await sleep(300);
+		const live = await groupInvite([moe.id]);
+		for (const end = Date.now() + 8000; !seen.heard.some((x) => x.t === "group") && Date.now() < end; ) await sleep(100);
+		await sleep(1500);
+		check("an arcade page in view: the page gets it, and no notification", seen.heard.some((x) => x.t === "group" && x.group?.id === g.id) && fake.to("moe1").length === 0, { heard: seen.heard, sent: fake.to("moe1").length });
+		check("…the inviter's answer is the same either way", answer(live).replace(moe.id, "X") === answer(first).replace(kai.id, "X"), [answer(live), answer(first)]);
+		seen.close();
+
+		// Many at once: PUSH_DEVICES_MAX devices in all (a Worker invocation's
+		// CPU), each friend's newest device first.
+		const crowd = [];
+		for (let i = 0; i < DEVICES + 1; i++) {
+			const p = await login(`Crowd${i}`);
+			await befriend(gio, p);
+			await subscribeAs(p, await fake.subscription(`crowd${i}a`));
+			await sleep(5);
+			await subscribeAs(p, await fake.subscription(`crowd${i}b`));
+			crowd.push(p);
+		}
+		await groupInvite([...crowd.map((p) => p.id), ned.id]);
+		await fake.waitFor(() => crowd.filter((p, i) => fake.to(`crowd${i}b`).length).length >= DEVICES);
+		await sleep(1500);
+		const newest = crowd.map((p, i) => fake.to(`crowd${i}b`).length);
+		const older = crowd.map((p, i) => fake.to(`crowd${i}a`).length);
+		check(`${DEVICES + 1} friends invited at once, two devices each: ${DEVICES} notifications, one each to the newest devices`, newest.reduce((a, b) => a + b) === DEVICES && newest.every((n) => n <= 1) && older.every((n) => n === 0), { newest, older });
+	}
+
 	console.log("\npush: export and account deletion");
 	{
 		const ivy = await login("Ivy");
@@ -563,7 +618,7 @@ try {
 		await worker.evaluate(async () => (await self.registration.getNotifications({ tag: "invite:unknown" })).forEach((n) => n.close()));
 
 		// The tap, with no arcade page open: opens ./?invite=<Asha>.
-		const tap = () =>
+		const tap = (which = `invite:${asha.id}`) =>
 			worker.evaluate(async (tag) => {
 				self.__opened = null;
 				Object.defineProperty(self.clients, "openWindow", { configurable: true, value: async (u) => ((self.__opened = u), null) });
@@ -573,7 +628,7 @@ try {
 				} catch {}
 				await new Promise((r) => setTimeout(r, 500));
 				return { tapped: !!n, opened: self.__opened, left: (await self.registration.getNotifications({ tag })).length };
-			}, `invite:${asha.id}`);
+			}, which);
 		const t1 = await tap();
 		check("tapped with the arcade closed: it opens the arcade at that invite, and the notification goes", t1.opened === `${site.base}/?invite=${encodeURIComponent(asha.id)}` && t1.left === 0, t1);
 		// (Plus ?rs=: this page's room server is the test's wrangler.)
@@ -594,6 +649,33 @@ try {
 		for (const end = Date.now() + 8000; Date.now() < end; await sleep(200)) if (!(await call("GET", "/api/invites", { token: bo.token })).body.invites?.length) break;
 		await bo.p.goto(page("", `&invite=${encodeURIComponent(asha.id)}`));
 		check("a notification tapped after its invite is gone says so", await bo.p.locator(".neon-toast", { hasText: "That invite has expired." }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+
+		if (vw === 390) {
+			// A group invitation (2026-12-11): its own notification, and its tap.
+			const g = (await call("POST", "/api/groups", { token: asha.token, body: { name: "Lunch table" } })).body;
+			await call("POST", `/api/groups/${g.id}/invites`, { token: asha.token, body: { to: [bo.id] } });
+			const gPayload = JSON.stringify({ t: "group", group: { id: g.id, name: g.name }, from: { id: asha.id, name: asha.name }, at: Date.now() });
+			const gTag = `group:${g.id}`;
+			await bo.p.goto("about:blank");
+			notes = (await push(gPayload)).filter((n) => n.tag === gTag);
+			check(`a group invitation pushed → "${asha.name} invited you to Lunch table", "Tap to answer.", one per group`, notes.length === 1 && notes[0].title === `${asha.name} invited you to Lunch table` && notes[0].body === "Tap to answer.", notes);
+			const g1 = await tap(gTag);
+			check("tapped with the arcade closed: it opens the profile, and the notification goes", g1.opened === `${site.base}/?page=profile` && g1.left === 0, g1);
+			await bo.p.goto(`${g1.opened ?? `${site.base}/?page=profile`}&rs=${RS}`);
+			const gRow = bo.p.locator(`[data-section="friends"] [data-group-invite="${g.id}"]`);
+			check("…whose Friends list has the invitation at the top, ACCEPT and DECLINE", (await gRow.waitFor({ timeout: TIMEOUT }).then(() => true, () => false)) && (await gRow.locator("button").allTextContents()).join() === "ACCEPT,DECLINE");
+			await gRow.scrollIntoViewIfNeeded();
+			check("…on the screen", await inView(bo.p, `[data-section="friends"] [data-group-invite="${g.id}"]`));
+			await push(gPayload);
+			const g2 = await tap(gTag);
+			const gNotice = bo.p.locator(`.neon-invite[data-group-invite="${g.id}"]`);
+			check("tapped with an arcade page open: no new window, the page shows it with ACCEPT and DECLINE", g2.tapped && g2.opened === null && (await gNotice.waitFor({ timeout: TIMEOUT }).then(() => true, () => false)) && (await gNotice.locator("button").allTextContents()).join() === "ACCEPT,DECLINE", g2);
+			await gNotice.locator("button", { hasText: "DECLINE" }).click();
+			await bo.p.locator(".neon-toast", { hasText: "Declined." }).waitFor({ timeout: TIMEOUT }).catch(() => {});
+			await push(gPayload);
+			await tap(gTag);
+			check("…tapped after it was answered: says it has gone", await bo.p.locator(".neon-toast", { hasText: "That invitation has expired." }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+		}
 
 		let after = [];
 		if (vw === 390) {
