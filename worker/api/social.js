@@ -59,7 +59,7 @@
 
 import { GAMES, TITLES } from "./games.js";
 import { GAME_ID, HttpError, body, now, randomId, requestNow, testing } from "./http.js";
-import { pushInvite } from "./push.js";
+import { pushGroupInvite, pushInvite } from "./push.js";
 
 const all = async (stmt) => (await stmt.all()).results ?? [];
 export const FRIENDS_MAX = 200;
@@ -792,14 +792,15 @@ export async function listGroupInvites(env, me) {
  * POST /api/groups/<id>/invites { to: [account ids] }: a member invites
  * friends. Per person: "member" (already in: nothing), "pending" (an
  * invitation to this group waits for them already, from anyone: nothing new,
- * nothing pushed), else "invited" — kept GROUP_INVITE_TTL_MS and pushed to
- * their open pages. Quietly "invited" with nothing kept or pushed, as a party
+ * nothing pushed), else "invited" — kept GROUP_INVITE_TTL_MS, pushed to
+ * their open pages and, with none in view, to their devices as a
+ * notification (push.js pushGroupInvite; after the answer). Quietly "invited" with nothing kept or pushed, as a party
  * invite is: muted by them, removed from the group by its owner, or they
  * declined one to this group within DECLINE_COOLDOWN_MS. Anyone not a friend
  * (a block ends a friendship): 403 for the lot. At most
  * GROUP_INVITES_PER_HOUR new invitations a sender an hour.
  */
-export async function inviteToGroup(env, me, id, request) {
+export async function inviteToGroup(env, me, id, request, { ctx = null } = {}) {
 	const { to } = await body(request);
 	if (!Array.isArray(to) || !to.length || to.length > GROUP_INVITES_AT_ONCE || !to.every((x) => typeof x === "string" && x.length <= 64)) {
 		throw new HttpError(400, `to: a list of 1–${GROUP_INVITES_AT_ONCE} account ids`);
@@ -846,7 +847,19 @@ export async function inviteToGroup(env, me, id, request) {
 			...keep.map((x) => env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)").bind(giKey(x.id, id), JSON.stringify({ from: me.id, at: t }))),
 		]);
 		const msg = { t: "group", group: { id: g.id, name: g.name }, from: { id: me.id, name: me.name }, at: t };
-		await Promise.all(keep.map((x) => push(env, x.id, msg)));
+		const loopback = testing(env, request);
+		// As a party invite: to their open pages, and as a notification to the
+		// devices of those with no page in view (Lokesh, 2026-12-11: "push group
+		// invitations to closed phones too"). After the answer, so it is the
+		// same whichever got it. A new invitation is news by itself: "pending"
+		// and the quiet ones never reach here.
+		const deliver = async () => {
+			const live = await Promise.all(keep.map((x) => push(env, x.id, msg)));
+			const away = keep.filter((x, i) => !live[i].attentive).map((x) => x.id);
+			await pushGroupInvite(env, away, msg, { ttlMs: groupInviteTtl(env), loopback });
+		};
+		if (ctx?.waitUntil) ctx.waitUntil(deliver());
+		else await deliver();
 	}
 	return { results };
 }
