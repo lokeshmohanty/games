@@ -131,6 +131,22 @@ async function spot(F, sel, nth = 0) {
 	const b = await loc.boundingBox();
 	return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b };
 }
+/**
+ * `spot`, once the element is at rest (playwright-traps: a dealt or flying
+ * card is not where it will be; on CI a card still settling took a tap
+ * meant for its neighbour): the same box twice, 150 ms apart.
+ */
+async function stillSpot(F, sel, nth = 0) {
+	let at = await spot(F, sel, nth);
+	for (let k = 0; k < 15; k++) {
+		await sleep(150);
+		const again = await spot(F, sel, nth);
+		const still = Math.abs(again.x - at.x) < 0.5 && Math.abs(again.y - at.y) < 0.5;
+		at = again;
+		if (still) break;
+	}
+	return at;
+}
 const debug = (F) => F.evaluate(() => window.__game.handle.debug());
 const until = (F, fn, arg, timeout = TIMEOUT) => F.waitForFunction(fn, arg, { timeout });
 
@@ -622,16 +638,7 @@ async function playCards(page, F, { hand, table, step, card, gone, plays }) {
 			continue;
 		}
 		const how = plays[done.length];
-		// At rest first (playwright-traps: a dealt or flying card is not
-		// where it will be): the same box twice, 150 ms apart.
-		let from = await spot(F, `${hand}[data-card="${c}"]`);
-		for (let k = 0; k < 15; k++) {
-			await sleep(150);
-			const again = await spot(F, `${hand}[data-card="${c}"]`);
-			const still = Math.abs(again.x - from.x) < 0.5 && Math.abs(again.y - from.y) < 0.5;
-			from = again;
-			if (still) break;
-		}
+		const from = await stillSpot(F, `${hand}[data-card="${c}"]`);
 		if (how === "drag") {
 			const to = await spot(F, table);
 			await f.drag([from.x, from.y], [to.x, to.y], { steps: 14, ms: 20 });
@@ -701,13 +708,14 @@ await community("rummy", "inputs: Rummy, draw and discard by drag and by tap", a
 		check(`the stock ${how === "drag" ? "dragged into your hand" : "tapped"}: a card drawn`, drew.drawn && drew.cards.length === d.cards.length + 1, { drawn: drew.drawn, n: drew.cards.length });
 		d = drew;
 		const c = d.cards.at(-1);
-		const card = await spot(F, `.rm-card[data-card="${c}"]`);
+		const card = await stillSpot(F, `.rm-card[data-card="${c}"]`);
 		if (how === "drag") {
 			const pile = await spot(F, "#rm-pile");
 			await f.drag([card.x, card.y], [pile.x, pile.y], { steps: 14, ms: 20 });
 		} else {
 			await f.tap(card.x, card.y);
-			await settled(() => debug(F), (v) => v.picked === c, 3000);
+			const picked = (await settled(() => debug(F), (v) => v.picked === c, 3000)).picked;
+			check(`a tap on the card drawn picks it (${c})`, picked === c, { picked });
 			const b = F.locator(".rm-btn", { hasText: /^DISCARD$/ });
 			const r = await b.boundingBox();
 			await f.tap(r.x + r.width / 2, r.y + r.height / 2);
