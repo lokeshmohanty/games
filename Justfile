@@ -78,7 +78,7 @@ serve-lan: install
 # community games, so it runs after them, not in test-static.
 
 # Every suite, in the order they get slower.
-test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-same-device
+test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
 test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
@@ -103,7 +103,7 @@ _shard-1: test-bots
 _shard-2: test-room test-party test-scan test-theme test-same-device test-external
 _shard-3: test-pwa test-devkit test-managed test-portal test-protocol test-webapp test-rules-screen test-conformance
 _shard-4: test-wrangler
-_shard-5: test-taps
+_shard-5: test-taps test-inputs
 
 # The Justfile itself: no variadic recipe swallows the next recipe's name, and the CI shards drop no suite.
 test-just:
@@ -235,6 +235,23 @@ test-same-device:
 # The community games at 390x844 and 354x696, every phase: taps 44px (box and hit area), text 12px.
 test-taps:
     node scripts/test-taps.mjs
+
+# Every way to do each game's core action, by touch (docs/inputs.md); NEON_BROWSER=webkit|firefox for the other engines.
+test-inputs:
+    node scripts/test-inputs.mjs
+
+# Not part of `test`: CI's engine lanes (docs/development.md "Engines" says
+# why test-portal and test-pwa are not in them yet).
+# Every suite runs, and the recipe fails if any did. Playwright's WebKit and
+# Firefox are needed (`playwright install --with-deps`); on NixOS, Firefox
+# takes scripts/firefox-libs.sh and WebKit runs in Playwright's container.
+
+# The phone suites in WebKit (an iPhone 15) or Firefox: just test-engine webkit.
+test-engine engine:
+    @case "{{engine}}" in webkit|firefox) ;; *) echo "error: test-engine takes webkit or firefox, not '{{engine}}'" >&2; exit 2;; esac
+    @failed=; for s in test-inputs test-taps; do \
+      echo "== $s ({{engine}})"; NEON_BROWSER={{engine}} node scripts/$s.mjs || failed="$failed $s"; \
+    done; [ -z "$failed" ] || { echo "error: failed in {{engine}}:$failed" >&2; exit 1; }
 
 # A game's rules: shown on its first open, once; GOT IT; "?"; none without rules; 390x844 in every theme; offline.
 test-rules-screen:

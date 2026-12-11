@@ -99,6 +99,66 @@ node_modules/.bin/playwright install firefox   # once
 LD_LIBRARY_PATH=$(scripts/firefox-libs.sh) NEON_FIREFOX=1 just test-portal
 ```
 
+### Every way to play: test-inputs
+
+`just test-inputs` drives each game's core actions the way a thumb does: real
+touches, drags, holds and flicks. It checks that each action happened, for
+example that the bid sealed is the ruler's value. [inputs.md](inputs.md) is
+the inventory of game → action → method → the check that covers it. Add a
+line there, and a check, with every new way to play.
+
+Two things to know:
+- **Drags in Chrome are CDP touch events.** Playwright's `touchscreen` only
+  taps, so there is no other way to drag a finger.
+- **No `page.screenshot()` before an input.** After one, a sandboxed frame's
+  touches stop arriving until the page draws again (`readyToClick`).
+
+### Engines
+
+`NEON_BROWSER=webkit` or `NEON_BROWSER=firefox` runs a phone suite in
+Playwright's own WebKit or Firefox instead of the system Chrome
+(`scripts/playwright.mjs` `launchEngine`). In WebKit the phone is an iPhone 15.
+Firefox takes no `isMobile`, so there the phone is a touch screen at the same
+size. A check an engine cannot do is skipped with its reason (`engineSkip`),
+never left out silently. `just test-engine <engine>` runs the lane's suites.
+CI's `webkit` and `firefox` jobs run beside the shards.
+
+Locally:
+
+```sh
+node_modules/.bin/playwright install webkit firefox
+LD_LIBRARY_PATH=$(scripts/firefox-libs.sh) just test-engine firefox     # NixOS
+podman run --rm --network host --ipc host -v $PWD:/w:Z -w /w \
+  -e NEON_DIST=dist -e NEON_BROWSER=webkit \
+  mcr.microsoft.com/playwright:v1.62.1-noble node scripts/test-inputs.mjs
+```
+
+NixOS cannot run Playwright's WebKit, because its libraries (ICU 74,
+GStreamer, …) are pinned to Ubuntu's. Use Playwright's container, at the
+same version as `package.json`.
+
+The lanes run test-inputs and test-taps. Within them, test-inputs makes
+touch drags as mouse drags (taps stay real touches). Neon Survival's finger
+steering is touch *events*, which a mouse cannot make, so it stays with
+test-bots in Chrome.
+
+Two suites take `NEON_BROWSER` but are not in the lanes yet (2026-12-11):
+- **test-pwa:** it says it skips in WebKit and Firefox. The whole suite is
+  the service worker, and Playwright supports service workers in Chromium
+  only (its docs). In WebKit the page went away; in Firefox the offline
+  loads failed with NS_ERROR_OFFLINE.
+- **test-portal:** in either engine it skips the swipe that starts on a card
+  and the one-fetch-per-clip count (both CDP), and it notes WebKit's
+  "access control checks" page errors for a fetch the page caught. Two
+  blockers keep it out:
+  - In Playwright's WebKit, the web process exits partway through, while the
+    portal plays its preview videos (the WPE build's GStreamer has no GL
+    video sink in the container).
+  - In Firefox, the mouse section did not find Connect 4 among Popular Games.
+
+  Both need a look before test-portal joins a lane. Its own Firefox checks
+  (text zoom) run as before.
+
 ### CI runs the suites in parallel
 
 `.github/workflows/test.yml` runs on every push except main's, and on pull
@@ -128,7 +188,8 @@ Re-running `pages-artifact` too can add a second `github-pages`, which
 | shard 2 | test-room, test-party, test-scan, test-theme, test-same-device, test-external (added 2026-12-10, after these times) | `just test-shard 2` | 218 s | 317 s |
 | shard 3 | test-pwa, test-devkit, test-managed, test-portal, test-protocol, test-webapp, test-rules-screen, test-conformance | `just test-shard 3` | 191 s | 257 s |
 | shard 4 | test-wrangler (wrangler dev with a throwaway local D1, so no secret) | `just test-shard 4` | 285 s | 340 s |
-| shard 5 | test-taps (the community games, every phase, at two phone sizes; added 2026-11-20, timed then) | `just test-shard 5` | 234 s | not yet run |
+| shard 5 | test-taps (the community games, every phase, at two phone sizes; added 2026-11-20, timed then), test-inputs (every way to play each game, by touch; added 2026-12-11, ~75 s locally) | `just test-shard 5` | 234 s | not yet run |
+| webkit, firefox | `just test-engine <engine>`: test-inputs and test-taps in Playwright's WebKit (an iPhone 15) and Firefox (added 2026-12-11; see "Engines" below) | `just test-engine webkit` | WebKit (in the container): test-inputs 109 s, test-taps 485 s; Firefox: test-inputs ~75 s, test-taps 514 s | not yet run |
 
 The local times are the suites' own, one after another on Lokesh's machine.
 The runner times are whole jobs, setup included. A serial `just test` takes

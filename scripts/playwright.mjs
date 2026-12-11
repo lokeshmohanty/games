@@ -51,3 +51,50 @@ export async function launchFirefox(pw, { textScale = 100 } = {}) {
 		return null;
 	}
 }
+
+/**
+ * The engine a phone suite runs in: NEON_BROWSER=chromium (the default: a
+ * system Chrome, CHROME=… or the usual places), webkit or firefox
+ * (Playwright's own, `playwright install --with-deps webkit firefox`; CI's
+ * "phone engines" job, docs/development.md "Engines"). A suite that can run
+ * in another engine calls this instead of `chromium.launch`, and guards each
+ * check the engine cannot do with `engineSkip`, which says why.
+ */
+export const ENGINE = process.env.NEON_BROWSER || "chromium";
+if (!["chromium", "webkit", "firefox"].includes(ENGINE)) {
+	console.error(`NEON_BROWSER=${ENGINE}: chromium, webkit or firefox`);
+	process.exit(2);
+}
+
+/**
+ * Launch ENGINE. `args`: Chrome's flags (Chrome only). Firefox takes no
+ * `isMobile`, so its contexts drop it (a touch screen at the phone's size
+ * and scale is what is left; Firefox for Android is not emulated).
+ */
+export async function launchEngine(pw, { args = ["--no-sandbox"] } = {}) {
+	if (ENGINE === "chromium") {
+		const { homedir } = await import("node:os");
+		const chrome = [process.env.CHROME, "/run/current-system/sw/bin/google-chrome-stable", "/run/current-system/sw/bin/chromium", join(homedir(), ".nix-profile", "bin", "google-chrome-stable"), "/usr/bin/google-chrome"]
+			.filter(Boolean)
+			.find(existsSync);
+		if (!chrome) {
+			console.error("error: no system Chrome found; set CHROME=/path/to/chrome");
+			process.exit(1);
+		}
+		return pw.chromium.launch({ executablePath: chrome, args });
+	}
+	console.log(`(engine: ${ENGINE}, Playwright's own)`);
+	const browser = await pw[ENGINE].launch();
+	if (ENGINE === "firefox") {
+		const newContext = browser.newContext.bind(browser);
+		browser.newContext = ({ isMobile, ...opts } = {}) => newContext(opts);
+	}
+	return browser;
+}
+
+/** Say that a check is not run in this engine, and why; true when it is skipped. */
+export function engineSkip(engines, what, why) {
+	if (!engines.includes(ENGINE)) return false;
+	console.log(`  skip ${ENGINE}: ${what} — ${why}`);
+	return true;
+}

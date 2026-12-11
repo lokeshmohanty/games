@@ -1069,6 +1069,11 @@
 		slide.setAttribute("aria-label", "slide credits into your envelope");
 		slide.style.setProperty("--fill", String(me.credits ? shown / me.credits : 0));
 		const live = () => {
+			// A ruler already taken off the panel says nothing: Firefox, its
+			// touch still down when a rebuild removed it, cancels that drag
+			// and puts the old value back with an `input` — which set the bid
+			// back to what it was before the slide (2026-12-11, test-inputs).
+			if (!slide.isConnected) return;
 			// In place, so the slider under the finger is not rebuilt.
 			setDraft(Number(slide.value) || 0);
 			const f = String(me.credits ? draft / me.credits : 0);
@@ -1086,10 +1091,13 @@
 			sliding = true;
 			wake();
 		});
+		// Rebuilt once the gesture is over, not inside its pointerup: the
+		// browser finishes a range's drag after that (Firefox on the
+		// touchend), and a ruler removed before then has its drag cancelled.
 		const letGo = () => {
 			if (!sliding) return;
 			sliding = false;
-			render();
+			setTimeout(render, 0);
 		};
 		slide.addEventListener("input", live);
 		slide.addEventListener("pointerup", letGo);

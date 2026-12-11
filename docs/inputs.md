@@ -1,0 +1,226 @@
+# Every way to play: the input inventory
+
+*Started 2026-12-11, after Lokesh's report that Neon Bid's ruler had stopped
+working. Every suite tapped BID with `.click()` or `arcade.act()`, so no suite
+moved the ruler. This page lists each game's core actions and every way a
+player can do each one, with the check that covers it. If you add a way to
+play, add a line here and a check in `scripts/test-inputs.mjs`, or name the
+suite that already drives it.*
+
+## How the checks touch the game
+
+`just test-inputs` (`scripts/test-inputs.mjs`) uses Playwright's phone
+descriptors:
+- **Chrome:** "Pixel 7" (Android Chrome's UA, touch, DPR 2.625) at 390x844.
+- **WebKit:** "iPhone 15".
+- **Firefox:** a 390x844 touch screen. Firefox does not accept `isMobile`.
+
+How each kind of input is driven:
+- **Taps** are `page.touchscreen.tap`, which is a real touch in every engine.
+- **Drags, holds and flicks in Chrome** are CDP `Input.dispatchTouchEvent`,
+  with a finger's radius. This goes through the browser's own input
+  pipeline, including touch-action and a range input's own touch handling.
+- **Drags, holds and flicks in WebKit and Firefox** use the mouse
+  (`page.mouse`), because Playwright has no touch drag outside Chromium. The
+  suite prints this at the start of the run.
+
+Each check reads the game's `debug()` state, so it confirms that the action
+*happened*: a bid of the right size, a disc in the right column, a card gone
+from the hand. A control that merely received an event does not count.
+
+Each game's coverage, in the tables below:
+- **inputs:** a check in `test-inputs` drives it, by touch.
+- **inputs (all engines):** the same check also runs in the WebKit and
+  Firefox lanes.
+- **test-bots / test-taps / test-same-device (mouse):** real input, but by
+  mouse.
+- **(click):** `el.click()` in the frame. This is not real input.
+- **none:** not covered. The reason follows.
+
+## The arcade's own games
+
+### Neon Bid
+
+The bid can be set five ways and sealed two ways. Every check runs in all
+engines.
+
+| Action | Method | Check |
+|---|---|---|
+| Set the bid | Drag the ruler's knob | inputs: from 0 to the 60 mark gives 58–62 |
+| | Drag that starts on the ruler's track | inputs: it jumps to the touch, then follows the finger |
+| | Tap along the ruler | inputs |
+| | −/+ | inputs: each tap changes the bid by one |
+| | Quick numbers 0 / 5 / 10 / 25 | inputs |
+| | Tap a chip stack | inputs: adds one chip of that value |
+| | Drag a chip from its stack into the envelope | inputs |
+| | Pull a chip down out of the envelope | inputs: the top chip goes back |
+| Seal | BID (PASS at 0) | inputs: **the ruler's value is what gets sealed** |
+| | Flick the envelope up | inputs |
+| | Drag the envelope up slowly, past its mark | inputs |
+
+### Connect 4
+
+| Action | Method | Check |
+|---|---|---|
+| Drop a disc | Tap a column | inputs; test-bots (mouse) |
+| | Hold the disc, carry it to another column, let go | inputs |
+
+### Neon Fission
+
+| Action | Method | Check |
+|---|---|---|
+| Add an orb | Tap a cell | inputs; test-bots (mouse) |
+| Skip a chain | Tap during the chain | none: it needs a chain in flight at the moment of the tap |
+
+### Tic Tac Toe (all seven lanes draw the same nine buttons)
+
+| Action | Method | Check |
+|---|---|---|
+| Mark a square | Tap | inputs (the JS lane); test-same-device (mouse, the JS and C lanes) |
+
+### Neon Survival
+
+| Action | Method | Check |
+|---|---|---|
+| Steer | Drag a finger anywhere | test-bots (CDP touch, Chrome only). Its touch *events* cannot come from a mouse, so this has no WebKit or Firefox lane. |
+| | Point with the mouse | inputs (all engines) |
+
+### Undercover (one phone, passed round)
+
+Every check runs in all engines.
+
+| Action | Method | Check |
+|---|---|---|
+| See your word | Hold the card to peek; it hides when let go | inputs |
+| | Tap the card, then HIDE & PASS ON | inputs |
+| Pick who goes out | Drag the OUT token onto a name | inputs |
+| | Tap a name | inputs |
+| Confirm | VOTE OUT | inputs |
+| Setup | Type the names | test-bots (`fill`) |
+
+## The pinned community games (web-games, card-games)
+
+The checks run against the registry's pins in `community/`. A game the pin
+does not have yet is skipped, and the skip says so.
+
+### Ludo
+
+| Action | Method | Check |
+|---|---|---|
+| Roll | Flick the die | inputs. Under reduced motion it cannot be flicked, so it is tapped instead. |
+| | Tap the die | inputs; test-taps (click) |
+| | R / Space / Enter | none (keyboard) |
+| Move a token | Drag it onto its square | inputs |
+| | Tap its ring | inputs; test-taps (click) |
+| | Keys 1–9 | none (keyboard) |
+
+### Snakes & Ladders
+
+| Action | Method | Check |
+|---|---|---|
+| Roll | Flick the die | inputs |
+| | Tap the die | inputs; test-taps (click) |
+| | R / Space / Enter | none (keyboard) |
+
+### Sudoku
+
+| Action | Method | Check |
+|---|---|---|
+| Write a digit | Tap a cell, then tap a digit | inputs |
+| | Drag a digit onto a cell | inputs. Under a finger the digit rides above it, so the check drops it where the game lights the cell. |
+| Notes, erase | NOTES / ERASE buttons | test-taps (mouse, NOTES); ERASE none |
+| Keyboard | 1–9, Backspace, N, arrows | none |
+
+### Five in a Row
+
+| Action | Method | Check |
+|---|---|---|
+| Place | Tap a cell (tap again to confirm when zoomed out) | inputs; test-taps (dispatched events) |
+| | Hold still to pick a stone up, then let go | inputs |
+| Look around | One-finger pan | test-bots (dispatched events) |
+| | Pinch, wheel | none |
+| | Zoom buttons | test-taps (mouse) |
+| Keyboard | Arrows, Enter, +/−, 0 | test-bots (dispatched Enter) |
+
+### Bubble Rush
+
+| Action | Method | Check |
+|---|---|---|
+| Pop | Tap a bubble | test-bots (`touchscreen.tap` and mouse) |
+| Setup | Mode and START buttons; Space/Enter | test-bots, test-taps (mouse); Enter test-bots |
+
+### Draw & Guess (two phones, no bots)
+
+| Action | Method | Check |
+|---|---|---|
+| Draw | Drag a finger on the board | inputs |
+| Fill | FILL, then a tap on the board | inputs |
+| Undo | UNDO (or Ctrl+Z) | inputs (the button) |
+| Ink, size, eraser, clear | Tool buttons | none |
+| Pick a word | Tap a choice | test-taps (click) |
+| Guess | Type, then SEND or Enter | test-taps (`fill` + mouse) |
+
+### Twenty-nine
+
+| Action | Method | Check |
+|---|---|---|
+| Play a card | Drag it onto the trick | inputs |
+| | Tap it | inputs; test-taps (click) |
+| Bid, trump, show trump | Buttons, or tap a card for the trump | test-taps (click) |
+| Arrange, sort, last trick | Drag within the hand; SORT; tap the trick | none |
+
+### Bridge
+
+| Action | Method | Check |
+|---|---|---|
+| Play a card | Drag it onto the trick | inputs |
+| | Tap it | inputs; test-same-device (click) |
+| Play from dummy | Tap or drag a dummy card | test-same-device (click); drag none |
+| Bid | A level, then a strain; pass / double | test-same-device (`arcade.act` / click) |
+| Arrange, sort, last trick | | none |
+
+### Rummy
+
+| Action | Method | Check |
+|---|---|---|
+| Draw | Drag from the stock into the hand | inputs |
+| | Tap the stock (or the pile) | inputs (the stock); test-same-device (click) |
+| Discard | Drag a card onto the pile | inputs |
+| | Pick a card, then DISCARD | inputs; test-same-device (click) |
+| Arrange | Drag within or between groups; ◀ ▶ NEW GROUP; SORT; arrows | none |
+| Declare, drop | Drag onto the finish; DECLARE; DROP twice | none |
+
+### Guess What
+
+| Action | Method | Check |
+|---|---|---|
+| Clue | Type, then SEND or Enter | test-taps (dispatched input + click) |
+| Guess | Tap a tile | test-bots, test-taps (click) |
+
+### rajarshi99/locale-chess
+
+The pinned game is a React bundle. A square is chosen by tapping it, and it
+has no gestures and no `debug()` hook. Its moves go to a server at a fixed
+`localhost:8000`, so it cannot be played here. It is not covered.
+
+## What the checks found (2026-12-11)
+
+**Neon Bid's ruler jumped back on release.**
+- **What went wrong:** a drag or tap set the bid, but letting go put the bid
+  back to its value before the slide. The game rebuilt its panel inside the
+  ruler's `pointerup`, which removed the ruler before the browser had
+  finished the drag. Firefox finishes a range drag on `touchend`, which comes
+  after `pointerup`. For a range input removed mid-drag, Firefox cancels the
+  drag, restores the old value and fires `input` on the detached ruler. That
+  `input` set the bid back.
+- **Fix:** the panel is rebuilt after the gesture (`setTimeout`), and a
+  detached ruler's `input` is ignored.
+- **Not reproduced:** the original report was from Android Chrome, and this
+  was not reproduced in Chrome, whether emulated, real CDP touch, or without
+  site isolation. VERIFY on the phone.
+
+**Chrome ignores a tap made right after a drag.** Under CDP touch, a tap
+within about a second of a drag's release fires no `click` (this hit
+Undercover, Rummy and Draw & Guess). It behaves like the tap that only stops
+a fling. The suite waits 1.2 s after a drag before its next tap. VERIFY
+whether a real phone does the same.

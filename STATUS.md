@@ -16,6 +16,16 @@ separate `TODO.md`.*
 
 ## Now (2026-12-11)
 
+**Every input method has a test; Neon Bid's ruler; WebKit and Firefox
+lanes (branch `inputs`).** Lokesh, 2026-12-11. The ruler jumped back to its
+old value on release in Firefox (the panel was rebuilt inside the ruler's
+pointerup; fixed). His report was from Android Chrome, which was **not
+reproduced**: VERIFY on his phone. The inventory is docs/inputs.md, the
+checks are `just test-inputs` (shard 5), and the lanes are `just test-engine
+webkit|firefox` (CI jobs `webkit` and `firefox`; test-inputs and test-taps).
+test-portal and test-pwa are not in the lanes yet: docs/development.md
+"Engines" says why.
+
 **Recent Changes: filters, kinds, Today/Yesterday; a "New: …" note on
 changed games in My Games (branch `changes-feed`).** Lokesh, 2026-12-11.
 Details: docs/index.md "Recent Changes" (entry format incl. `kind` and
