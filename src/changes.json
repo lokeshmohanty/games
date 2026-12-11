@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-11", "game": null, "kind": "new", "text": "Group invitations now reach your phone even when the arcade is closed, if you turned on invite notifications: tap one to ACCEPT or DECLINE." },
 	{ "date": "2026-12-11", "game": null, "kind": "new", "text": "Invite friends into a group: on a group's page (or on Leaderboards), INVITE FRIENDS lists your friends who aren't in it yet; pick a few and SEND. They get an invitation to ACCEPT or DECLINE, and ACCEPT puts them in the group without needing its code. Sharing the code still works too." },
 	{ "date": "2026-12-11", "game": null, "kind": "improved", "text": "Old leaderboard links and bookmarks now open the Leaderboards tab instead of your profile." },
 	{ "date": "2026-12-11", "game": null, "kind": "improved", "text": "The Duel chip now also lists games for more players that are just as good with two: Five in a Row, Neon Fission, Neon Bid, Bubble Rush, Rummy and Guess What." },

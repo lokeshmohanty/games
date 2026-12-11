@@ -794,8 +794,8 @@ export async function listGroupInvites(env, me) {
  * invitation to this group waits for them already, from anyone: nothing new,
  * nothing pushed), else "invited" — kept GROUP_INVITE_TTL_MS, pushed to
  * their open pages and, with none in view, to their devices as a
- * notification (push.js pushGroupInvite; after the answer). Quietly "invited" with nothing kept or pushed, as a party
- * invite is: muted by them, removed from the group by its owner, or they
+ * notification (push.js pushGroupInvite; after the answer). Quietly
+ * "invited" with nothing kept or pushed, as a party invite is: muted by them, removed from the group by its owner, or they
  * declined one to this group within DECLINE_COOLDOWN_MS. Anyone not a friend
  * (a block ends a friendship): 403 for the lot. At most
  * GROUP_INVITES_PER_HOUR new invitations a sender an hour.
