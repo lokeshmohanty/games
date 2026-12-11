@@ -138,6 +138,7 @@ async function keepOnPhone(page, id, value) {
  * context, closed after: the solo play goes on in `page`.
  */
 async function friendsSetup(page, id, { min }) {
+	if (engineSkip(["webkit"], `${id}: ${"two phones joined by invite (WebRTC between two pages)"}`, "flaky in Playwright's WebKit on CI: every invite timed out on one run (2026-12-11) and passed on the run before")) return;
 	const ctx = await phone();
 	const host = watch(await ctx.newPage());
 	const guest = watch(await ctx.newPage());
@@ -732,6 +733,7 @@ const GAMES = {
 
 	/** Two people (no bots): drawing and guessing, the reveal, game over — both phones. */
 	async "draw-guess"(host) {
+		if (engineSkip(["webkit"], "draw-guess: two phones joined by invite (WebRTC between two pages)", "flaky in Playwright's WebKit on CI: every invite timed out on one run (2026-12-11) and passed on the run before")) return;
 		const guest = watch(await host.context().newPage());
 		await host.goto(site.url("?game=lokeshmohanty%2Fdraw-guess&fresh=1"));
 		await host.locator("button", { hasText: "MULTI-PLAYER" }).first().click();

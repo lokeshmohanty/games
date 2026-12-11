@@ -140,7 +140,10 @@ same version as `package.json`.
 The lanes run test-inputs and test-taps. Within them, test-inputs makes
 touch drags as mouse drags (taps stay real touches). Neon Survival's finger
 steering is touch *events*, which a mouse cannot make, so it stays with
-test-bots in Chrome.
+test-bots in Chrome. In WebKit, both suites skip the checks that join two
+phones by invite (Draw & Guess, and test-taps' "friends' first game"
+settings). WebRTC between two pages was flaky there on CI: every invite
+timed out on one run (2026-12-11) and passed on the run before.
 
 Two suites take `NEON_BROWSER` but are not in the lanes yet (2026-12-11):
 - **test-pwa:** it says it skips in WebKit and Firefox. The whole suite is
