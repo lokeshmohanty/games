@@ -127,9 +127,16 @@ async function finger(page) {
 /** The middle of `sel` in frame F (the nth match), in the page's points; and its box. */
 async function spot(F, sel, nth = 0) {
 	const loc = F.locator(sel).nth(nth);
-	await loc.waitFor({ state: "visible", timeout: TIMEOUT });
-	const b = await loc.boundingBox();
-	return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b };
+	// A panel rebuilt between the wait and the measure (Neon Bid's, as a lot
+	// opens) gives a null box: measure the new one.
+	const until = Date.now() + TIMEOUT;
+	for (;;) {
+		await loc.waitFor({ state: "visible", timeout: Math.max(1, until - Date.now()) });
+		const b = await loc.boundingBox();
+		if (b) return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b };
+		if (Date.now() > until) throw new Error(`${sel}: no box`);
+		await sleep(50);
+	}
 }
 /**
  * `spot`, once the element is at rest (playwright-traps: a dealt or flying
