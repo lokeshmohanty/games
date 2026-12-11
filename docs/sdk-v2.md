@@ -469,6 +469,10 @@ the runtime keeps them as `arcade.settings`. A game that makes sound plays it
 only while `sound` is on. A game's own switch (die.js's 🔊) sends
 `settings.change` (`arcade.setSettings({ sound })`): the page takes only
 those two booleans, remembers them and announces the change to every frame.
+A change that changes nothing (the switch is already so) is not announced.
+Another tab's change on the same device arrives as `settings.set` too; the
+tab takes it without writing it back (writing back bounced stale values
+between tabs until one stuck, 2026-12-11; test-theme "two tabs").
 `haptic` buzzes only while `haptics` is on (`arcade.haptic(ms)` does not even
 send it otherwise) — through the page, since a cross-origin frame may not
 vibrate. An older shell sends no `settings`: treat both as on.

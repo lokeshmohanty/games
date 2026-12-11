@@ -66,9 +66,8 @@ const devBase = `http://127.0.0.1:${DEV_PORT}/protocol-game/`;
 
 const { chromium } = loadPlaywright();
 const browser = await chromium.launch({ executablePath: chromePath(), args: ["--no-sandbox"] });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
 // Every message across a frame, JSON-safe (an ArrayBuffer becomes its size).
-await context.addInitScript(() => {
+const trace = () => {
 	window.__sdk = [];
 	window.NeonArcade = window.NeonArcade || {};
 	NeonArcade.turnWaitMs = 500; // the shell's turn-wait banner, 30 s for real
@@ -76,9 +75,15 @@ await context.addInitScript(() => {
 		const safe = JSON.parse(JSON.stringify(m, (_k, v) => (v instanceof ArrayBuffer ? { $buffer: v.byteLength } : v)));
 		window.__sdk.push([dir, safe]);
 	};
-});
+};
 const pages = [];
 for (const tag of ["host", "p2", "p3"]) {
+	// A context each: three phones, so three storages. In one context the
+	// peers shared localStorage, and one peer's settings.change reached the
+	// others through `storage` — their own change of the same switch was
+	// then no change, never announced ("settings", CI 2026-12-09/11).
+	const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	await context.addInitScript(trace);
 	const page = await context.newPage();
 	page.on("pageerror", (err) => check(`no page error on ${tag}`, false, err.message));
 	page.on("console", (msg) => /Content Security Policy|Refused to/.test(msg.text()) && check(`no CSP violation on ${tag}`, false, msg.text()));
@@ -137,7 +142,8 @@ try {
 
 	// The shell's own news: the theme changes; a player whose turn it is hides
 	// their tab and the host skips them; the host hides theirs, which pauses all.
-	await host.evaluate(() => NeonArcade.theme.set({ theme: "neon" }));
+	// On every phone: a theme is each device's own (since a context each).
+	await Promise.all(pages.map((p) => p.evaluate(() => NeonArcade.theme.set({ theme: "neon" }))));
 	const turnOf = await frames[0].evaluate(() => window.arcade.party.members.map((m) => m.id).filter((id) => !id.startsWith("bot_") && id !== window.arcade.party.self).sort()[0]);
 	const waiting = pages[await Promise.all(pages.map((p) => p.evaluate(() => window.__party.room.selfId))).then((ids) => ids.indexOf(turnOf))];
 	await setHidden(waiting, true);
