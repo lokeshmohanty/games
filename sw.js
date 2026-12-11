@@ -88,6 +88,18 @@ const NETWORK_TIMEOUT_MS = 3000;
 self.addEventListener("install", (event) => {
 	event.waitUntil(
 		(async () => {
+			// The worker still in charge prunes on every navigation and keeps
+			// only pinned snapshots (prune, below). Unpinned, this cache was
+			// deleted half-built when the app was opened or reloaded while it
+			// filled, and the install went on into the deleted cache: this
+			// worker took over with no snapshot at all, the network its only
+			// source — an installed app that opened to a blank page offline
+			// (2026-12-11). So the install holds a pin on its own snapshot,
+			// renewed well inside PIN_GRACE_MS: a pin every deployed worker's
+			// prune already keeps, the older releases' too.
+			const holding = `install-${VERSION}`;
+			await pin(holding);
+			const hold = setInterval(() => pin(holding), PIN_GRACE_MS / 4);
 			const cache = await caches.open(VERSION);
 			// All or nothing: a snapshot missing files must never activate — it
 			// would replace a whole one, leave holes offline, and refill them
@@ -111,9 +123,17 @@ self.addEventListener("install", (event) => {
 						await cache.put(url, res);
 					}),
 				);
+				// …and still there, whole, under its name: a cache deleted
+				// meanwhile takes every put above without a word.
+				const have = new Set((await (await caches.open(VERSION)).keys()).map((r) => r.url));
+				const lost = SHELL.filter((url) => !have.has(new URL(url, self.location.href).href));
+				if (lost.length) throw new Error(`the snapshot lost ${lost.length} of ${SHELL.length} files while installing`);
 			} catch (err) {
 				await caches.delete(VERSION);
 				throw err;
+			} finally {
+				// The pin itself goes with the other stale pins (prune).
+				clearInterval(hold);
 			}
 			// Take over as soon as this version is ready. Pages already open stay
 			// on the snapshot they were loaded from (pinned, below), so taking

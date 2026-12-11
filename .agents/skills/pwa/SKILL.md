@@ -70,6 +70,11 @@ missing. Never edit `VERSION` (the repo's says `arcade-dev`). docs/spa.md.
   the browser says so, i.e. after layout; the slot sits in the flow under the
   portal title and is empty (zero height) the rest of the time. Verify at
   390x844 with assertions.
+- **A deploy is installed beside the previous release's worker, and that
+  worker's code runs during the install.** Never let one release's `prune`
+  (or anything that deletes caches) touch a snapshot another worker is still
+  filling. The install pins its own snapshot for that reason. test-pwa
+  upgrades from origin/main's sw.js to catch it: [[upgrade-from-previous-release]].
 - Do not add `controllerchange` → `location.reload()`. With `skipWaiting()` that
   is the classic infinite reload loop.
 - **Every `push` event shows a notification**, even one whose payload will
@@ -93,6 +98,9 @@ missing. Never edit `VERSION` (the repo's says `arcade-dev`). docs/spa.md.
   there anyway.
 - `memory/app-mark-direction.md` — the icon follows the Paper theme, not Neon;
   the "linked players" concept and the choices made for the 2026-11-14 redesign.
+- `memory/upgrade-from-previous-release.md` — the 2026-12-11 blank installed
+  app: the old worker's prune deleted the new snapshot mid-install; the
+  install pin, the completeness check, and the standing upgrade test.
 - `memory/push-testing.md` — how test-push drives Web Push in Chromium (no
   FCM: a stubbed PushManager; CDP deliverPushMessage; a synthetic
   notificationclick), and what that leaves unproven.

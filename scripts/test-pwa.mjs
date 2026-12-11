@@ -18,10 +18,12 @@
  * Service workers need a secure context, so the repo is served over
  * http://localhost (which counts) rather than opened from file://.
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { PORT_OFFSET, SITE_DIR, gameFrame, spawnServer } from "./serve.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 
@@ -922,6 +924,117 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 	await page.evaluate(() => void NeonArcade.updateApp());
 	check("UPDATE reloads the page…", await reloaded);
 	check("…into the new deploy, in one go", (await text("lib/games.js")) === "// redeployed again", await text("lib/games.js"));
+}
+
+// ------------------------------- an installed app upgrades from the release before
+//
+// The players with the most to lose from a deploy are the ones who already have
+// the app: their phone runs the previous release's worker, and that code — not
+// this checkout's — is what meets the new deploy. On 2026-12-11 that meeting
+// broke installed apps: the old worker prunes on every navigation, so opening
+// the app while the new snapshot was still downloading deleted it half-built,
+// the install carried on into the deleted cache, and the new worker took over
+// with no snapshot at all. Online it limped along on the network; offline (or
+// on a bad link) the app opened to a blank page. Each check above upgrades a
+// worker to itself, and installs too fast to be caught mid-way, so it passed.
+//
+// So: the previous release's sw.js (git, below) filled with this build's list,
+// installed; then this build deployed over it, one of its files held back
+// for a few seconds so the install is still running when the app is opened
+// again; then the new snapshot must be whole, and open offline.
+// The previous release: origin/main, or the commit before it when this is main
+// (test.yml fetches both). NEON_UPGRADE_FROM names another.
+
+console.log("\npwa: an installed app upgrades from the release before");
+{
+	const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+	const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+	let from = process.env.NEON_UPGRADE_FROM ?? null;
+	let template = null;
+	try {
+		if (!from) from = git("rev-parse", "HEAD") === git("rev-parse", "origin/main") ? "origin/main^" : "origin/main";
+		template = git("show", `${from}:sw.js`);
+	} catch {}
+	if (!template) {
+		// Not to be skipped where it guards the deploy.
+		check("the previous release's sw.js is in git (origin/main)", !process.env.CI, `no ${from}:sw.js`);
+		console.log(`  info no ${from}:sw.js here — upgrading from this checkout's own worker instead`);
+		template = readFileSync(join(ROOT, "sw.js"), "utf8");
+		from = "this checkout";
+	}
+	const built = readFileSync(join(SITE_DIR, "sw.js"), "utf8"); // this build's, as assemble wrote it
+	const version = built.match(/^const VERSION = "([^"]+)"/m)[1];
+	const prevVersion = `${version}-previous`;
+	const shellBlock = built.match(/const SHELL = \[[\s\S]*?\];/)[0];
+	const shellCount = [...shellBlock.matchAll(/"(\.\/[^"]*)"/g)].length;
+	// What assemble.mjs does to the template, with the previous release's code.
+	const previous = template
+		.replace(/^const VERSION = "[^"]*";.*$/m, `const VERSION = "${prevVersion}";`)
+		.replace(/^const RUNTIME = "[^"]*";.*$/m, built.match(/^const RUNTIME = "[^"]*";.*$/m)[0])
+		.replace(/const SHELL = \[[\s\S]*?\];/, shellBlock);
+	// The update check above left its own deploy in the copy: back to the build.
+	for (const f of ["sw.js", "lib/games.js"]) cpSync(join(SITE_DIR, f), join(SITE, f));
+	writeFileSync(join(SITE, "sw.js"), previous);
+
+	const up = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+	await up.addInitScript(() => {
+		try {
+			localStorage.setItem("neon.sw", "snapshot");
+			localStorage.setItem("neon.rs", "http://127.0.0.1:9");
+		} catch {}
+	});
+	const app = await up.newPage();
+	const reg = () =>
+		app.evaluate(async () => {
+			const r = await navigator.serviceWorker.getRegistration();
+			const keys = await caches.keys();
+			const sizes = {};
+			for (const k of keys) sizes[k] = (await (await caches.open(k)).keys()).length;
+			return { installing: !!r?.installing, waiting: !!r?.waiting, controlled: !!navigator.serviceWorker.controller, sizes };
+		});
+	const until = async (ok, ms) => {
+		for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) if (ok(await reg().catch(() => null) ?? {})) return true;
+		return false;
+	};
+	await app.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+	check(`the previous release (${from}) installs and controls the app`, await until((s) => s.controlled && s.sizes?.[prevVersion] >= shellCount && !s.installing, 60_000), JSON.stringify(await reg().catch(() => null)));
+	// Whole: the build's list and the community games' (importScripts).
+	const whole = (await reg()).sizes[prevVersion];
+
+	// The new deploy, with one precached file slow to arrive: its install is
+	// still running when the app is opened again, as on a phone's data.
+	writeFileSync(join(SITE, "sw.js"), built);
+	await up.route("**/assets/placeholder.svg", async (route) => {
+		await new Promise((r) => setTimeout(r, 4000));
+		await route.continue().catch(() => {});
+	});
+	await app.reload({ waitUntil: "domcontentloaded" }); // the browser's update check
+	const caught = await until((s) => s.installing, 15_000);
+	check("(the new deploy is installing when the app is opened again)", caught);
+	await app.reload({ waitUntil: "domcontentloaded" }); // the old worker prunes here
+	await until((s) => !s.installing && !s.waiting && s.sizes?.[version] != null, 60_000);
+	await up.unroute("**/assets/placeholder.svg");
+	let st = await reg();
+	if (!st.sizes[version]) {
+		// An install that found its snapshot gone fails and is retried on the
+		// next update check: refused is fine, hollow is not.
+		await app.reload({ waitUntil: "domcontentloaded" });
+		await until((s) => !s.installing && !s.waiting && s.sizes?.[version] >= whole, 60_000);
+		st = await reg();
+	}
+	check(`the new snapshot installs whole (${whole} files), not hollowed by the old worker's prune`, st.sizes[version] >= whole, JSON.stringify(st.sizes));
+
+	// Opened with no network: the portal the app's code draws, not a blank page.
+	await up.route("**/*", (route) => route.abort("internetdisconnected"));
+	let detail = "";
+	const opened = await app
+		.goto(`${BASE}/`, { waitUntil: "domcontentloaded" })
+		.then((res) => res?.ok() || ((detail = `status ${res?.status()}`), false))
+		.catch((err) => ((detail = err.message.split("\n")[0]), false));
+	const drawn = opened && (await app.waitForSelector(".game-card", { timeout: 10_000 }).then(() => true, () => ((detail = "no .game-card"), false)));
+	check("…and the upgraded app opens offline to its game cards", drawn, detail);
+	await up.close();
+	writeFileSync(join(SITE, "sw.js"), built);
 }
 
 await browser.close();
