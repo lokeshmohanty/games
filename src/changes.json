@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-11", "game": null, "text": "The Alone chip now shows only games you can really play by yourself (with bots, or solo puzzles). Party games that need several people, like Undercover, are no longer listed there." },
 	{ "date": "2026-12-11", "game": "lokeshmohanty/guess-what", "text": "Typed clues now reach the table: SEND and Enter both work. Before, a clue you typed was never sent." },
 	{ "date": "2026-12-10", "game": null, "text": "External Games, at the bottom of All Games: florr.io, Wormate.io, EvoWorld.io, Deadshot.io and Shell Shockers play right here, full screen, with a small button bar (UI: Fit makes a desktop game fit your phone). OpenFront and skribbl.io open in a new tab." },
 	{ "date": "2026-12-10", "game": null, "text": "Play OpenFront together: the host picks it in the party, makes a lobby on OpenFront and pastes its invite link, and everyone gets a button to join that lobby." },
