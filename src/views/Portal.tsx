@@ -15,6 +15,7 @@
 // this page.
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import "../../lib/portal.js";
+import "../../lib/my-games.js";
 import { openJoinCode } from "../JoinCode";
 import { askNameOnce } from "../NamePrompt";
 import { currentUrl, navigate, portalTab, viewOf } from "../router";
@@ -110,8 +111,15 @@ export default function Portal() {
 				</button>
 			</div>
 
-			{/* My Games: Recently played (with PLAY SOMETHING), then ★ Favourites
-			    (a section below); with neither, how to star a game. */}
+			{/* My Games: ADD A GAME (lib/my-games.js: every game and site to
+			    check, and a shortcut of your own), Recently played (with PLAY
+			    SOMETHING), then ★ Favourites and Shortcuts (sections below);
+			    with none of them, how to add a game. */}
+			<div class="my-add" data-add-games hidden>
+				<button type="button" class="my-add-btn" onClick={(e) => A.myGames.picker(e.currentTarget)}>
+					<span aria-hidden="true">+</span> ADD A GAME
+				</button>
+			</div>
 			<div class="recent" data-recent hidden>
 				<div class="section-head">
 					<h2>Recently played</h2>
@@ -122,7 +130,7 @@ export default function Portal() {
 				<div class="recent-list" />
 			</div>
 			<div class="my-empty" data-my-empty hidden>
-				<p>Nothing here yet. Star a game from inside it, with ★, and it appears here. So do the games you play.</p>
+				<p>Nothing here yet. ADD A GAME, or star one from inside it with ★, and it appears here. So do the games you play.</p>
 				<div class="my-empty-actions">
 					<a class="quick-play-btn" data-quick href="./?page=games&tab=all">
 						PLAY SOMETHING

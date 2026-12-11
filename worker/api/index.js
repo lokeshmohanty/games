@@ -10,7 +10,7 @@ import { auth, requireAccount, sessionOf, accountForToken } from "./auth.js";
 import { getFeedback, postFeedback } from "./feedback.js";
 import { HttpError, fail, json, preflight } from "./http.js";
 import { matchesOf, played, report, rivalsOf, startMatch, summary, sweep, withdrawStart } from "./match.js";
-import { deleteMe, exportMe, getFavs, getMe, link, patchMe, putFavs, signOut, unlink } from "./me.js";
+import { deleteMe, exportMe, getFavs, getMe, getShortcuts, link, patchMe, putFavs, putShortcuts, signOut, unlink } from "./me.js";
 import { publicProfile } from "./people.js";
 import { pushKey, subscribe, unsubscribe } from "./push.js";
 import { getRecords, putRecords } from "./records.js";
@@ -106,6 +106,10 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 		if (a === "me" && b === "favs") {
 			if (method === "GET") return send(await getFavs(env, await me()));
 			if (method === "PUT") return send(await putFavs(env, await me(), request));
+		}
+		if (a === "me" && b === "shortcuts" && !c) {
+			if (method === "GET") return send(await getShortcuts(env, await me()));
+			if (method === "PUT") return send(await putShortcuts(env, await me(), request));
 		}
 		// Personal records and achievements, synced from each device (records.js).
 		if (a === "me" && b === "records" && !c) {

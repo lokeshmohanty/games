@@ -38,6 +38,7 @@ mesh — once per person, never per pair.
 **Views and site**
 
 - **`portal.js`** — the home screen's sections and game cards, genre pages, search; a card's one tap (`tapLink`).
+- **`my-games.js`** — My Games' ADD A GAME picker (every game and External Game, checked to star) and the shortcut form (docs/accounts.md "Favourites and shortcuts").
 - **`names.js`** — friendly random player names ("Brave Otter"): the first visit's suggestion (`src/NamePrompt.tsx`) and `defaultName()`.
 - **`profile.js`**, **`collections.js`**, **`contributors.js`** — the logic behind those views (`src/views/`).
 - **`external.js`** — the player for another site's game (External Games, `./?page=external&id=`): the frame, the control pill, UI: Fit / 1:1, full screen, offline (docs/external-games.md).

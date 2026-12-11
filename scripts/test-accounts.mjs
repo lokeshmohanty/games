@@ -307,7 +307,42 @@ try {
 		const cf = await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/sudoku", "contributor:ada", "collection:ada/minis.v2"] } });
 		check("a contributor and a collection are favourites too", cf.status === 200 && cf.body.favs.includes("contributor:ada") && cf.body.favs.includes("collection:ada/minis.v2"), cf.body);
 		check("…but not a malformed one", (await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["collection:ada/.."] } })).status === 400 && (await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["contributor:a/b"] } })).status === 400);
+		// External Games (2026-12-11): "ext:<id>", and their collection card's "collection:external".
+		const xf = await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["florr", "ext:florr", "ext:open-front2", "collection:external"] } });
+		check("an External Game is a favourite as ext:<id>, beside a game of the same name; its collection too", xf.status === 200 && ["florr", "ext:florr", "ext:open-front2", "collection:external"].every((id) => xf.body.favs.includes(id)), xf.body);
+		check("…but not a malformed one", (await Promise.all(["ext:", "ext:Florr", "ext:../x", "ext:a/b", `ext:${"a".repeat(33)}`, "collection:externals"].map((id) => call("PUT", "/api/me/favs", { token: ana, body: { favs: [id] } })))).every((x) => x.status === 400));
 		await call("PUT", "/api/me/favs", { token: ana, body: { favs: ["connect4", "lokeshmohanty/sudoku"] } });
+	}
+
+	console.log("\naccounts: shortcuts (2026-12-11, kept in kv: no migration)");
+	{
+		check("none to begin with", JSON.stringify((await call("GET", "/api/me/shortcuts", { token: ana })).body) === '{"shortcuts":[]}');
+		check("…and they need a sign-in", (await call("GET", "/api/me/shortcuts")).status === 401);
+		const list = [{ name: "Puzzles", url: "https://puzzles.example/play?id=7" }, { name: "Old", url: "http://old.example/" }];
+		const put = await call("PUT", "/api/me/shortcuts", { token: ana, body: { shortcuts: list } });
+		check("http(s) shortcuts are kept, in order", put.status === 200 && JSON.stringify(put.body.shortcuts) === JSON.stringify(list), put.body);
+		check("…and read back", JSON.stringify((await call("GET", "/api/me/shortcuts", { token: ana })).body.shortcuts) === JSON.stringify(list));
+		const bad = [
+			[{ name: "x", url: "javascript:alert(1)" }],
+			[{ name: "x", url: "data:text/html,hi" }],
+			[{ name: "x", url: "file:///etc/passwd" }],
+			[{ name: "x", url: "https://a.example" }], // not the normalised form (no trailing /): the page sends href
+			[{ name: "", url: "https://a.example/" }],
+			[{ name: "n".repeat(41), url: "https://a.example/" }],
+			[{ name: "a\nb", url: "https://a.example/" }],
+			[{ name: "x", url: `https://a.example/${"p".repeat(2000)}` }],
+			[{ name: "a", url: "https://a.example/" }, { name: "b", url: "https://a.example/" }],
+			Array.from({ length: 25 }, (_, i) => ({ name: `s${i}`, url: `https://s${i}.example/` })),
+			"nope",
+			[null],
+		];
+		const through = [];
+		for (const b of bad) if ((await call("PUT", "/api/me/shortcuts", { token: ana, body: { shortcuts: b } })).status !== 400) through.push(b);
+		check("javascript:, data:, file:, empty or long names, long addresses, duplicates, 25 of them: refused", through.length === 0, through);
+		check("…24 are fine", (await call("PUT", "/api/me/shortcuts", { token: ana, body: { shortcuts: Array.from({ length: 24 }, (_, i) => ({ name: `s${i}`, url: `https://s${i}.example/` })) } })).status === 200);
+		await call("PUT", "/api/me/shortcuts", { token: ana, body: { shortcuts: list } });
+		check("…private: never on the public profile", !JSON.stringify((await call("GET", `/api/u/${A}`)).body).includes("puzzles.example") && !JSON.stringify((await call("GET", `/api/u/${A}`, { token: bo })).body).includes("puzzles.example"));
+		check("…nor anyone else's to read", (await call("GET", "/api/me/shortcuts", { token: bo })).body.shortcuts.length === 0);
 	}
 
 	console.log("\naccounts: play counts");
@@ -1325,6 +1360,7 @@ try {
 		await report(ana, { game: "tic-tac-toe-ts", run: "exp1", match: 1, kind: "duel", ranking: [["pa"], ["pc"]], roster: { pa: A, pc: C }, seats: 2 });
 		const ex = await call("GET", "/api/me/export", { token: ana });
 		check("export: the account, favourites, matches, friends", ex.body.account.id === A && ex.body.favourites.length === 2 && ex.body.matches.length >= 2 && ex.body.friends.length >= 1, Object.keys(ex.body));
+		check("…and the shortcuts", ex.body.shortcuts?.length === 2 && ex.body.shortcuts[0].url === "https://puzzles.example/play?id=7", ex.body.shortcuts);
 		check("…and nothing of the dropped ranked layer", !("ratings" in ex.body) && !("winsAgainstBots" in ex.body) && !("runs" in ex.body), Object.keys(ex.body));
 		check("…reports not yet settled", ex.body.reports?.some((x) => x.state === "pending" && x.result?.game === "tic-tac-toe-ts"), ex.body.reports);
 		check("…the feedback posts and the presence row", ex.body.feedbackPosts?.length === 5 && "presence" in ex.body, { posts: ex.body.feedbackPosts, presence: ex.body.presence });
@@ -1333,6 +1369,7 @@ try {
 		const del = await call("DELETE", "/api/me", { token: ana });
 		check("delete: done at once", del.body.deleted === true);
 		check("…the session is gone", (await call("GET", "/api/me", { token: ana })).status === 401);
+		check("…and the shortcuts with it", (await w.sql(`SELECT COUNT(*) AS n FROM kv WHERE k = 'shortcuts:${A}'`))[0][0].n === 0);
 		check("…the public profile is gone", (await call("GET", `/api/u/${A}`)).status === 404);
 		check("…and nobody's head-to-head lists them", !(await call("GET", "/api/me/matches", { token: bo })).body.rivals.some((r) => r.id === A));
 		const boList = await call("GET", "/api/friends", { token: bo });

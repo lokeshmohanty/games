@@ -176,3 +176,11 @@
 .person[hidden] {
   display: none;
 }
+
+/* External Games' card (lib/collections.js extCard): the sites' emoji for posters. */
+:where(.view-collections) .collection-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+}

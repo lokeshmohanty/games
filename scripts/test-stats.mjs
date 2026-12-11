@@ -67,6 +67,30 @@ check("recent keeps ten", S.recent().length === 10);
 check("favourites merge without duplicates", S.mergeFavs(["a", "b"], ["b", "c"]).join() === "a,b,c");
 check("a contributor and a collection are favourites too, beside the games", S.favId.contributor("ada") === "contributor:ada" && S.favId.collection("ada/minis") === "collection:ada/minis" && S.toggleFav(S.favId.collection("ada/minis")) && S.isFav("collection:ada/minis") && !S.isFav("ada/minis"));
 check("…told apart from games' plain ids", S.isGameFav("connect4") && S.isGameFav("ada/chess") && !S.isGameFav("contributor:ada") && !S.isGameFav("collection:ada/minis"));
+check("an External Game is ext:<id>, never a game's id", S.favId.external("florr") === "ext:florr" && !S.isGameFav("ext:florr") && S.toggleFav("ext:florr") && S.isFav("ext:florr") && !S.isFav("florr"));
+S.toggleFav("ext:florr");
+
+console.log("\nstats: shortcuts");
+{
+	const ok = (n, u) => S.shortcut(n, u);
+	check("http and https are kept", ok("A", "https://a.example/x").url === "https://a.example/x" && ok("B", "http://b.example/").url === "http://b.example/");
+	check("no scheme: https://", ok("", "florr.io").url === "https://florr.io/" && ok("", "localhost:8080/x").url === "https://localhost:8080/x", ok("", "localhost:8080/x"));
+	const bad = ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,<b>x</b>", "file:///etc/passwd", "vbscript:x", "blob:https://a.example/1", "ftp://a.example/", "", "   ", "https://"].filter((u) => !ok("x", u).error);
+	check("javascript:, data:, file:, blob:, ftp: and nothing are refused", bad.length === 0, JSON.stringify(bad));
+	check("trimmed, the name capped at 40, a missing name is the host", ok("  " + "n".repeat(60) + "  ", "  https://www.site.example/  ").name.length === 40 && ok("", "https://www.site.example/").name === "site.example" && ok("", "  https://site.example  ").url === "https://site.example/");
+	check("an add, an edit, one per address", S.saveShortcut("One", "https://one.example/").ok && S.saveShortcut("Again", "https://one.example/").error && S.saveShortcut("Uno", "https://uno.example/", "https://one.example/").ok && S.shortcuts().map((x) => x.name).join() === "Uno");
+	check("a javascript: shortcut is never saved", !!S.saveShortcut("x", "javascript:alert(1)").error && S.shortcuts().length === 1);
+	for (let i = 0; i < 30; i++) S.saveShortcut(`s${i}`, `https://s${i}.example/`);
+	check(`at most ${S.SHORTCUTS_MAX}`, S.shortcuts().length === S.SHORTCUTS_MAX);
+	S.removeShortcut("https://uno.example/");
+	check("removed", !S.shortcuts().some((x) => x.url === "https://uno.example/"));
+	S.setShortcuts([]);
+	const m = S.mergeShortcuts([{ name: "Mine", url: "https://a.example/" }], [{ name: "Theirs", url: "https://a.example/" }, { name: "B", url: "https://b.example/" }, { name: "X", url: "javascript:alert(1)" }]);
+	check("merging: this device's first, one per address, junk dropped", m.map((x) => x.name).join() === "Mine,B", JSON.stringify(m));
+	localStorage.setItem("neon.shortcuts", JSON.stringify([{ name: "x", url: "javascript:alert(1)" }, "junk", { name: "ok", url: "https://ok.example/" }]));
+	check("a tampered store reads as only its good ones", S.shortcuts().map((x) => x.url).join() === "https://ok.example/");
+	S.setShortcuts([]);
+}
 S.toggleFav("collection:ada/minis");
 let heard = 0;
 const off = S.onChange(() => heard++);
