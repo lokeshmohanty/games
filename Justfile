@@ -287,6 +287,14 @@ check-migrations:
 # must come first: a Worker that reads a pending migration's table answers
 # 500, so the deploy refuses while any is pending (check-migrations).
 
+# Error reports from players' pages (worker/api/errors.js; docs/accounts.md
+# "Error reports"): read straight from D1 with your own wrangler login, so no
+# route serves them to anyone. `where=local` reads a `wrangler dev` database.
+
+# Show the newest error reports the arcade's pages sent (D1 kv `err:*`).
+errors n="50" where="remote":
+    cd worker && {{wrangler}} d1 execute arcade --{{where}} --json --command "SELECT v FROM kv WHERE k LIKE 'err:%' AND k != 'err:n' ORDER BY json_extract(v, '$.at') DESC LIMIT {{n}}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const r of JSON.parse(s)[0]?.results??[]){const e=JSON.parse(r.v);console.log(new Date(e.at).toISOString(),e.kind+(e.fatal?" FATAL":"")+(e.healing?" (healing)":""),e.page??"-",e.build??"-",e.sw??"-",e.ua??"-",e.standalone?"installed":"tab",e.online?"online":"offline",e.game??"");console.log("  "+(e.message??""));if(e.stack)console.log("  "+e.stack.split("\n").slice(0,4).join("\n  "))}})'
+
 # Deploy the room server (worker/) after checking its table of games and the remote D1's migrations.
 deploy-worker: community check-games check-migrations
     cd worker && {{wrangler}} deploy

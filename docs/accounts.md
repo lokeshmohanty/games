@@ -432,6 +432,23 @@ screen says "Invited" either way. **Appear offline** is applied where
 presence is read, never written into `presence`, so turning it off shows
 the player online at once; a heartbeat also says online.
 
+**Away** (Lokesh, 2026-12-11). A friend online but not using the arcade
+shows as away: a dimmed dot and "· away" on the profile's Friends list,
+"away" under their name on the party's (after those in use, before those
+not on; INVITE still reaches their pages live). Away means every page of
+theirs is either hidden for 5 minutes (`AWAY_MS`) or in view with no tap,
+click, key, scroll or touch for 5 minutes (`lib/account.js` IDLE_MS) and no
+game running in it — one played or watched keeps them online, "playing
+Ludo". The moment a page is used again they are online. No extra traffic:
+the page's existing `vis` message (sent when its flags change) and
+`status` carry it; the account's Durable Object (`worker/api/live.js`)
+works it out, with an alarm for a hidden page (a phone freezes it, so it
+cannot say so itself), and writes `presence.online = 2` only when it
+changes (no migration). `GET /api/friends` answers `away` (and no `game`
+while away); appear offline hides it like everything else, and only
+friends ever see presence. Tests shorten both thresholds
+(`NeonArcade.idleMs` before lib/account.js loads; the Worker's `AWAY_MS`).
+
 The party screen draws friends online from one shared list
 (`loadFriends`), fetched on sign-in, on a live push, or when a minute old
 while something shows it — no longer on every redraw (D15).
@@ -886,13 +903,15 @@ address per 5-minute window (IpGate `api`).
 | `GET/PUT /api/me/shortcuts` | signed in | `{ shortcuts: [{ name, url }] }`, the player's own links (2026-12-11, "Favourites and shortcuts"); PUT replaces; 400 unless at most 24, each an `http:`/`https:` address in its normalised form (`new URL(u).href`, 2000 characters at most), one per address, a name of 1–40 characters with no control characters; a body of at most 64 KB. One JSON row in `kv` (`shortcuts:<account>`): no migration |
 | `GET /api/me/matches` | signed in | `{ matches, rivals }`: your last 30 matches, and everyone you have a head-to-head record against ("Head-to-head") |
 | `POST /api/stats/played`, `GET /api/stats/summary` | anyone | counts |
+| `POST /api/errors` `{ kind, message, stack, page, build, sw, ua, standalone, online, fatal, healing, game }` | anyone (no sign-in, none read) | an error report ("Error reports", 2026-12-11) → `{ ok: true }`; `kind` one of error, rejection, chunk, sw-install, boot, frame, view (400 otherwise); a body of at most 4 KB; every field typed and clipped, query strings, fragments and token-like runs removed; charged to the write limit |
+| `GET /api/admin/errors` | tests only (`AUTH_TEST=1`, loopback host) | the kept reports, newest first |
 | `POST /api/match/report` | signed in | a match among signed-in people, with `seats` and `left`. Answers `{ counted, vs }` (your head-to-head in this game against each other account in it), `{ pending, settleAt }` or `{ counted: false, why }` (bots, one phone, fewer than two accounts, a disagreement) |
 | `POST /api/match/start`, `DELETE /api/match/start` | signed in | `{ game, run, match }`: this account is seated in that match with a winner (duel, ffa, teams) — the evidence a departure needs; DELETE withdraws it (the match ended without a result) |
 | header `X-Test-Now: <ms>` on `POST /api/match/report` | tests only (`AUTH_TEST=1`, loopback host; ignored otherwise) | the server's "now" for that report (http.js `requestNow`) |
 | `GET /api/lb/…`, `POST /api/run/start` | anyone | **410** since 2026-11-25 ("No boards") |
 | `GET /api/u/<id or friend code>` | anyone | public profile (recent matches); hidden: a name to befriend, or all of it for a signed-in friend; by code: charged against guessing. Signed in, not your own: `vs`, your head-to-head against them. `records` (records and achievements, below) only for the player and their signed-in friends, hidden or not |
 | `GET /api/me/records`, `PUT /api/me/records` `{ games: { [game]: state } }` | signed in | records and achievements per game (`"*"`: across games); PUT merges each game with the stored copy, taking the best of each, and answers the merged copies; `rejected: { [game]: why }` for any game it could not keep (the rest are kept); a body of at most 64 KB and 64 games, 8 KB a game (20 KB for `"*"`), 200 games an account (2026-11-24, 0007) |
-| `GET /api/friends`, `GET /api/friends/recent`, `POST/DELETE /api/friends/<id or code>`, `POST/DELETE /api/friends/<id>/block`, `…/mute`, `POST /api/friends/<id>/invite` | signed in | invite `{ code, game? }` → `{ invited: true }`, always the same; `game` is a game's id, named in a notification by its catalog title (an unknown id: no game line) |
+| `GET /api/friends`, `GET /api/friends/recent`, `POST/DELETE /api/friends/<id or code>`, `POST/DELETE /api/friends/<id>/block`, `…/mute`, `POST /api/friends/<id>/invite` | signed in | `GET /api/friends` → `{ friends: [{ id, name, avatar, online, away, game, muted }], incoming, outgoing, blocked, groupInvites }` (`away` since 2026-12-11: "Away", above); invite `{ code, game? }` → `{ invited: true }`, always the same; `game` is a game's id, named in a notification by its catalog title (an unknown id: no game line) |
 | `GET /api/invites`, `DELETE /api/invites/<sender>` | signed in | invites waiting (10 minutes) |
 | `GET /api/push` | anyone | `{ key }`: the VAPID public key to subscribe with, or null while the server has none |
 | `POST /api/push` `{ endpoint, keys: { p256dh, auth } }` | signed in | this device gets this account's party invites as notifications (`{ on: true }`; push-service hosts only, 400 otherwise; at most 5 devices, the least recently refreshed goes; the endpoint stored as its canonical URL) |
@@ -917,7 +936,8 @@ or loopback; public reads are open.
 | Sign-ins: provider, provider user id, GitHub login | D1 `identities` | several per account (GitHub, Google); the GitHub login shows on your feedback |
 | GitHub App user token + refresh token | D1 `identities`, AES-GCM encrypted | only to post your feedback as you; Discussions on this repo only; deleted on disconnect or delete |
 | Sessions (id, expiry; 60 days, sliding) | D1 `sessions` | no |
-| Favourites, friends, groups, presence | D1 | no (friends see each other online unless "appear offline") |
+| Favourites, friends, groups, presence | D1 | no (friends see each other online, away or in a game, unless "appear offline") |
+| Error reports: what went wrong (message and stack, trimmed, no query strings, fragments or tokens), the kind of page (`games`, `party`, …; never the address), the build (the app bundle's hashed name), the service worker's snapshot, the browser's family and major version with the OS family, installed or not, online or not, fatal or healing, a game's id when its frame failed; when | D1 `kv` `err:<slot>` (no migration): a ring of the last 500 (`ERRORS_KEEP`), dropped after 30 days by the hourly cron | no; never tied to an account, an id or an address (the write limit counts the address in its own object, as for every write; it is not stored with the report). Sent only while Settings › "Send error reports" is on (the default, per device); one report per kind of error a session, 10 a session, 20 a day per device. Read by Lokesh with `just errors` |
 | Shortcuts: your own links to games on other sites, name and address | D1 `kv`, one row an account (`shortcuts:<account>`) | no: only you read them (never on a profile, a group or a party); in the export (`shortcuts`); deleted with the account |
 | Friend code | D1 `accounts.friend_code` | to whoever you give it; rotatable |
 | Blocks, declines (7 days), mutes, group bans, waiting invites (10 minutes), when a request was last pushed; group invitations (7 days; declined ones remembered 7 days) and the last hour's send times | D1 `friends`, `mutes`, `group_bans`, `invites`, `request_pushes`; `kv` `gi:…`, `gis:…` (no migration) | no; in the export (your own rows; never a block of someone else's on you; group bans of you and by you; when your requests were pushed); deleted with the account |
@@ -936,6 +956,27 @@ and only so your feedback is your own.
 passes to its longest-standing member); matches stay in the
 other players' histories with the name shown as "(deleted)". **Export** returns
 everything as JSON.
+
+## Error reports (2026-12-11)
+
+Lokesh, 2026-12-11: errors from players' pages, to our own Worker — no
+third-party service. index.html's first script (inline, so it works when
+the app's code never arrives) catches `error` and `unhandledrejection`,
+scripts and modules that will not load, and a start that does not finish
+(the boot watch, docs/spa.md "When the app does not start"); App.tsx
+reports a view's chunk that fails, lib/sdk-host.js a game frame that fails
+to load (the game's id; frames have no error channel in the SDK, so errors
+inside a game are not caught), and sw.js tells the open pages when an
+install fails (`{t:"neon-sw-error"}`, reported by lib/errors.js as
+`sw-install`). Each goes by `navigator.sendBeacon` (it survives a reload)
+to `POST /api/errors` (`worker/api/errors.js`), queued (5 at most) while
+offline. A page on a loopback address reports only to a loopback server
+(`neon.rs` / `?rs=`), so the test suites and `just run` never write to the
+deployed Worker. Reading them: `just errors [n] [where]` prints the newest
+(`wrangler d1 execute arcade --remote`, with Lokesh's own login) — chosen
+over a GET route restricted to his account, which would need an admin
+notion the API does not have and one more thing to guard. Deploying: the
+Worker only (`just deploy-worker`); no migration.
 
 ## Setting it up (Lokesh, once)
 

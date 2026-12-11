@@ -7,6 +7,7 @@
 // public, open to every origin.
 
 import { auth, requireAccount, sessionOf, accountForToken } from "./auth.js";
+import { listErrors, postError, sweepErrors } from "./errors.js";
 import { getFeedback, postFeedback } from "./feedback.js";
 import { HttpError, fail, json, preflight } from "./http.js";
 import { matchesOf, played, report, rivalsOf, startMatch, summary, sweep, withdrawStart } from "./match.js";
@@ -91,6 +92,8 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 
 		// ------------------------------------------------ counts (no sign-in)
 		if (method === "POST" && a === "stats" && b === "played") return open(await played(env, request));
+		// Error reports (errors.js): no sign-in, nothing personal; charged above.
+		if (method === "POST" && a === "errors" && !b) return open(await postError(env, request));
 
 		// ------------------------------------------------ the signed-in player
 		if (a === "me" && !b) {
@@ -179,6 +182,9 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 		if (a === "admin" && b === "snapshot" && method === "POST" && env.AUTH_TEST === "1" && /^127\.|^localhost$/.test(url.hostname)) {
 			return send(await runSnapshot(env));
 		}
+		if (a === "admin" && b === "errors" && method === "GET" && env.AUTH_TEST === "1" && /^127\.|^localhost$/.test(url.hostname)) {
+			return send(await listErrors(env));
+		}
 
 		throw new HttpError(404, "not found");
 	} catch (err) {
@@ -203,7 +209,8 @@ async function live(request, env) {
  * The cron (wrangler.toml [triggers]): the hourly public snapshot (play
  * counts only), after the
  * reports' upkeep (match.js sweep: matches two agreed on but nobody asked
- * about again still count, once their reports expire).
+ * about again still count, once their reports expire) and dropping error
+ * reports past their age (errors.js).
  */
 export async function scheduledSnapshot(env) {
 	if (!env.DB) return;
@@ -211,6 +218,11 @@ export async function scheduledSnapshot(env) {
 		await sweep(env);
 	} catch (err) {
 		console.error("sweep failed", err);
+	}
+	try {
+		await sweepErrors(env);
+	} catch (err) {
+		console.error("error reports' sweep failed", err);
 	}
 	try {
 		console.log("snapshot", JSON.stringify(await runSnapshot(env)));

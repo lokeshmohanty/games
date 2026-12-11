@@ -9,6 +9,7 @@
 // deploy (scripts/fetch-community.mjs), so it is loaded at run time, after
 // the libraries it registers its games with.
 import "../lib/pwa.js";
+import "../lib/errors.js";
 import "../lib/load.js";
 import "../lib/qr.js";
 import "../lib/names.js";
@@ -89,8 +90,12 @@ NA.catalogs = catalogs;
 catalogs.then(() => {
 	const C = NA.changes;
 	if (!C?.popup() || !plainVisit(new URL(NA.landing ?? location.href)) || !C.unseen().length) return;
-	import("./WhatsNew").then((m) => m.openWhatsNew()).catch(() => {}); // a chunk gone since a deploy: next time
+	import("./WhatsNew")
+		.then((m) => m.openWhatsNew())
+		.catch((err) => NA.reportError?.("chunk", err)); // a chunk gone since a deploy: next time
 });
 const app = document.getElementById("app")!;
 app.replaceChildren(); // the static first frame (index.html) goes
 render(() => <App />, app);
+// The boot watch (index.html): the app started.
+NA.booted?.();

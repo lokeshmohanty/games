@@ -1,7 +1,7 @@
 // worker/api/social.js — friends, presence, party invites, groups.
 //
 // Friends (Lokesh, 2026-11-13; fixed and extended 2026-11-16):
-//   GET    /api/friends              { friends: [{id,name,avatar,online,game,muted}],
+//   GET    /api/friends              { friends: [{id,name,avatar,online,away,game,muted}],
 //                                      incoming, outgoing, blocked }
 //   GET    /api/friends/recent       { players: [{id,name,avatar,game,at}] } —
 //                                      people from your recent matches
@@ -170,7 +170,10 @@ export async function listFriends(env, me) {
 			.filter((r) => r.state === "friends" && !blockedBy.has(r.id) && !seen.has(r.id) && seen.add(r.id))
 			.map((r) => {
 				const online = !r.appear_offline && !!r.online && t - (r.seen ?? 0) < ONLINE_MS;
-				return { ...person(r), online, game: online ? (r.game ?? null) : null, muted: !!r.muted };
+				// Away (live.js): still online — an invite still reaches their
+				// pages — but no page in use; "away" says it, not the game.
+				const away = online && r.online === 2;
+				return { ...person(r), online, away, game: online && !away ? (r.game ?? null) : null, muted: !!r.muted };
 			}),
 		incoming: rows.filter((r) => r.state === "pending" && r.b === me.id && !friendsWith.has(r.id) && !blockedBy.has(r.id)).map(person),
 		outgoing: rows.filter((r) => r.state === "pending" && r.a === me.id && !friendsWith.has(r.id) && !blockedBy.has(r.id)).map(person),
