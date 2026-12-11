@@ -269,10 +269,15 @@ jobs:
       # apt can hang (2026-12-08): each try is held to 6 minutes, three tries.
       - name: Install ${{ matrix.engine }} and its system libraries
         run: |
+          # A try cut off by `timeout` leaves its apt-get running and holding
+          # the dpkg lock, so the next try failed at once with exit 100
+          # (Deploy run 48813080619): end it and repair dpkg before retrying.
           ok=
           for try in 1 2 3; do
-            timeout 360 node_modules/.bin/playwright install --with-deps ${{ matrix.engine }} && { ok=1; break; }
-            echo "try $try did not finish"; sleep 5
+            timeout -k 10 480 node_modules/.bin/playwright install --with-deps ${{ matrix.engine }} && { ok=1; break; }
+            echo "try $try did not finish"
+            sudo pkill -x apt-get || true; sudo pkill -x dpkg || true; sleep 5
+            sudo dpkg --configure -a || true
           done
           [ -n "$ok" ]
       - uses: actions/download-artifact@v8
