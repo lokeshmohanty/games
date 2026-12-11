@@ -26,7 +26,7 @@ only (2026-12-10, "The group's leaderboard").
 | The games the server knows, and their kinds | generated from the catalogs, bundled with the Worker | `worker/api/games.js` (`scripts/build-games-table.mjs`) |
 | Friends, invites, groups (contract), public profiles | the room server + D1 (friend codes, bans, waiting invites, mutes) | `worker/api/social.js`, `worker/api/people.js`, `worker/migrations/0005_social.sql` |
 | Presence and pushed invites | Durable Object `UserLive`, one per account | `worker/api/live.js` |
-| Invites as notifications (Web Push): devices, encryption, VAPID; the offer card and the profile switch; the notification and its tap | the room server + D1 `push_subs`; the page; the service worker | `worker/api/push.js`, `worker/api/webpush.js`, `worker/migrations/0006_push.sql`; `lib/push.js`; `sw.js` |
+| Invites as notifications (Web Push; party invites, and group invitations since 2026-12-11): devices, encryption, VAPID; the offer card and the profile switch; the notification and its tap | the room server + D1 `push_subs`; the page; the service worker | `worker/api/push.js`, `worker/api/webpush.js`, `worker/migrations/0006_push.sql`; `lib/push.js`; `sw.js` |
 | Feedback | GitHub Discussions, posted by the arcade's GitHub App | `worker/api/feedback.js` |
 | Feedback & Suggestions (☰; "Suggest or report on GitHub ↗" in the 💬 sheet) | nothing here: a pre-filled new-issue or new-discussion page on the game's own repository, which the player posts themselves (2026-12-11). Suggestions are Discussions only where the repo has them (`lib/feedback-page.js` DISCUSSIONS: this repo, Ideas / Game feedback); web-games, card-games and locale-chess have none (checked 2026-12-11), so theirs are issues labelled enhancement. Bugs are always issues; the text is cut to keep the link under 7000 characters | `lib/feedback-page.js` |
 | Public hourly snapshot (play counts only) | GitHub branch `stats` | `worker/api/snapshot.js` |
@@ -534,9 +534,17 @@ migration**: kept in D1 `kv`.*
   friend requests on the ☰ / chip badge (`incomingCount`; its label says
   "1 group invitation"). They come with `GET /api/friends` as
   `groupInvites: [{ group: {id,name}, from: {id,name}, at }]`, so the list
-  that already drives requests drives these. **Not** a Web Push
-  notification: that scope is party invites only, and widening it needs
-  asking Lokesh (above, "Party invites by notification").
+  that already drives requests drives these.
+- **To a closed phone too** (Lokesh, 2026-12-11: "push group invitations to
+  closed phones too"): a Web Push notification, exactly as a party invite —
+  the same opt-in per device, and only to those of the invited with no page
+  in view and in use (`live.js` `attentive`; one in view got the notice
+  above). Only for an invitation that was kept: `"pending"`, `"member"` and
+  the quiet cases (muted, removed, declined lately) push nothing, so a new
+  invitation is news by itself and needs no `invite_notices` record. Both
+  deliveries run after the inviter is answered (`ctx.waitUntil`), so the
+  answer is the same whichever got it. Details below, "Party invites by
+  notification".
 - **ACCEPT** (`POST /api/groups/<id>/accept`) joins as the code would: not
   if removed (403), within the 20 groups and 100 members caps; on the
   profile it then opens the group's page. **DECLINE**
@@ -559,12 +567,17 @@ migration**: kept in D1 `kv`.*
 
 ## Party invites by notification (Web Push)
 
+*Group invitations go the same way since 2026-12-11 ("A group invitation",
+below).*
+
 *Branch `web-push`, 2026-11-18. Lokesh's decisions of 2026-11-15 and
 2026-11-18. Contract: `worker/api/push.js`; crypto: `worker/api/webpush.js`;
 page: `lib/push.js`; the notification: `sw.js`; migration 0006.*
 
-**Scope: opt-in, per device, party invites only.** No friend requests, no
-reminders, no marketing; widening it needs asking Lokesh again. The only
+**Scope: opt-in, per device, party invites and group invitations only**
+(group invitations added 2026-12-11, Lokesh: "push group invitations to
+closed phones too"; above, "Group invitations"). No friend requests, no
+reminders, no marketing; widening it further needs asking Lokesh again. The only
 outside contact it adds is the browser vendors' push services (Google FCM
 for Chrome, Edge on Android, Samsung Internet, Opera and Brave; Mozilla
 autopush for Firefox; Apple for Safari, on iOS only from the Home Screen;
@@ -636,6 +649,26 @@ existing card), or opens the arcade at `./?invite=<sender>`, which does the
 same as it loads and then drops `invite=` from the address. If the invite
 has gone (10 minutes, or answered elsewhere), the page says "That invite
 has expired."
+
+**A group invitation** (`social.js` `inviteToGroup` → `push.js`
+`pushGroupInvite`, 2026-12-11). Payload `{ t: "group", group: {id, name},
+from: {id, name}, at }`. It says "Asha invited you to Lunch table", body
+"Tap to answer." (a group name — set by its owner, as an account name is
+by its player — cut to 40 characters; "a group" without one). One
+notification per group (`tag group:<id>`). **Tapping it** focuses an open
+arcade page, which fetches the friends list and shows that invitation as
+the usual notice with ACCEPT / DECLINE (`lib/account-ui.js`
+`tappedGroupInvite`; "That invitation has expired." if it no longer
+waits), or opens `./?page=profile`, whose Friends list has it at the top
+with ACCEPT / DECLINE. No notification actions: party invites have none
+either. Headers: `TTL` = the invitation's 7 days, `Urgency: normal` (not a
+party about to start), `Topic: gi<group>` (so it never replaces a party
+invite from the same friend). **A budget**: one request may invite up to
+30 people, so all of them together get at most `PUSH_DEVICES_MAX` (5)
+devices — each person's newest device first, then their second, and so
+on — the same CPU bound as one party invite (below). Anyone past it still
+has the invitation in the arcade (profile, ☰ badge), just no
+notification.
 
 **Delivery.** Each message is encrypted for the one browser (RFC 8291,
 `aes128gcm`: a fresh ECDH key pair per message, HKDF, AES-128-GCM, one
@@ -1295,3 +1328,13 @@ After the merge, back to back:
   remove the device — the 401 says so, and signing in again brings the offer
   back once. Chromium cannot subscribe to FCM here, so the page's
   `PushManager` is stubbed with a subscription on the fake service.
+  Group invitations (2026-12-11): one to a subscribed friend with the
+  arcade closed makes one notification (payload, 7-day TTL, Urgency
+  normal, Topic `gi<group>`); "pending" makes none, muted none, a page in
+  view none (the page gets it; the inviter's answer the same); 4 friends
+  with two devices each invited at once get 3 (`PUSH_DEVICES_MAX` there),
+  one each to their newest device. In Chromium at 390×844: its title and
+  body, the tap with no page open opens `./?page=profile` with the
+  invitation at the top of Friends (ACCEPT / DECLINE, on screen), the tap
+  with a page open shows the notice there, and after DECLINE a tap says it
+  has gone.
