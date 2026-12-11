@@ -16,6 +16,12 @@ separate `TODO.md`.*
 
 ## Now (2026-12-11)
 
+**Recent Changes: filters, kinds, Today/Yesterday; a "New: …" note on
+changed games in My Games (branch `changes-feed`).** Lokesh, 2026-12-11.
+Details: docs/index.md "Recent Changes" (entry format incl. `kind` and
+`**bold**`; `&about=` filters; seen bookkeeping in lib/changes.js). The
+note's setting is per device (no settings sync exists).
+
 **My Games: ADD A GAME, ★ on External Games, shortcuts; External Games
 as a collection (branch `shortcuts`).** Lokesh, 2026-12-11. Details:
 docs/accounts.md "Favourites and shortcuts", docs/external-games.md.
