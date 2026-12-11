@@ -33,6 +33,10 @@
       // address that names no tab. The view test mirrors src/router.ts's.
       (() => {
         const A = (window.NeonArcade = window.NeonArcade || {});
+        // The address this page load landed on, before lib/account.js takes a
+        // sign-in out of it and the router names the tab: the What's new
+        // sheet opens only on a plain visit (src/router.ts plainVisit).
+        A.landing = location.href;
         const count = (key) => {
           try {
             const v = JSON.parse(localStorage.getItem(key));

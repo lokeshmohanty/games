@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-11", "game": null, "kind": "new", "text": "**What's new** pops up when you open the arcade and something has changed since your last visit: the changes to your My Games first, then the rest. GOT IT and it won't show them again; SEE ALL opens Recent Changes. Settings can turn it off." },
 	{ "date": "2026-12-11", "game": null, "kind": "new", "text": "Invite friends into a group: on a group's page (or on Leaderboards), INVITE FRIENDS lists your friends who aren't in it yet; pick a few and SEND. They get an invitation to ACCEPT or DECLINE, and ACCEPT puts them in the group without needing its code. Sharing the code still works too." },
 	{ "date": "2026-12-11", "game": null, "kind": "improved", "text": "Old leaderboard links and bookmarks now open the Leaderboards tab instead of your profile." },
 	{ "date": "2026-12-11", "game": null, "kind": "improved", "text": "The Duel chip now also lists games for more players that are just as good with two: Five in a Row, Neon Fission, Neon Bid, Bubble Rush, Rummy and Guess What." },
