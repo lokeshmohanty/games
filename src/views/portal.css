@@ -930,3 +930,325 @@
     font-size: 0.75rem;
   }
 }
+
+/* An External Game's ★ and a shortcut's ⋯ (lib/portal.js extCard,
+   shortcutCard; 2026-12-11): beside the card's link, not in it, at its top
+   right — 44px, the ★ as on Contributors and Collections. */
+:where(.view-portal) .ext-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+:where(.view-portal) .ext-item[hidden] {
+  display: none;
+}
+:where(.view-portal) .ext-item > .ext-card {
+  flex: 1;
+  padding-top: 20px;
+}
+:where(.view-portal) .ext-item .fav-star,
+:where(.view-portal) .sc-more {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--warn);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+:where(.view-portal) .ext-item .fav-star[aria-pressed="true"] {
+  border-color: var(--warn);
+}
+:where(.view-portal) .sc-more {
+  color: var(--ink-2);
+  font-weight: bold;
+}
+:where(.view-portal) .ext-item .fav-star:focus-visible,
+:where(.view-portal) .sc-more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A shortcut's glyph: the first letter of its name, in a ring. */
+:where(.view-portal) .sc-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+:where(.view-portal) .sc-card {
+  border-style: solid;
+}
+@media (max-width: 560px) {
+  :where(.view-portal) .ext-item > .ext-card {
+    padding-top: 22px;
+  }
+  :where(.view-portal) .ext-item .ext-card h3 {
+    padding-inline: 4px;
+  }
+}
+
+/* My Games' ADD A GAME (lib/my-games.js picker). */
+:where(.view-portal) .my-add {
+  width: 80%;
+  max-width: 1200px;
+  margin-bottom: 14px;
+}
+:where(.view-portal) .my-add[hidden] {
+  display: none;
+}
+@media (max-width: 560px) {
+  :where(.view-portal) .my-add {
+    width: 94%;
+  }
+}
+:where(.view-portal) .my-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+:where(.view-portal) .my-add-btn:hover {
+  box-shadow: 0 0 16px var(--glow);
+}
+:where(.view-portal) .my-add-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The ADD A GAME sheet and the shortcut form (lib/my-games.js): a
+   lib/account-ui.js sheet, opened from this view only. The search and chips
+   stay at the top of its scroll, DONE at the bottom; full height on a
+   phone. */
+.neon-sheet.add-games {
+  height: min(760px, calc(100dvh - 48px));
+}
+.neon-sheet.add-games[open] {
+  display: flex;
+  flex-direction: column;
+}
+.add-games .neon-sheet-body {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 0 18px;
+}
+.add-games-view[hidden],
+.add-games-head[hidden],
+.add-game-row[hidden],
+.add-games-none[hidden] {
+  display: none;
+}
+.add-games-tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  background: var(--panel);
+}
+.add-games-search {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
+}
+.add-games-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.add-games-tools .filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.add-games-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+.add-games-shortcut {
+  min-height: 48px;
+  margin: 4px 0;
+  padding: 0 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: bold;
+  text-align: left;
+  cursor: pointer;
+}
+.add-games-head {
+  margin: 12px 0 4px;
+  font-size: 0.8rem;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.add-game-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.add-game-row:hover {
+  background: var(--surface-2);
+}
+.add-game-row:has(.add-game-check:checked) {
+  background: var(--surface-2);
+}
+.add-game-check {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.add-game-check:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.add-game-art {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 1.5rem;
+}
+.add-game-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.add-game-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.add-game-name {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+.add-game-line {
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.add-games-none {
+  color: var(--ink-2);
+  margin: 12px 0;
+}
+.add-games-foot {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-end;
+  margin: 0;
+  padding: 10px 0 14px;
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+}
+.add-games-foot .neon-btn,
+.sc-actions .neon-btn {
+  min-height: 44px;
+}
+@media (max-width: 560px) {
+  .neon-sheet.add-games {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+    border-width: 0;
+  }
+  .add-games .neon-sheet-body {
+    padding: 0 16px;
+  }
+}
+
+/* The shortcut form (lib/my-games.js shortcutForm). */
+.sc-form {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 14px;
+}
+.sc-label {
+  margin: 8px 0 4px;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.sc-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
+}
+.sc-field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+.sc-field[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.sc-error {
+  min-height: 1.4em;
+  margin: 8px 0;
+  color: var(--danger);
+  font-size: 0.85rem;
+}
+.sc-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.sc-remove {
+  margin-right: auto;
+}

@@ -2,6 +2,11 @@
 // docs/external-games.md): their cards at the bottom of All Games, and the
 // player that frames a site, at 390x844 and 844x390; and a party playing
 // one together (OpenFront): the host's lobby link reaches a guest, checked.
+// Then My Games (2026-12-11): ★ on an External Game, ADD A GAME (the picker:
+// arcade games and sites in one go, search, a chip, unchecking), shortcuts
+// of the player's own (added, refused, changed, removed), both kept over a
+// reload and synced with an account (the API stubbed); and External Games
+// as a collection on Community › Collections.
 //
 // The real sites are never loaded: every request to their domains is
 // answered with a stub page here, and anything else outside the test
@@ -265,6 +270,259 @@ try {
 		await guest.locator('.party-ext-game[data-external="openfront"]').waitFor({ timeout: 10_000 });
 		check("BACK TO GAMES: everyone is back at the party's game list", (await guest.locator(".party-external").count()) === 0 && (await host.locator(".party-external").count()) === 0);
 		check("the real site was never loaded", !asked.includes("openfront.io"), asked);
+		await ctx.close();
+	}
+
+	console.log("\nexternal: ★ on an External Game, ADD A GAME and shortcuts in My Games (390x844)");
+	{
+		const { ctx, asked } = await context({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+		const p = await ctx.newPage();
+		p.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		const MINE = "index.html?page=games&tab=mine";
+		const mine = () =>
+			p.evaluate(() => ({
+				favs: [...document.querySelectorAll('[data-section="favs"]:not([hidden]) .section-row > *')].filter((c) => !c.hidden).map((c) => (c.dataset.extItem ? `ext:${c.dataset.extItem}` : c.dataset.game)),
+				shortcuts: [...document.querySelectorAll('[data-section="shortcuts"]:not([hidden]) .sc-item')].map((c) => {
+					const a = c.querySelector("a");
+					return { url: c.dataset.shortcut, name: a.querySelector("h3").firstChild.textContent, href: a.getAttribute("href"), target: a.target, rel: a.rel, glyph: a.querySelector(".sc-glyph")?.textContent, host: a.querySelector(".ext-domain")?.textContent, more: Math.round(c.querySelector(".sc-more").getBoundingClientRect().height) };
+				}),
+				stored: JSON.parse(localStorage.getItem("neon.favs") ?? "[]"),
+				wide: document.documentElement.scrollWidth - innerWidth,
+			}));
+		await p.goto(site.url(ALL));
+		const star = p.locator('[data-section="external"] .ext-item[data-ext-item="florr"] .fav-star');
+		await star.waitFor();
+		const st = await star.evaluate((b) => ({ pressed: b.getAttribute("aria-pressed"), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, inLink: !!b.closest("a") }));
+		check("every External Game card has a ☆ — 44px, beside its link, not in it", st.pressed === "false" && st.w >= 44 && st.h >= 44 && !st.inLink && (await p.locator('[data-section="external"] .ext-item .fav-star').count()) === LIST.length, st);
+		await star.click();
+		check("…★ stars it as ext:florr (never the plain id), and the page stays put", (await star.getAttribute("aria-pressed")) === "true" && JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem("neon.favs")))) === '["ext:florr"]' && new URL(p.url()).searchParams.get("tab") === "all");
+		await shot(p, "ext-starred-390x844");
+		await p.goto(site.url(MINE));
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="florr"]').waitFor();
+		let m = await mine();
+		check("…it is in My Games' favourites, as its External Game card", m.favs.join() === "ext:florr", m);
+		check("…opening the player, as from All Games", (await p.locator('[data-section="favs"] .ext-card[data-external="florr"]').getAttribute("href")) === "./?page=external&id=florr");
+		await p.reload();
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="florr"]').waitFor();
+		check("…and it survives a reload", (await mine()).favs.join() === "ext:florr");
+
+		// ADD A GAME: two arcade games and a site in one go.
+		const add = p.locator(".my-add-btn");
+		const ab = await add.boundingBox();
+		check("My Games has ADD A GAME, a 44px button", ab && ab.height >= 44, ab);
+		await add.click();
+		const sheet = p.locator("dialog.add-games[open]");
+		await sheet.waitFor();
+		const rows = () => p.evaluate(() => [...document.querySelectorAll(".add-game-row")].filter((r) => !r.hidden).map((r) => ({ id: r.dataset.pick, on: r.querySelector("input").checked })));
+		const all = await rows();
+		const catalog = await p.evaluate(() => NeonArcade.CATALOG.map((g) => g.id));
+		const sh = await p.evaluate(() => {
+			const d = document.querySelector("dialog.add-games").getBoundingClientRect();
+			const small = [...document.querySelectorAll(".add-game-row, .add-games-shortcut, .add-games-foot .neon-btn, dialog.add-games .neon-sheet-x, dialog.add-games .filter-chip")].filter((n) => !n.hidden && n.getBoundingClientRect().height < 44).length;
+			return { h: d.height, w: d.width, small, wide: document.querySelector("dialog.add-games .neon-sheet-body").scrollWidth - document.querySelector("dialog.add-games .neon-sheet-body").clientWidth, boxes: document.querySelectorAll('dialog.add-games input[type="checkbox"]').length, modal: document.querySelector("dialog.add-games").matches(":modal") };
+		});
+		check("the picker: a modal sheet the phone's full height, every game and site a checkbox", sh.modal && sh.h >= 840 && sh.w <= 390 && all.length === catalog.length + LIST.length && sh.boxes === all.length, { ...sh, rows: all.length, want: catalog.length + LIST.length });
+		check("…no sideways scroll, and every row, chip and button 44px or more", sh.wide <= 0 && sh.small === 0 && (await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, sh);
+		check("…what is in My Games comes checked", all.filter((r) => r.on).map((r) => r.id).join() === "ext:florr", all.filter((r) => r.on));
+		await shot(p, "add-a-game-390x844");
+		await p.locator(".add-games-search").fill("skribbl");
+		let r = await rows();
+		check("…the search finds an External Game by its name (All Games' search never does)", r.map((x) => x.id).join() === "ext:skribbl", r);
+		await p.locator(".add-games-search").fill("connect");
+		r = await rows();
+		check("…and arcade games by theirs", r.length >= 1 && r.every((x) => catalog.includes(x.id)) && r.some((x) => x.id === "connect4"), r);
+		await p.locator(".add-games-search").fill("");
+		const chip = p.locator("dialog.add-games .filter-chip").first();
+		const chipId = await chip.getAttribute("data-chip");
+		await chip.click();
+		r = await rows();
+		const want = await p.evaluate((id) => NeonArcade.CATALOG.filter((g) => NeonArcade.gameFilter.pass(g, "", [id])).length, chipId);
+		check(`…a chip (${chipId}) narrows it to the games it takes, and no site`, r.length === want && r.length < all.length && r.every((x) => catalog.includes(x.id)), { shown: r.length, want });
+		await shot(p, "add-a-game-chip-390x844");
+		await chip.click();
+		const two = catalog.filter((id) => id !== "connect4").slice(0, 1).concat("connect4");
+		for (const id of [...two, "ext:skribbl"]) await p.locator(`.add-game-row[data-pick="${id}"] input`).check();
+		check("…DONE says what it will add", (await p.locator(".add-games-done").textContent()) === "ADD (3)", await p.locator(".add-games-done").textContent());
+		await p.locator(".add-games-done").click();
+		await sheet.waitFor({ state: "detached" });
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="skribbl"]').waitFor();
+		m = await mine();
+		check("two arcade games and a site in one go: all three in My Games, with the one starred before", [...two, "ext:skribbl", "ext:florr"].every((id) => m.favs.includes(id)) && m.favs.length === 4, m.favs);
+		check("…a new-tab site opens in a new tab from there too", await p.locator('[data-section="favs"] .ext-card[data-external="skribbl"]').evaluate((a) => a.target === "_blank" && a.rel === "noopener noreferrer" && a.getAttribute("href") === "https://skribbl.io/"));
+		await p.reload();
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="skribbl"]').waitFor();
+		m = await mine();
+		check("…and after a reload", [...two, "ext:skribbl", "ext:florr"].every((id) => m.favs.includes(id)) && m.favs.length === 4 && m.wide <= 0, m);
+		await shot(p, "my-games-added-390x844");
+		await p.locator(".my-add-btn").click();
+		await sheet.waitFor();
+		await p.locator('.add-game-row[data-pick="ext:skribbl"] input').uncheck();
+		await p.locator(`.add-game-row[data-pick="${two[0]}"] input`).uncheck();
+		check("…unchecking: DONE (2)", (await p.locator(".add-games-done").textContent()) === "DONE (2)");
+		await p.locator(".add-games-done").click();
+		await sheet.waitFor({ state: "detached" });
+		await p.waitForFunction(() => !document.querySelector('[data-section="favs"] .ext-item[data-ext-item="skribbl"]'));
+		m = await mine();
+		check("…takes them out of My Games", m.favs.length === 2 && m.favs.includes("connect4") && m.favs.includes("ext:florr"), m.favs);
+
+		// A shortcut of the player's own, from the picker.
+		await p.locator(".my-add-btn").click();
+		await sheet.waitFor();
+		await p.locator(".add-games-shortcut").click();
+		const url = p.locator("dialog.add-games .sc-form input[name=url]");
+		await url.waitFor();
+		check("…Add a shortcut opens the form in place of the list", await p.locator(".add-games-view").isHidden());
+		await p.locator("dialog.add-games .sc-form input[name=name]").fill("Evil");
+		for (const bad of ["javascript:alert(document.cookie)", "data:text/html,<script>alert(1)</script>", "file:///etc/passwd"]) {
+			await url.fill(bad);
+			await p.locator("dialog.add-games .sc-save").click();
+			await p.waitForTimeout(100);
+			const said = await p.locator("dialog.add-games .sc-error").textContent();
+			check(`${bad.split(":")[0]}: is refused, and said so`, /Only web addresses/.test(said) && (await url.getAttribute("aria-invalid")) === "true" && (await p.evaluate(() => localStorage.getItem("neon.shortcuts"))) === null, said);
+		}
+		await shot(p, "shortcut-refused-390x844");
+		await p.locator("dialog.add-games .sc-form input[name=name]").fill("My Puzzle Site");
+		await url.fill("  puzzles.example/play?id=7  ");
+		await p.locator("dialog.add-games .sc-save").click();
+		await p.locator(".add-games-view").waitFor();
+		check("…a good one is kept, and the list comes back", (await p.locator("dialog.add-games .sc-form").count()) === 0);
+		await p.locator(".add-games-cancel").click();
+		await p.locator('[data-section="shortcuts"] .sc-item').waitFor();
+		m = await mine();
+		const sc = m.shortcuts[0];
+		check("the shortcut is in My Games: name, host, ↗, a letter for a picture", m.shortcuts.length === 1 && sc.name === "My Puzzle Site" && sc.host === "puzzles.example" && sc.glyph === "M", m.shortcuts);
+		check("…https:// given, trimmed; a new tab, rel noopener noreferrer, never framed", sc.href === "https://puzzles.example/play?id=7" && sc.target === "_blank" && sc.rel === "noopener noreferrer" && sc.more >= 44, sc);
+		await shot(p, "my-games-shortcut-390x844");
+		await p.reload();
+		await p.locator('[data-section="shortcuts"] .sc-item').waitFor();
+		check("…kept over a reload", (await mine()).shortcuts.length === 1);
+		// ⋯: rename it, then remove it.
+		await p.locator(".sc-more").click();
+		const edit = p.locator("dialog.sc-sheet[open]");
+		await edit.waitFor();
+		await edit.locator("input[name=name]").fill("Puzzles");
+		await edit.locator(".sc-save").click();
+		await edit.waitFor({ state: "detached" });
+		await p.waitForFunction(() => document.querySelector(".sc-item h3")?.firstChild.textContent === "Puzzles");
+		check("⋯ renames it", (await mine()).shortcuts.map((x) => x.name).join() === "Puzzles");
+		await p.locator(".sc-more").click();
+		await edit.waitFor();
+		await shot(p, "shortcut-edit-390x844");
+		await edit.locator(".sc-remove").click();
+		await p.locator("dialog.neon-sheet[open] .neon-btn--danger", { hasText: "REMOVE" }).click();
+		await p.waitForFunction(() => !document.querySelector(".sc-item"));
+		check("…and REMOVE (asked first) takes it away", (await mine()).shortcuts.length === 0 && (await p.evaluate(() => JSON.parse(localStorage.getItem("neon.shortcuts")))).length === 0);
+
+		// ★ in the player's pill.
+		await p.goto(site.url("index.html?page=external&id=wormate"));
+		const fav = p.locator(".ext-pill .ext-fav");
+		await fav.waitFor();
+		const fb = await fav.boundingBox();
+		check("the player's pill has ☆, 44px", (await fav.textContent()) === "☆" && fb.width >= 44 && fb.height >= 44, fb);
+		await fav.click();
+		check("…★ puts the site in My Games", (await fav.getAttribute("aria-pressed")) === "true" && (await p.evaluate(() => JSON.parse(localStorage.getItem("neon.favs")).includes("ext:wormate"))));
+		await shot(p, "player-starred-390x844");
+		check("the shortcut's site was never contacted (no favicon, no preview)", !asked.includes("puzzles.example"), [...new Set(asked)]);
+		await ctx.close();
+	}
+
+	console.log("\nexternal: signing in syncs starred External Games and shortcuts (the account API stubbed)");
+	{
+		const { ctx } = await context({ width: 390, height: 844 });
+		await ctx.addInitScript(() => {
+			if (sessionStorage.getItem("seeded")) return;
+			sessionStorage.setItem("seeded", "1");
+			localStorage.setItem("neon.token", "test-token");
+			localStorage.setItem("neon.favs", JSON.stringify(["ext:florr"]));
+			localStorage.setItem("neon.shortcuts", JSON.stringify([{ name: "Mine", url: "https://mine.example/" }]));
+		});
+		const server = { favs: ["connect4", "ext:evoworld"], shortcuts: [{ name: "Theirs", url: "https://theirs.example/" }, { name: "Dup", url: "https://mine.example/" }] };
+		const puts = { favs: [], shortcuts: [] };
+		const p = await ctx.newPage();
+		p.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, PUT, POST, PATCH, DELETE" };
+		await p.route("http://127.0.0.1:9/**", async (route) => {
+			const req = route.request();
+			const u = new URL(req.url());
+			const send = (body) => route.fulfill({ status: 200, contentType: "application/json", headers: H, body: JSON.stringify(body) });
+			if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: H });
+			if (u.pathname === "/api/me") return send({ id: "u1", name: "Ada", identities: [] });
+			for (const k of ["favs", "shortcuts"]) {
+				if (u.pathname !== `/api/me/${k}`) continue;
+				if (req.method() === "PUT") {
+					server[k] = JSON.parse(req.postData())[k];
+					puts[k].push(server[k]);
+				}
+				return send({ [k]: server[k] });
+			}
+			return send({});
+		});
+		await p.goto(site.url("index.html?page=games&tab=mine"));
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="evoworld"]').waitFor({ timeout: 15_000 });
+		await p.locator('[data-section="shortcuts"] .sc-item[data-shortcut="https://theirs.example/"]').waitFor({ timeout: 15_000 });
+		const got = await p.evaluate(() => ({ favs: JSON.parse(localStorage.getItem("neon.favs")), shortcuts: JSON.parse(localStorage.getItem("neon.shortcuts")) }));
+		check("the account's starred site and this device's are both in My Games", ["ext:florr", "connect4", "ext:evoworld"].every((id) => got.favs.includes(id)), got.favs);
+		check("…and the merged list went up, ext: ids and all", puts.favs.some((f) => f.includes("ext:florr") && f.includes("ext:evoworld")), puts.favs);
+		check("shortcuts merge: this device's first, one per address", got.shortcuts.map((x) => x.name).join() === "Mine,Theirs", got.shortcuts);
+		check("…and the merged list went up", JSON.stringify(puts.shortcuts.at(-1)) === JSON.stringify(got.shortcuts), puts.shortcuts);
+		await p.reload();
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="evoworld"]').waitFor({ timeout: 15_000 });
+		check("…and both survive a reload", (await p.locator('[data-section="shortcuts"] .sc-item').count()) === 2);
+		// A change on this device goes up.
+		await p.locator('[data-section="favs"] .ext-item[data-ext-item="florr"] .fav-star').click();
+		await p.evaluate(() => NeonArcade.stats.saveShortcut("New", "https://new.example/"));
+		const up = await settled(() => ({ f: server.favs, s: server.shortcuts }), (x) => !x.f.includes("ext:florr") && x.s.some((y) => y.url === "https://new.example/"), 5000);
+		check("unstarring and a new shortcut reach the account", !up.f.includes("ext:florr") && up.s.some((y) => y.url === "https://new.example/"), up);
+		await shot(p, "my-games-synced-390x844");
+		await ctx.close();
+	}
+
+	console.log("\nexternal: External Games on Community › Collections (390x844)");
+	{
+		const { ctx } = await context({ width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+		const p = await ctx.newPage();
+		p.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		await p.goto(site.url("index.html?page=collections"));
+		const card = p.locator('.collection[data-repo="external"]');
+		await card.waitFor();
+		await p.evaluate(() => NeonArcade.catalogs);
+		const c = await card.evaluate((n) => ({
+			name: n.querySelector("h2").textContent,
+			meta: n.querySelector(".collection-meta").textContent,
+			names: n.querySelector(".collection-games").textContent,
+			glyphs: n.querySelectorAll(".collection-glyph").length,
+			imgs: n.querySelectorAll("img").length,
+			links: [...n.querySelectorAll("a")].map((a) => a.textContent),
+			star: n.querySelector(".fav-star")?.getAttribute("aria-pressed"),
+			last: n === n.parentElement.lastElementChild,
+			wide: document.documentElement.scrollWidth - innerWidth,
+		}));
+		check(`an External Games card: ${LIST.length} games, on other sites, no plays, no GitHub`, c.name === "External Games" && c.meta === `${LIST.length} games · on other sites` && c.links.join() === "SEE ITS GAMES" && !/plays/.test(c.meta), c);
+		check("…the sites' emoji, no posters, a few names; last (it has no plays), no sideways scroll", c.glyphs > 0 && c.imgs === 0 && c.names.startsWith(LIST[0].title) && c.last && c.wide <= 0, c);
+		await card.scrollIntoViewIfNeeded();
+		await shot(p, "collections-external-390x844");
+		await card.locator(".fav-star").click();
+		check("…★ stars it (collection:external) and it moves up with the starred", (await card.locator(".fav-star").getAttribute("aria-pressed")) === "true" && (await p.evaluate(() => JSON.parse(localStorage.getItem("neon.favs")).includes("collection:external") && document.querySelector("[data-collections]").firstElementChild.dataset.repo === "external")));
+		await card.locator(".fav-star").click();
+		await p.locator(".find-open").click();
+		await p.locator(".find-input").fill("wormate");
+		check("…the 🔍 search finds it by a site's name", await card.isVisible());
+		await p.locator(".find-input").fill("other sites");
+		check("…and by \"other sites\"", await card.isVisible());
+		await card.locator("a", { hasText: "SEE ITS GAMES" }).click();
+		await p.waitForFunction(() => document.querySelector("[data-search]")?.value === "from:external");
+		const shown = await p.evaluate(() => ({
+			ext: [...document.querySelectorAll(".games-grid .ext-item")].filter((n) => !n.hidden).map((n) => n.dataset.extItem),
+			games: [...document.querySelectorAll(".games-grid .game-card")].filter((n) => !n.hidden).length,
+			sections: document.querySelector("[data-sections]").hidden,
+			wide: document.documentElement.scrollWidth - innerWidth,
+		}));
+		check("SEE ITS GAMES: All Games searched from:external — exactly the External Games, no game", shown.ext.join() === LIST.map((x) => x.id).join() && shown.games === 0 && shown.sections && shown.wide <= 0, shown);
+		await shot(p, "from-external-390x844");
+		await p.locator("[data-search]").fill("from:external wormate");
+		check("…narrowed by a word", (await p.evaluate(() => [...document.querySelectorAll(".games-grid .ext-item")].filter((n) => !n.hidden).map((n) => n.dataset.extItem).join())) === "wormate");
+		await p.locator("[data-search]").fill("worm");
+		check("…while a plain search still lists no External Game", (await p.evaluate(() => [...document.querySelectorAll(".games-grid .ext-item")].filter((n) => !n.hidden).length)) === 0);
 		await ctx.close();
 	}
 } catch (e) {

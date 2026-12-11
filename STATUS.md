@@ -14,6 +14,15 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-11)
+
+**My Games: ADD A GAME, ★ on External Games, shortcuts; External Games
+as a collection (branch `shortcuts`).** Lokesh, 2026-12-11. Details:
+docs/accounts.md "Favourites and shortcuts", docs/external-games.md.
+**Needs a Worker deploy** (Lokesh deploys): `ext:<id>` and
+`collection:external` favourites, and `GET/PUT /api/me/shortcuts` (kept in
+`kv`, no migration). Until then those stay on the device.
+
 ## Now (2026-12-10)
 
 **Shared pre-game page, rules on it, Neon Bid masked gems and readers'

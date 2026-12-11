@@ -14,9 +14,10 @@ only (2026-12-10, "The group's leaderboard").
 
 | Piece | Where | File |
 |---|---|---|
-| This device's results, favourites, recently played | localStorage | `lib/stats.js` |
+| This device's results, favourites, shortcuts, recently played | localStorage | `lib/stats.js` |
 | Portal cards, stars, counts, account bar | the page | `lib/portal.js` |
-| Token, API calls, favourites sync, match reports, live socket | the page | `lib/account.js` |
+| My Games' ADD A GAME picker and the shortcut form | the page | `lib/my-games.js` |
+| Token, API calls, favourites and shortcuts sync, match reports, live socket | the page | `lib/account.js` |
 | Sign-in chooser, ADD FRIEND, INVITE, a pushed request's ACCEPT/DECLINE, "Players you just played", the shared friends list, feedback sheet | the page | `lib/account-ui.js` |
 | Profile view (head-to-head included) | the page | `./?page=profile` (`src/views/Profile.tsx` + `lib/profile.js`); the old `./?page=leaderboard` and `leaderboard.html` land there (`src/router.ts` legacyAddress); docs/spa.md |
 | The API | the room server (Cloudflare Worker) | `worker/api/*.js` |
@@ -738,6 +739,48 @@ How it runs:
   group's board shows its members each other's records (not achievements
   or stats), "The group's leaderboard".
 
+## Favourites and shortcuts
+
+*Lokesh, 2026-12-11.* What My Games holds, and how it follows an account.
+
+- **Favourites** (`neon.favs`, lib/stats.js): one list of ids — a game's
+  own id, `contributor:<login>`, `collection:<owner>/<repo>`, and since
+  2026-12-11 `ext:<id>` for an External Game (src/external.json;
+  docs/external-games.md) and `collection:external` for the External
+  Games' card on Collections. The prefix means an External Game can never
+  be taken for a game of the same id. Starred with ☆ inside a game, on
+  Contributors and Collections, on an External Game's card or its player's
+  pill — or with **ADD A GAME**.
+- **ADD A GAME** (My Games, `lib/my-games.js`): a sheet (full height on a
+  phone; a modal `<dialog>`, so focus stays in it and Esc closes it) listing
+  every game, the arcade's and the External Games, each a checkbox; the ones
+  in My Games come checked. The search and the tag chips are All Games'
+  own (lib/game-filter.js); an External Game is found here by its name and
+  line (it has no tags, so a chip puts the sites away). DONE — ADD (n) when
+  it only adds — applies the lot in one write of the favourites: adding is
+  starring, unchecking is unstarring, and it syncs like any ☆.
+- **Shortcuts** (`neon.shortcuts`, lib/stats.js `saveShortcut`): "Add a
+  shortcut to another game", at the top of ADD A GAME, turns the sheet into
+  a form, name and web address. Only `http:` and `https:` are kept (an
+  address with no scheme gets `https://`; `javascript:`, `data:`, `file:`
+  and the rest are refused, and said so), trimmed, a name of 40 characters
+  at most (none: the site's host), 24 shortcuts, one per address. Each is a
+  card in My Games' Shortcuts section: the name, the host, ↗, and the
+  name's first letter for a picture — never the site's favicon (fetching it
+  would ask a third party on every view). It opens in a new tab
+  (`target=_blank rel="noopener noreferrer"`), never framed. ⋯ on the card
+  renames, changes or removes it (REMOVE asks first). Private: never on a
+  profile.
+- **Sync** (lib/account.js): on sign-in and each page load signed in, the
+  account's list is merged into this device's (favourites: the union;
+  shortcuts: this device's first, then the account's it lacks, one per
+  address, at most 24) and the merge goes back up; after that every change
+  is sent 0.6 s later. Like the favourites, a removal on one device can
+  come back from another device that still has it, on its next load. A
+  server from before 2026-12-11 refuses `ext:` ids (400: the games still go
+  up, the rest stays on the device) and has no `/api/me/shortcuts` (404:
+  they stay on the device) — both sync once the Worker is deployed.
+
 ## The API
 
 Everything under the room server, `https://neon-arcade-room.lokeshmohanty.workers.dev`
@@ -749,7 +792,8 @@ address per 5-minute window (IpGate `api`).
 | `GET /auth/{github,google}/start?back=` → `…/callback` | anyone | sign in; back to `back#token=` |
 | `GET /auth/test?name=&uid=&back=` | tests only (`AUTH_TEST=1`, loopback host) | |
 | `GET/PATCH/DELETE /api/me`, `GET /api/me/export[?page=]`, `POST /api/me/signout` | signed in | profile, settings, delete, export (matches 2000 a page; `matchesNext`; also pending reports and starts, feedback posts, presence) |
-| `GET/PUT /api/me/favs` | signed in | favs: game ids, `contributor:<login>`, `collection:<owner>/<repo>` (2026-11-15; same table, no migration) |
+| `GET/PUT /api/me/favs` | signed in | favs: game ids, `contributor:<login>`, `collection:<owner>/<repo>` (2026-11-15), `ext:<id>` (an External Game) and `collection:external` (their collection card) (2026-12-11); same table, no migration; at most 200 |
+| `GET/PUT /api/me/shortcuts` | signed in | `{ shortcuts: [{ name, url }] }`, the player's own links (2026-12-11, "Favourites and shortcuts"); PUT replaces; 400 unless at most 24, each an `http:`/`https:` address in its normalised form (`new URL(u).href`, 2000 characters at most), one per address, a name of 1–40 characters with no control characters; a body of at most 64 KB. One JSON row in `kv` (`shortcuts:<account>`): no migration |
 | `GET /api/me/matches` | signed in | `{ matches, rivals }`: your last 30 matches, and everyone you have a head-to-head record against ("Head-to-head") |
 | `POST /api/stats/played`, `GET /api/stats/summary` | anyone | counts |
 | `POST /api/match/report` | signed in | a match among signed-in people, with `seats` and `left`. Answers `{ counted, vs }` (your head-to-head in this game against each other account in it), `{ pending, settleAt }` or `{ counted: false, why }` (bots, one phone, fewer than two accounts, a disagreement) |
@@ -783,6 +827,7 @@ or loopback; public reads are open.
 | GitHub App user token + refresh token | D1 `identities`, AES-GCM encrypted | only to post your feedback as you; Discussions on this repo only; deleted on disconnect or delete |
 | Sessions (id, expiry; 60 days, sliding) | D1 `sessions` | no |
 | Favourites, friends, groups, presence | D1 | no (friends see each other online unless "appear offline") |
+| Shortcuts: your own links to games on other sites, name and address | D1 `kv`, one row an account (`shortcuts:<account>`) | no: only you read them (never on a profile, a group or a party); in the export (`shortcuts`); deleted with the account |
 | Friend code | D1 `accounts.friend_code` | to whoever you give it; rotatable |
 | Blocks, declines (7 days), mutes, group bans, waiting invites (10 minutes), when a request was last pushed | D1 `friends`, `mutes`, `group_bans`, `invites`, `request_pushes` | no; in the export (your own rows; never a block of someone else's on you; group bans of you and by you; when your requests were pushed); deleted with the account |
 | Devices getting party invites as notifications: the push service's endpoint, the browser's public key and auth secret, which VAPID key (a fingerprint), created, last refreshed; when a waiting invite last made a notification | D1 `push_subs` (0006), at most 5 an account; `invite_notices` (sender, recipient, code, when; per pair) | no; in the export as push service host and the two dates only (no endpoint, no keys); deleted on TURN OFF, sign-out, a 404/410 from the push service, and with the account |

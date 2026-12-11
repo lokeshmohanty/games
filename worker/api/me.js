@@ -13,7 +13,11 @@
 //   GET    /api/me/favs        { favs: [id] }
 //   PUT    /api/me/favs        { favs: [id] } — replaces (the page merges first);
 //                              an id is a game's, "contributor:<login>" or
-//                              "collection:<owner>/<repo>" (lib/stats.js favId)
+//                              "collection:<owner>/<repo>", "ext:<id>" (an
+//                              External Game; lib/stats.js favId)
+//   GET    /api/me/shortcuts   { shortcuts: [{ name, url }] }
+//   PUT    /api/me/shortcuts   { shortcuts: [{ name, url }] } — replaces (the page
+//                              merges first); private, kept in `kv` (no migration)
 //   POST   /api/me/signout     ends this session only
 //   POST   /api/me/link/<p>    { back } → { url }: connect GitHub or Google
 //   DELETE /api/me/identities/<p>  disconnect one (never the last)
@@ -47,10 +51,12 @@ const identitiesOf = async (env, account) =>
 
 const all = async (stmt) => (await stmt.all()).results ?? [];
 
-// A favourite: a game, a contributor (a GitHub login) or a collection (a
-// games repo). The favs table's `game` column is free text: no migration.
+// A favourite: a game, a contributor (a GitHub login), a collection (a
+// games repo; "collection:external" is the External Games' card on
+// Collections) or an External Game (src/external.json id, "ext:<id>",
+// 2026-12-11). The favs table's `game` column is free text: no migration.
 const LOGIN = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})";
-const FAV_ID = new RegExp(`^(?:contributor:${LOGIN}|collection:${LOGIN}/(?!\\.\\.?$)[A-Za-z0-9_.-]{1,100})$`);
+const FAV_ID = new RegExp(`^(?:contributor:${LOGIN}|collection:${LOGIN}/(?!\\.\\.?$)[A-Za-z0-9_.-]{1,100}|collection:external|ext:[a-z0-9][a-z0-9-]{0,31})$`);
 const favOk = (id) => typeof id === "string" && (GAME_ID.test(id) || FAV_ID.test(id));
 
 export async function getMe(env, me) {
@@ -109,6 +115,7 @@ export async function deleteMe(env, me) {
 		env.DB.prepare("DELETE FROM sessions WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM identities WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM favs WHERE account = ?").bind(id),
+		env.DB.prepare("DELETE FROM kv WHERE k = ?").bind(shortcutsKey(id)),
 		env.DB.prepare("DELETE FROM reports WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM match_players WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(id, id),
@@ -150,6 +157,7 @@ export async function exportMe(env, me, page = 0) {
 		// Which sign-ins, and whether a GitHub token is kept (never the token itself).
 		identities: (await q("SELECT provider, login, linked, token_enc IS NOT NULL AS githubTokenKept FROM identities WHERE account = ?", me.id)),
 		favourites: (await q("SELECT game FROM favs WHERE account = ?", me.id)).map((r) => r.game),
+		shortcuts: (await getShortcuts(env, me)).shortcuts,
 		// Reports of ours not yet settled, the starts we said we were seated in,
 		// and outcomes not yet read back (worker/api/match.js; minutes to hours).
 		reports: (await q("SELECT match, digest, payload, at FROM reports WHERE account = ? ORDER BY at DESC", me.id)).map((r) => ({
@@ -201,13 +209,50 @@ export async function getFavs(env, me) {
 export async function putFavs(env, me, request) {
 	const { favs } = await body(request);
 	if (!Array.isArray(favs) || favs.length > 200 || !favs.every(favOk)) {
-		throw new HttpError(400, "favs is a list of game, contributor: or collection: ids");
+		throw new HttpError(400, "favs is a list of game, contributor:, collection: or ext: ids");
 	}
 	await env.DB.batch([
 		env.DB.prepare("DELETE FROM favs WHERE account = ?").bind(me.id),
 		...[...new Set(favs)].map((g) => env.DB.prepare("INSERT INTO favs (account, game) VALUES (?, ?)").bind(me.id, g)),
 	]);
 	return getFavs(env, me);
+}
+
+// Shortcuts (2026-12-11): the player's own links to games on other sites,
+// opened in a new tab from My Games. One JSON row in `kv` per account — no
+// migration — read only by its owner (never on a profile). The same rules as
+// the page's (lib/stats.js shortcut): http: and https: only, a name of 1–40
+// characters, one per address, 24 at most.
+const SHORTCUTS_MAX = 24;
+const shortcutsKey = (account) => `shortcuts:${account}`;
+const shortcutOk = (x) => {
+	if (!x || typeof x !== "object" || typeof x.name !== "string" || typeof x.url !== "string") return false;
+	const name = x.name.trim();
+	if (!name || [...name].length > 40 || /[\u0000-\u001f\u007f]/.test(name)) return false;
+	if (x.url.length > 2000) return false;
+	try {
+		const u = new URL(x.url);
+		return (u.protocol === "https:" || u.protocol === "http:") && !!u.hostname && u.href === x.url;
+	} catch {
+		return false;
+	}
+};
+
+export async function getShortcuts(env, me) {
+	const row = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(shortcutsKey(me.id)).first();
+	const list = row ? parse(row.v) : [];
+	return { shortcuts: Array.isArray(list) ? list : [] };
+}
+
+export async function putShortcuts(env, me, request) {
+	const { shortcuts } = await body(request, 64 * 1024);
+	if (!Array.isArray(shortcuts) || shortcuts.length > SHORTCUTS_MAX || !shortcuts.every(shortcutOk) || new Set(shortcuts.map((x) => x.url)).size !== shortcuts.length) {
+		throw new HttpError(400, `shortcuts is a list of at most ${SHORTCUTS_MAX} { name, url }: http(s) addresses, one each, names of 1–40 characters`);
+	}
+	const list = shortcuts.map((x) => ({ name: x.name.trim(), url: x.url }));
+	if (list.length) await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)").bind(shortcutsKey(me.id), JSON.stringify(list)).run();
+	else await env.DB.prepare("DELETE FROM kv WHERE k = ?").bind(shortcutsKey(me.id)).run();
+	return { shortcuts: list };
 }
 
 export { signOut };
