@@ -27,7 +27,7 @@ GitHub Pages has no rewrites, and the hash already carries invites (`#i=`,
 |---|---|
 | `./` | the portal, on the tab the router picks (below) |
 | `./?page=games&tab=mine`, `./?page=games&tab=all` (with `&q=…`, a search; `&tags=party,cards`, the tag chips on; `&sort=az`, the grids' order; `&genre=<id>`, a genre's page) | the portal's tabs, My Games and All Games |
-| `./?page=profile` (or `contribute`, `contributors`, `collections`, `changes`) | that view; its own query parameters ride along. `./?page=leaderboard` (gone 2026-11-25) is replaced by `./?page=profile` as it is entered (`legacyAddress`) |
+| `./?page=profile` (or `contribute`, `contributors`, `collections`, `changes`) | that view; its own query parameters ride along. `./?page=leaderboard` (gone 2026-11-25) is replaced by `./?page=leaderboards` (since 2026-12-11; the profile before), keeping a `group=`, as it is entered (`legacyAddress`); `leaderboard.html` does the same |
 | `./?page=external&id=<id>` (and `&join=<link>`, a party's lobby) | another site's game, framed over the whole screen (docs/external-games.md) |
 | `./?game=connect4`, `?mode`, `?fresh`, `?dev`, `?party`, or an invite or code hash (`./?party#i=…`) | the party |
 

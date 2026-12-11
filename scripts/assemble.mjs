@@ -51,8 +51,8 @@ for (const dir of ["lib", "sdk", "games", "assets", "registry", "community"]) {
 	cpSync(from, join(DIST, dir), { recursive: true, filter: (src) => keep(relative(ROOT, src).split("\\").join("/")) });
 }
 // …and any other root file sw.js names (CONTRIBUTING.md: the contribute view
-// renders it). leaderboard.html: a stub that sends an old bookmark to the
-// profile (the boards went on 2026-11-25, src/router.ts legacyAddress).
+// renders it). leaderboard.html: a stub that sends an old bookmark to
+// Leaderboards (since 2026-12-11; src/router.ts legacyAddress).
 const rootListed = [...readFileSync(join(ROOT, "sw.js"), "utf8").matchAll(/"\.\/([^"/]+\.[a-z]+)"/g)].map((m) => m[1]).filter((f) => f !== "index.html");
 for (const f of new Set(["manifest.webmanifest", "leaderboard.html", ...rootListed])) if (existsSync(join(ROOT, f))) cpSync(join(ROOT, f), join(DIST, f));
 // The dev kit's old public address, for authors who fetched it from there

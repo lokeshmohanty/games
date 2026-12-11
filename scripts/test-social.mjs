@@ -4,8 +4,8 @@
 // a pushed invite, a Connect 4 game between two signed-in people and the
 // head-to-head it makes (on the end card and both profiles, at 390x844 and
 // 354x696), nothing sent alone or against bots (no boards since 2026-11-25),
-// groups and their leaderboard, Leaderboards (the nav's tab), the feedback
-// sheet, and deleting the account.
+// groups and their leaderboard, Leaderboards (the nav's tab), inviting
+// friends into a group, the feedback sheet, and deleting the account.
 //
 // Needs wrangler (scripts/wrangler.mjs); skips with a message without it.
 
@@ -591,6 +591,10 @@ try {
 		await lee.p.goto(page("?page=leaderboards"));
 		const tab = lee.p.locator('[data-nav] .site-tab[data-tab="leaderboards"]');
 		await tab.waitFor({ timeout: TIMEOUT });
+		// Measured once laid out: while the view's chunk lands the row can
+		// be in the page with no box yet (h 0 — seen 2026-12-11 after the
+		// group-invite and shortcuts merges, never at rest).
+		await tab.evaluate((a) => new Promise((ok) => { const t0 = Date.now(); (function f() { if (a.getBoundingClientRect().height > 0 || Date.now() - t0 > 5000) ok(); else requestAnimationFrame(f); })(); }));
 		const short = await tab.evaluate((a) => ({ icon: getComputedStyle(a.querySelector("svg")).display !== "none", label: a.querySelector(".site-tab-label").getBoundingClientRect().width <= 1, name: a.getAttribute("aria-label"), lit: a.classList.contains("is-on") && a.getAttribute("aria-current") === "page", h: a.getBoundingClientRect().height }));
 		check("390x844: the tab is a trophy named Leaderboards, lit, 44px", short.icon && short.label && short.name === "Leaderboards" && short.lit && short.h >= 44, short);
 		const start = lee.p.locator('[data-section="start"]');
@@ -709,6 +713,123 @@ try {
 	check("removing someone changes the join code", newCode !== gcode && (await ana.p.locator("[data-member]").count()) === 2, { newCode, gcode });
 	const refused = await bo.p.evaluate((c) => NeonArcade.account.api("/api/groups/join", { method: "POST", body: { code: c } }).then(() => 200, (e) => e.status), newCode);
 	check("…and they cannot come back in with the new one", refused === 403, refused);
+
+	console.log("\nsocial: inviting friends into a group (2026-12-11)");
+	{
+		// People by the API: a token from the loopback-only test sign-in.
+		const tokenFor = async (name) => ((await fetch(`${w.base}/auth/test?name=${name}&uid=${name}&back=${encodeURIComponent(page("?page=profile"))}`, { redirect: "manual" })).headers.get("location") ?? "").match(/token=([^&]+)/)?.[1];
+		const call = (token, path, method = "GET", body, headers = {}) =>
+			fetch(`${w.base}${path}`, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+		const idOf = async (token) => (await call(token, "/api/me")).body.id;
+		const anaToken = await ana.p.evaluate(() => localStorage.getItem("neon.token"));
+		const befriendAna = async (token) => {
+			const id = await idOf(token);
+			await call(token, `/api/friends/${anaId}`, "POST");
+			await call(anaToken, `/api/friends/${id}`, "POST");
+			return id;
+		};
+		const gus = await device("Gus");
+		const gusToken = await gus.p.evaluate(() => localStorage.getItem("neon.token"));
+		const gusId = await befriendAna(gusToken);
+		const halToken = await tokenFor("Hal");
+		const halId = await befriendAna(halToken);
+		const ivyToken = await tokenFor("Ivy"); // nobody's friend
+		const ivyId = await idOf(ivyToken);
+		await gus.p.goto(page("?page=profile"));
+		await gus.p.locator(".who .name").waitFor({ timeout: TIMEOUT });
+
+		// The sheet, on the group's page, at 390x844.
+		await ana.p.goto(page(`?page=profile&group=${encodeURIComponent(gid)}`));
+		await ana.p.locator(`[data-invite-friends="${gid}"]`).click({ timeout: TIMEOUT });
+		const sheet = ana.p.locator("dialog.neon-sheet:has(.group-invite)");
+		await sheet.locator(`[data-invite-friend="${gusId}"]`).waitFor({ timeout: TIMEOUT });
+		const listed = await ana.p.evaluate(() => {
+			const d = document.querySelector("dialog.neon-sheet");
+			const rows = [...d.querySelectorAll("[data-invite-friend]")];
+			const r = d.getBoundingClientRect();
+			return {
+				ids: rows.map((x) => x.dataset.inviteFriend),
+				short: rows.filter((x) => x.getBoundingClientRect().height < 44).length,
+				small: rows.filter((x) => parseFloat(getComputedStyle(x).fontSize) < 12).length,
+				send: d.querySelector("[data-invite-send]")?.disabled,
+				sendTall: d.querySelector("[data-invite-send]")?.getBoundingClientRect().height >= 44,
+				inside: r.left >= 16 && r.right <= innerWidth - 16,
+				sideways: document.documentElement.scrollWidth > innerWidth,
+			};
+		});
+		check(
+			"INVITE FRIENDS on the group's page: a sheet of your friends not in it (Gus, Hal; not Cy, a member), SEND off until one is picked",
+			listed.ids.includes(gusId) && listed.ids.includes(halId) && listed.ids.includes(boId) && !listed.ids.includes(cyId) && !listed.ids.includes(anaId) && listed.send === true,
+			listed,
+		);
+		check("…at 390x844: rows 44px, 12px text, SEND 44px, inside a 16px gutter, no sideways scroll", listed.short === 0 && listed.small === 0 && listed.sendTall && listed.inside && !listed.sideways, listed);
+		if (SHOTS) await ana.p.screenshot({ path: join(SHOTS, "group-invite-sheet.png") });
+		// Gus, and Bo — whom the owner removed: quietly nothing for Bo.
+		await sheet.locator(`[data-invite-friend="${gusId}"]`).click();
+		await sheet.locator(`[data-invite-friend="${boId}"]`).click();
+		check("…two picked: SEND (2)", (await sheet.locator("[data-invite-send]").textContent()) === "SEND (2)");
+		await sheet.locator("[data-invite-send]").click();
+		check("…SEND says so and closes the sheet", await ana.p.locator(".neon-toast", { hasText: "Invited 2" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+
+		// Gus: a notice with ACCEPT / DECLINE, the count on ☰ or the chip, the profile's list.
+		const gNotice = gus.p.locator(`.neon-invite[data-group-invite="${gid}"]`);
+		const gTold = await gNotice.waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+		check("the friend is told at once (live socket): \"Ana Lima invited you to the group Lunch table\", ACCEPT and DECLINE", gTold && (await gNotice.textContent()).includes("Lunch table") && (await gNotice.locator("button").allTextContents()).join() === "ACCEPT,DECLINE");
+		await gus.p.waitForFunction(() => [...document.querySelectorAll(".site-badge")].some((b) => b.offsetParent && b.textContent === "1"), null, { timeout: TIMEOUT }).catch(() => {});
+		const gBadge = await gus.p.evaluate(() => {
+			const b = [...document.querySelectorAll(".site-badge")].find((x) => x.offsetParent);
+			const menu = document.querySelector(".site-menu-btn");
+			return { n: b?.textContent ?? null, label: menu?.getAttribute("aria-label"), chip: document.querySelector(".site-chip.acct-me .site-badge")?.getAttribute("aria-label") ?? null };
+		});
+		check("…counted on the badge (☰ or your chip), named a group invitation", gBadge.n === "1" && /1 group invitation/.test(`${gBadge.label} ${gBadge.chip}`), gBadge);
+		const gRow = gus.p.locator(`[data-section="friends"] [data-group-invite="${gid}"]`);
+		check("…and listed at the top of the profile with ACCEPT / DECLINE", (await gRow.waitFor({ timeout: TIMEOUT }).then(() => true, () => false)) && (await gRow.locator("button").allTextContents()).join() === "ACCEPT,DECLINE");
+		const boHas = (await call(await bo.p.evaluate(() => localStorage.getItem("neon.token")), "/api/friends")).body.groupInvites ?? [];
+		check("one removed by the owner is not invited back by a member (quietly: no invitation)", !boHas.some((x) => x.group.id === gid), boHas);
+
+		// The limits.
+		const again = await call(anaToken, `/api/groups/${gid}/invites`, "POST", { to: [gusId] });
+		check("inviting again while one waits: no duplicate (\"pending\")", again.status === 200 && again.body.results?.[gusId] === "pending" && (await call(gusToken, "/api/friends")).body.groupInvites.filter((x) => x.group.id === gid).length === 1, again);
+		const member = await call(anaToken, `/api/groups/${gid}/invites`, "POST", { to: [cyId] });
+		check("inviting someone already in: nothing (\"member\")", member.status === 200 && member.body.results?.[cyId] === "member", member);
+		const stranger = await call(anaToken, `/api/groups/${gid}/invites`, "POST", { to: [ivyId] });
+		check("inviting someone who is not a friend: refused (403)", stranger.status === 403 && !(await call(ivyToken, "/api/friends")).body.groupInvites?.length, stranger);
+		const outsider = await call(ivyToken, `/api/groups/${gid}/invites`, "POST", { to: [anaId] });
+		check("…and nobody outside the group invites to it (403)", outsider.status === 403, outsider);
+		const old = await call(anaToken, `/api/groups/${gid}/invites`, "POST", { to: [halId] }, { "X-Test-Now": String(Date.now() - 8 * 86_400_000) });
+		const halLate = await call(halToken, `/api/groups/${gid}/accept`, "POST");
+		const halSees = (await call(halToken, "/api/friends")).body.groupInvites ?? [];
+		check("an invitation expires after 7 days: not listed, and ACCEPT answers 410", old.body.results?.[halId] === "invited" && !halSees.length && halLate.status === 410, { old, halSees, halLate });
+		const anew = await call(anaToken, `/api/groups/${gid}/invites`, "POST", { to: [halId] });
+		check("…an expired one is no duplicate: a new invitation goes", anew.body.results?.[halId] === "invited" && (await call(halToken, "/api/friends")).body.groupInvites?.length === 1, anew);
+		const no = await call(halToken, `/api/groups/${gid}/decline`, "POST");
+		const afterNo = (await call(halToken, "/api/friends")).body.groupInvites ?? [];
+		const nudge = await call(anaToken, `/api/groups/${gid}/invites`, "POST", { to: [halId] });
+		const stillNo = (await call(halToken, "/api/friends")).body.groupInvites ?? [];
+		check("DECLINE: gone, not joined, and not invited again for a while (the sender is answered the same)", no.status === 200 && !afterNo.length && nudge.body.results?.[halId] === "invited" && !stillNo.length && !(await call(halToken, "/api/groups")).body.groups.some((x) => x.id === gid), { no, afterNo, nudge, stillNo });
+
+		// ACCEPT on the profile: in the group without its code, on its page, the count gone.
+		await gNotice.evaluate((n) => n.remove());
+		await gRow.locator("button", { hasText: "ACCEPT" }).click();
+		const joined = await gus.p.locator(`[data-section="members"] [data-member="${gusId}"]`).waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+		check("ACCEPT joins (no code) and opens the group's page, Gus on its member list", joined && new URL(gus.p.url()).searchParams.get("group") === gid, gus.p.url());
+		check("…the count is gone", (await gus.p.locator(".site-badge").count()) === 0);
+		check("…and the group's page fits the phone, INVITE FRIENDS there for any member", (await noSideScroll(gus.p)) && (await gus.p.locator(`[data-invite-friends="${gid}"]`).count()) === 1);
+		await ana.p.goto(page(`?page=profile&group=${encodeURIComponent(gid)}`));
+		check("the owner's group page lists Gus as a member", await ana.p.locator(`[data-section="members"] [data-member="${gusId}"]`).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+
+		// Leaderboards: INVITE FRIENDS there too; and the old addresses land on it with the group.
+		await gus.p.goto(page(`leaderboard.html?group=${encodeURIComponent(gid)}`));
+		await gus.p.waitForFunction(() => document.body.dataset.view === "leaderboards" && document.querySelector("[data-group-pick]"), null, { timeout: TIMEOUT }).catch(() => {});
+		const lbAt = new URL(gus.p.url());
+		check("leaderboard.html?group=<id> → Leaderboards on that group", lbAt.searchParams.get("page") === "leaderboards" && lbAt.searchParams.get("group") === gid && (await gus.p.locator("[data-group-pick]").inputValue().catch(() => null)) === gid, gus.p.url());
+		check("…with INVITE FRIENDS for it, 44px, no sideways scroll at 390x844", (await gus.p.locator(`[data-invite-friends="${gid}"]`).boundingBox().then((b) => b?.height >= 44, () => false)) && (await noSideScroll(gus.p)));
+		await gus.p.goto(page(`?page=leaderboard&scope=group&group=${encodeURIComponent(gid)}`));
+		await gus.p.waitForFunction(() => document.body.dataset.view === "leaderboards", null, { timeout: TIMEOUT }).catch(() => {});
+		const lbAt2 = new URL(gus.p.url());
+		check("./?page=leaderboard&group=<id> → ./?page=leaderboards&group=<id>", lbAt2.searchParams.get("page") === "leaderboards" && lbAt2.searchParams.get("group") === gid && !lbAt2.searchParams.has("scope"), gus.p.url());
+		await gus.ctx.close();
+	}
 
 	console.log("\nsocial: feedback");
 	await ana.p.goto(page("?party", "&game=connect4"));
