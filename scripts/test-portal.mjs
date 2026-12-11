@@ -808,12 +808,212 @@ try {
 			small: [...document.querySelectorAll(".view-changes *")].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && parseFloat(getComputedStyle(n).fontSize) < 12).length,
 			sideways: document.documentElement.scrollWidth > innerWidth,
 		}));
-		check("…the page lists every entry by day, newest first, each game a link to its table", ch.items >= 10 && ch.days.length >= 3 && ch.links.length > 0 && ch.links.every((l) => l.href.startsWith("./?game=") && l.h >= 44), ch);
+		check("…the page lists every entry by day, newest first, each game a link to its table (an External Game to its own)", ch.items >= 10 && ch.days.length >= 3 && ch.links.length > 0 && ch.links.every((l) => (l.href.startsWith("./?game=") || l.href.startsWith("./?page=external&id=") || l.href.startsWith("https://")) && l.h >= 44), ch);
 		check("…text 12px or more, no sideways scroll", ch.small === 0 && !ch.sideways, ch);
 		check("…and opening it clears the dot", (await dots()) === "", await dots());
 		await p.goto(site.url("./?page=collections"));
 		await p.locator("[data-nav] .site-tab").first().waitFor({ timeout: TIMEOUT });
 		check("…and it stays gone", (await dots()) === "", await dots());
+	}
+
+	// Recent Changes at a glance, its filter and My Games' notes (Lokesh,
+	// 2026-12-11): Today / Yesterday / dates; each entry its subject and
+	// kind; **bold** as text, never HTML; &about= narrows (Arcade, My Games,
+	// a game, a collection, a maker) and survives a reload; a starred game
+	// with an unseen entry has a "New: …" note on its card until seen, and
+	// none when Settings turns it off.
+	{
+		const cc = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+		await cc.addInitScript(() => localStorage.setItem("neon.rs", "http://127.0.0.1:9"));
+		await cc.route("**/api/stats/summary", (r) => r.abort());
+		const cp = await cc.newPage();
+		cp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		const SEEN_DAY = "2026-12-09";
+		await cp.goto(site.url("./?page=contribute"));
+		await cp.evaluate((d) => {
+			localStorage.setItem("neon.changes.seen", d);
+			localStorage.removeItem("neon.changes.seenAbout");
+			localStorage.setItem("neon.favs", "[]");
+			localStorage.setItem("neon.recent", "[]");
+		}, SEEN_DAY);
+		const open = async (q) => {
+			await cp.goto(site.url(`./?page=changes${q}`));
+			await cp.locator(".changes-filter").waitFor({ timeout: TIMEOUT });
+			await cp.evaluate(() => NeonArcade.catalogs);
+			await cp.waitForTimeout(100);
+		};
+		const page = () =>
+			cp.evaluate(() => ({
+				games: [...document.querySelectorAll(".changes-item")].map((li) => li.dataset.game),
+				days: [...document.querySelectorAll(".changes-day h2")].map((h) => h.textContent),
+				about: new URL(location.href).searchParams.get("about"),
+				pressed: [...document.querySelectorAll(".changes-filter .filter-chip[aria-pressed=true]")].map((b) => b.dataset.about).join(),
+				pick: document.querySelector(".changes-pick")?.value ?? null,
+				clear: !!document.querySelector(".changes-filter .filter-clear"),
+				sideways: document.documentElement.scrollWidth > innerWidth,
+			}));
+		// Labels, as a pure function on a fixed day…
+		const labels = await cp.evaluate(() => {
+			const now = new Date(2026, 11, 11, 9, 30);
+			return ["2026-12-11", "2026-12-10", "2026-12-08"].map((d) => NeonArcade.changes.dayLabel(d, now));
+		});
+		check("Recent Changes: a day is Today, Yesterday, else its date", labels[0] === "Today" && labels[1] === "Yesterday" && /2026/.test(labels[2]) && /8/.test(labels[2]), labels);
+		await open("");
+		const glance = await cp.evaluate(() => {
+			const C = NeonArcade.changes;
+			const KIND = { new: "New", improved: "Improved", fixed: "Fixed" };
+			const items = [...document.querySelectorAll(".changes-item")];
+			const list = C.list();
+			return {
+				days: [...document.querySelectorAll(".changes-day h2")].map((h) => h.textContent),
+				want: [...new Set(list.map((c) => c.date))].map((d) => C.dayLabel(d)),
+				count: items.length,
+				entries: list.length,
+				kinds: items.every((li, i) => !list[i].kind || li.querySelector(".changes-kind")?.textContent === KIND[list[i].kind]),
+				withKind: document.querySelectorAll(".changes-kind").length,
+				kindsKnown: [...document.querySelectorAll(".changes-kind")].every((k) => ["new", "improved", "fixed"].includes(k.dataset.kind)),
+				subjects: items.every((li) => li.querySelector(".changes-head > .changes-game, .changes-head > .changes-arcade")),
+				thumbs: items.filter((li) => li.dataset.game).every((li) => li.querySelector(".changes-game .changes-thumb")),
+				fresh: items.map((li, i) => [li.classList.contains("is-new"), list[i].date > "2026-12-09"]).every(([a, b]) => a === b),
+				freshLabel: document.querySelectorAll(".changes-item.is-new .changes-new").length === document.querySelectorAll(".changes-item.is-new").length,
+				strong: document.querySelectorAll(".changes-text strong").length,
+				stray: document.querySelectorAll(".changes-text *:not(strong)").length,
+				noMarks: ![...document.querySelectorAll(".changes-text")].some((p) => p.textContent.includes("**")),
+				small: [...document.querySelectorAll(".view-changes *")].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && n.getClientRects().length && parseFloat(getComputedStyle(n).fontSize) < 12).length,
+				sideways: document.documentElement.scrollWidth > innerWidth,
+				taps: [...document.querySelectorAll(".changes-game, .changes-filter button, .changes-pick")].filter((n) => n.getClientRects().length).every((n) => n.getBoundingClientRect().height >= 44),
+			};
+		});
+		check("…the days labelled so, newest first", glance.days.join("|") === glance.want.join("|"), { days: glance.days.slice(0, 4), want: glance.want.slice(0, 4) });
+		check("…every entry shown, each with its subject (a game's thumbnail and name, or Arcade)", glance.count === glance.entries && glance.subjects && glance.thumbs, glance);
+		check("…each kind tagged New, Improved or Fixed (every entry has one)", glance.kinds && glance.kindsKnown && glance.withKind === glance.entries, glance);
+		check("…what was new to this device marked, and only that", glance.fresh && glance.freshLabel, glance);
+		check("…**bold** drawn as <strong>, no marks left, nothing else made of the text", glance.strong > 0 && glance.stray === 0 && glance.noMarks, glance);
+		check("…12px text or more, 44px taps, no sideways scroll at 390x844", glance.small === 0 && glance.taps && !glance.sideways, glance);
+		const inject = await cp.evaluate(() => {
+			const C = NeonArcade.changes;
+			const box = document.createElement("p");
+			box.append(...C.textNodes('<img src=x onerror="window.__pwned=1"> **<b>bold</b>** and <script>window.__pwned=1</script>'));
+			document.body.append(box);
+			const out = { elements: [...box.querySelectorAll("*")].map((n) => n.tagName), strong: box.querySelector("strong")?.textContent, text: box.textContent, segs: C.segments("a **b** c").map((s) => `${s.bold ? "B" : "-"}${s.text}`).join("|") };
+			box.remove();
+			return out;
+		});
+		await cp.waitForTimeout(100);
+		check("…emphasis can't inject HTML: tags stay text, only <strong> is made", inject.elements.join() === "STRONG" && inject.strong === "<b>bold</b>" && inject.text.includes("<img") && inject.segs === "-a |Bb|- c" && !(await cp.evaluate(() => window.__pwned)), inject);
+
+		// The filter: each narrows to what it is about (worked out here from the
+		// catalog, not by lib/changes.js), is in the address, and survives a reload.
+		const want = (about) =>
+			cp.evaluate((about) => {
+				const cat = new Map([...(NeonArcade.CATALOG ?? []), ...(NeonArcade.UNLISTED ?? [])].map((g) => [g.id, g]));
+				const repo = (id) => (id.startsWith("ext:") ? "external" : String(cat.get(id)?.repo ?? "").replace(/^https:\/\/github\.com\//, ""));
+				const my = new Set(JSON.parse(localStorage.getItem("neon.favs") ?? "[]"));
+				const [type, value] = about === "platform" || about === "mine" ? [about, null] : [about.slice(0, about.indexOf(":")), about.slice(about.indexOf(":") + 1)];
+				return NeonArcade.CHANGES.filter((c) =>
+					type === "platform" ? c.game === null : type === "mine" ? my.has(c.game) : type === "game" ? c.game === value : type === "collection" ? !!c.game && repo(c.game) === value : !!c.game && !c.game.startsWith("ext:") && cat.get(c.game)?.author === value,
+				).map((c) => c.game ?? "");
+			}, about);
+		await cp.evaluate(() => localStorage.setItem("neon.favs", JSON.stringify(["lokeshmohanty/guess-what", "neon-bid"])));
+		const total = glance.entries;
+		for (const about of ["platform", "mine", "game:lokeshmohanty/ludo", "collection:lokeshmohanty/games", "collection:external", "collection:lokeshmohanty/card-games", "collection:rajarshi99/locale-chess", "by:rajarshi99", "by:lokeshmohanty"]) {
+			const w = await want(about);
+			await open(`&about=${encodeURIComponent(about)}`);
+			let got = await page();
+			const chipOrPick = about === "platform" || about === "mine" ? got.pressed === about && got.pick === "" : got.pick === about && got.pressed === "";
+			check(`filter ${about}: only its ${w.length} entries (of ${total}), the control showing it, CLEAR offered`, w.length > 0 && w.length < total && got.games.join() === w.join() && chipOrPick && got.clear && !got.sideways, { got: got.games.length, want: w.length, pressed: got.pressed, pick: got.pick });
+			await cp.reload();
+			await cp.locator(".changes-filter").waitFor({ timeout: TIMEOUT });
+			await cp.evaluate(() => NeonArcade.catalogs);
+			await cp.waitForTimeout(100);
+			got = await page();
+			check(`filter ${about}: …the same after a reload (the address keeps it)`, got.about === about && got.games.join() === w.join(), { about: got.about, got: got.games.length });
+		}
+		// By hand: a chip, the select, CLEAR.
+		await open("");
+		await cp.locator('.changes-filter .filter-chip[data-about="platform"]').click();
+		let got = await page();
+		check("tapping Arcade narrows to the arcade's own entries and puts about=platform in the address", got.about === "platform" && got.games.every((g) => g === "") && got.games.length > 0, got.about);
+		await cp.locator(".changes-pick").selectOption("game:neon-bid");
+		got = await page();
+		check("…picking a game in the select takes its place (about=game:neon-bid)", got.about === "game:neon-bid" && got.pressed === "" && got.games.length > 0 && got.games.every((g) => g === "neon-bid"), got);
+		await cp.locator(".changes-filter .filter-clear").click();
+		got = await page();
+		check("…CLEAR shows everything again, the address without about", got.about === null && got.games.length === total && !got.clear, got.about);
+		const links = await cp.evaluate(() => [...document.querySelectorAll(".changes-game")].map((a) => a.getAttribute("href")));
+		check("…each game's name a link to it", links.length > 0 && links.every((h) => h.startsWith("./?game=") || h.startsWith("./?page=external&id=") || /^https:\/\//.test(h)), links.slice(0, 3));
+
+		// News links on Collections and Contributors.
+		await cp.goto(site.url("./?page=collections"));
+		await cp.locator(".collection").first().waitFor({ timeout: TIMEOUT });
+		await cp.evaluate(() => NeonArcade.catalogs);
+		const colNews = await cp.evaluate(() => [...document.querySelectorAll(".collection [data-news]")].map((a) => a.getAttribute("href")));
+		check("Collections: NEWS links to Recent Changes about a collection", colNews.includes("./?page=changes&about=collection%3Alokeshmohanty%2Fgames") && colNews.includes("./?page=changes&about=collection%3Aexternal"), colNews);
+		await cp.goto(site.url("./?page=contributors"));
+		await cp.locator(".person").first().waitFor({ timeout: TIMEOUT });
+		const byNews = await cp.evaluate(() => [...document.querySelectorAll(".person [data-news]")].map((a) => a.getAttribute("href")));
+		check("Contributors: NEWS links to Recent Changes about their games", byNews.includes("./?page=changes&about=by%3Alokeshmohanty"), byNews);
+
+		// My Games: the note on a starred game with an unseen entry.
+		const fav = "lokeshmohanty/guess-what";
+		const notes = () =>
+			cp.evaluate(() => ({
+				notes: [...document.querySelectorAll('[data-section="favs"] .card-news')].map((n) => ({ game: n.closest(".game-card, .ext-item")?.dataset.game ?? n.closest(".ext-item")?.dataset.extItem, text: n.textContent, href: n.getAttribute("href"), h: Math.round(n.getBoundingClientRect().height), fs: parseFloat(getComputedStyle(n).fontSize) })),
+				dot: [...document.querySelectorAll("[data-nav] .site-dot")].map((d) => d.parentElement.dataset.tab).join(),
+				sideways: document.documentElement.scrollWidth > innerWidth,
+			}));
+		const mine = async () => {
+			await cp.goto(site.url("./?page=games&tab=mine"));
+			await cp.locator('[data-section="favs"] .game-card').first().waitFor({ timeout: TIMEOUT });
+			await cp.evaluate(() => NeonArcade.catalogs);
+			await cp.waitForTimeout(150);
+			return notes();
+		};
+		await cp.evaluate((d) => {
+			localStorage.setItem("neon.changes.seen", d);
+			localStorage.removeItem("neon.changes.seenAbout");
+			localStorage.setItem("neon.favs", JSON.stringify(["lokeshmohanty/guess-what", "neon-bid", "connect4", "ext:openfront"]));
+			localStorage.removeItem("neon.changes.notify");
+		}, SEEN_DAY);
+		const newest = await cp.evaluate((id) => NeonArcade.changes.plain(NeonArcade.CHANGES.find((c) => c.game === id).text), fav);
+		let n = await mine();
+		const gw = n.notes.find((x) => x.game === fav);
+		check("My Games: a starred game with an unseen entry says New: and its words on its card, a link to its news", !!gw && gw.text === `New: ${newest}` && gw.href === `./?page=changes&about=${encodeURIComponent(`game:${fav}`)}` && gw.h >= 44 && gw.fs >= 12, n);
+		check("…an External Game in My Games too (ext:openfront)", n.notes.some((x) => x.game === "openfront"), n.notes.map((x) => x.game));
+		const noted = await cp.evaluate((d) => [...new Set(NeonArcade.CHANGES.filter((c) => c.date > d && JSON.parse(localStorage.getItem("neon.favs")).includes(c.game)).map((c) => c.game.replace(/^ext:/, "")))].sort().join(), SEEN_DAY);
+		check("…a note on each starred game with something unseen, and on no other", n.notes.map((x) => x.game).sort().join() === noted, { notes: n.notes.map((x) => x.game), noted });
+		check("…the dot on Community too, and no sideways scroll", n.dot === "community" && !n.sideways, n);
+		if (process.env.NEON_SHOTS) await cp.screenshot({ path: `${process.env.NEON_SHOTS}/mygames-note.png` });
+		await cp.locator(`[data-section="favs"] .game-card[data-game="${fav}"] .card-news`).click();
+		await cp.waitForURL(/page=changes/, { timeout: TIMEOUT });
+		await cp.locator(".changes-item").first().waitFor({ timeout: TIMEOUT });
+		got = await page();
+		check("…tapping it opens Recent Changes about that game", got.about === `game:${fav}` && got.games.length > 0 && got.games.every((g) => g === fav), got);
+		n = await mine();
+		check("…and back on My Games its note is gone (seen), the others' stay, and so does the dot", !n.notes.some((x) => x.game === fav) && n.notes.some((x) => x.game === "neon-bid") && n.dot === "community", n);
+		// Shown on Recent Changes (everything): every note goes.
+		await open("");
+		n = await mine();
+		check("…once Recent Changes has shown everything, no note and no dot", n.notes.length === 0 && n.dot === "", n);
+		// The setting: on by default, Off in Settings takes the notes away.
+		await cp.evaluate((d) => {
+			localStorage.setItem("neon.changes.seen", d);
+			localStorage.removeItem("neon.changes.seenAbout");
+		}, SEEN_DAY);
+		n = await mine();
+		check("Settings: on by default (notes shown)", n.notes.length > 0, n.notes.length);
+		await cp.locator(".site-menu-btn").click();
+		await cp.locator(".site-menu-item.acct-theme").click();
+		const sw = cp.locator('dialog.neon-sheet [data-setting="changes-off"]');
+		await sw.waitFor({ timeout: TIMEOUT });
+		const label = await cp.locator("dialog.neon-sheet").textContent();
+		await sw.click();
+		await cp.keyboard.press("Escape");
+		n = await notes();
+		check("…“Tell me about changes to My Games” Off takes the notes away at once", label.includes("Tell me about changes to My Games") && n.notes.length === 0, n.notes.length);
+		n = await mine();
+		check("…and they stay away (kept on this device), while the dot still says something is new", n.notes.length === 0 && n.dot === "community" && (await cp.evaluate(() => localStorage.getItem("neon.changes.notify"))) === "0", n);
+		await cc.close();
 	}
 
 	// Collections and Contributors: a search behind a 🔍 (Lokesh, 2026-12-08:
