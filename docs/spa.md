@@ -72,10 +72,16 @@ change. lib/portal.js draws only the sections of the tab showing.
   returns to the tab you left. The tabs link `./?page=games&tab=mine` /
   `tab=all`; `./` lands on whichever the rule picks.
 - **The static first frame** (index.html `#app .boot`) draws the nav row as
-  lib/nav.js will: the three tabs, the chosen one lit by `html[data-home]`
-  (lib/styles.css), and the ☰ button's place; no sub-tab row on either.
-  Its height is therefore the drawn row's, and test-portal compares the two
-  (with the app's code blocked, then loaded): same boxes, same lit tab, the
+  lib/nav.js will: the four tabs, the chosen one lit by `html[data-home]`
+  (lib/styles.css), Leaderboards short (a trophy) on a narrow row by the
+  same container query the drawn row uses, and ☰ at the right end; no
+  sub-tab row on either. ☰ is always drawn and always last, so on a wide
+  window the ⚙ and profile chip lib/nav.js adds appear to its left and
+  nothing already painted moves (the alternative, drawing ⚙ and the chip
+  statically, cannot know who is signed in or what folds without the
+  script). Its height is therefore the drawn row's, and test-portal
+  compares the two at 390x844 and 1280x800 (with the app's code blocked,
+  then loaded): same tab boxes, ☰ in the same place, same lit tab, the
   title unmoved. **Change nav.js's tabs and that markup together.**
 - **A genre's page** (2026-11-21) is the same view at
   `./?page=games&tab=all&genre=<id>`, reached by a category's SEE ALL (a
@@ -244,11 +250,21 @@ contribute, contributors; collections is new (no old page: the nav links
   weigh against lib/styles.css exactly as they did on their own page. A plain `.view-x a` prefix outranked
   `.neon-btn--accent` and turned button text the colour of its background.
 - **The site nav** is lib/nav.js, drawn into `nav[data-nav]` in `onMount`.
-  It is one row on phone and desktop: the tabs My Games · All Games ·
-  Community (the portal sets `data-page="mine|all"`; no Leaderboards since
-  2026-11-25; My Games and All Games were a Games tab's sub-tabs until
-  2026-11-26), and a ☰ menu at the right holding Add your game, Settings (the theme, sound and vibration), sign in
-  or the profile, and the source on GitHub. Only Community has sub-tabs,
+  It is one row on phone and desktop: at the left the tabs My Games · All
+  Games · Community · Leaderboards (the portal sets `data-page="mine|all"`;
+  My Games and All Games were a Games tab's sub-tabs until 2026-11-26;
+  Leaderboards, 2026-12-11, is your groups' boards — `./?page=leaderboards`,
+  lib/leaderboards.js — and shows as a trophy on a narrow row, its name kept
+  for screen readers, by a container query in em). At the right: ⚙
+  Settings (the theme, sound and vibration) and the profile chip (avatar
+  and name, or Sign in), then ☰, which always holds Add your game,
+  Feedback & Suggestions (`./?page=feedback`, lib/feedback-page.js) and the
+  source on GitHub. **Priority+** (2026-12-11): lib/nav.js `fit` measures
+  the row (a ResizeObserver on the row and each tab, no breakpoints) and,
+  while the tabs do not fit beside them, folds ⚙ and then the chip into ☰,
+  where they show as entries; so a phone (390 wide) has everything in ☰ as
+  before, and 1280 has both out. The friend-request count rides with the
+  chip: on it, or on ☰ and the chip's entry once it is folded. Only Community has sub-tabs,
   Collections · Contributors, opening on Collections; that row sits under
   the tab row, every sub-tab 44px tall, and the portal has none. The three
   tabs tighten on a narrow row or a large text size (lib/styles.css, a

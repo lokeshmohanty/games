@@ -1,0 +1,65 @@
+/* src/views/feedback.css — Feedback & Suggestions (lib/feedback-page.js),
+   on top of profile.css (its <main> is .view-profile too). */
+.view-feedback .fb-find,
+.view-feedback .fb-about,
+.view-feedback .fb-title,
+.view-feedback .fb-body-input {
+  flex: 1 1 12rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.view-feedback .fb-body-input {
+  display: block;
+  margin-top: 10px;
+  resize: vertical;
+  line-height: 1.4;
+}
+.view-feedback .fb-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.view-feedback .fb-kinds legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.view-feedback .fb-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.view-feedback .fb-kind:has(input:checked) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.view-feedback .fb-kind input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.view-feedback .fb-go {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.view-feedback .fb-where {
+  margin: 0 0 10px;
+}
