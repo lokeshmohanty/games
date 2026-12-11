@@ -1430,7 +1430,8 @@ console.log("\nportal: My Games · All Games");
 	// card-games, by name (ties by name; the sort is checked below).
 	const others = await p.evaluate(() => [...new Set(NeonArcade.CATALOG.filter((g) => g.author !== "lokeshmohanty" && g.repo).map((g) => g.repo.replace("https://github.com/", "")))]);
 	const unplayed = [...(cards ? ["lokeshmohanty/card-games"] : []), ...others].sort((a, b) => a.split("/")[1].localeCompare(b.split("/")[1]));
-	const everyRepo = ["lokeshmohanty/games", "lokeshmohanty/web-games", ...unplayed].join();
+	// External Games last (2026-12-11; test-external covers its card): no plays to rank.
+	const everyRepo = ["lokeshmohanty/games", "lokeshmohanty/web-games", ...unplayed, "external"].join();
 	check("every collection, most played first (the summary's counts)", cols.map((c) => c.repo).join() === everyRepo, { got: cols.map((c) => c.repo), want: everyRepo });
 	check("…each: its name, owner, games and plays", cols[1]?.name === "web-games" && cols[1]?.owner === "@lokeshmohanty" && cols[1]?.meta === `${arcadeGames} games · 100 plays` && cols[0]?.meta === `${games} games · 501 plays`, cols);
 	// A preview is optional (Locale has none): at most three, and ours have some.

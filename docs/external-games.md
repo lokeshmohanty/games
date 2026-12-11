@@ -5,10 +5,28 @@ mobile. List these at the bottom of All Games as 'External Games'").*
 
 Other sites' multiplayer browser games, listed at the bottom of the portal's
 All Games tab. They are not the arcade's games: no registry pin, no catalog
-entry, no Worker games table, no records, no play counts, no New or Popular,
-no favourites, no collections. A search or a tag chip shows only the
-arcade's own games (the External Games section hides with the others while
-one is on).
+entry, no Worker games table, no records, no play counts, no New or Popular.
+A search or a tag chip shows only the arcade's own games (the External Games
+section hides with the others while one is on) — except `from:external`,
+which lists exactly them.
+
+Since 2026-12-11 (Lokesh) they can be **favourites** and they are a
+**collection**:
+
+- **☆ / ★** on each card (beside its link, at its top right, 44px) and in
+  the player's pill stars the site as `ext:<id>` (lib/stats.js
+  `favId.external`): it lands in My Games' ★ Favourites as its own card,
+  opening the same way (the player, or a new tab for a `tab` site), and
+  syncs with the account like any favourite (docs/accounts.md "Favourites
+  and shortcuts"). My Games' **ADD A GAME** lists them under "On other
+  sites", found by name, beside the arcade's games.
+- **Community › Collections** has one more card, last (it has no plays):
+  External Games — "7 games · on other sites" (the count from
+  src/external.json), the sites' emoji for posters, a few names, ★
+  (`collection:external`), and SEE ITS GAMES → All Games searched
+  `from:external` (lib/game-filter.js: only External Games are from
+  there, and no game is). No GitHub link and no plays: nobody counts plays
+  on other sites. The 🔍 search finds it by a site's name or "other sites".
 
 ## Where it lives
 
@@ -16,7 +34,9 @@ one is on).
 |---|---|
 | `src/external.json` | The list: `id`, `title`, `url`, `mode` (`"frame"` or `"tab"`), `orientation` (`"landscape"` or `"any"`), `emoji`, a one-line `blurb`, an optional `note`; a site a party can play together also has `join` and `joinUrl` (below). `NeonArcade.EXTERNAL` (src/main.tsx). |
 | `scripts/check-external.mjs` | Checks the list (`just check-external`, part of `just test-static`). |
-| `lib/portal.js` | The section (`SECTIONS`, id `external`, after All Games) and its cards (`extCard`): an emoji, the name, the domain, the blurb, the note, EXTERNAL SITE. No preview or poster of the site's art. |
+| `lib/portal.js` | The section (`SECTIONS`, id `external`, after All Games) and its cards (`extCard`): an emoji, the name, the domain, the blurb, the note, EXTERNAL SITE, and ☆ beside the link. No preview or poster of the site's art. Starred ones in My Games' favourites; `from:external` in the search. |
+| `lib/collections.js` | Their card on Community › Collections (`extCard`). |
+| `lib/my-games.js` | My Games' ADD A GAME: the sites, beside the games. |
 | `src/views/External.tsx`, `src/views/external.css`, `lib/external.js` | The player, `./?page=external&id=<id>`. |
 | `lib/party.js` | A party playing one together: the lobby link panel (below). |
 | `scripts/test-external.mjs` | `just test-external` (CI shard 2). |
@@ -53,7 +73,8 @@ The sites show their own ads; the arcade does nothing about that.
   allow-popups-to-escape-sandbox allow-forms allow-pointer-lock`;
   `allow="fullscreen; autoplay; gamepad; clipboard-write"`. Not
   `allow-orientation-lock` or `allow-top-navigation`: nothing needed them.
-- **The control pill** (top left): ← Arcade (All Games), ⛶ Full screen
+- **The control pill** (top left): ← Arcade (All Games), ☆ (the site in
+  My Games, `ext:<id>`; ★ once it is), ⛶ Full screen
   (the stage, then `screen.orientation.lock("landscape")` where the browser
   allows it; refusals are ignored; hidden where full screen is not
   available, as on an iPhone), UI: Fit / 1:1, and Open on site ↗. Every
