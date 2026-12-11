@@ -1670,6 +1670,7 @@ canvas {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.party-friend.is-off .party-friend-name,
 .party-friend.is-away .party-friend-name {
   color: var(--muted);
 }
@@ -1832,6 +1833,15 @@ canvas {
   min-width: 6.5em;
   color: var(--ink-2);
   font-size: 0.9rem;
+}
+/* A name too long for the row beside its buttons (lib/changes.js). */
+.settings-row-wide .settings-label {
+  flex-basis: 100%;
+}
+/* A line under a setting saying what it does (lib/errors.js). */
+.settings-hint {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
 }
 
 /* A game page's first choice (party.js quickBlock): two big buttons, one
@@ -2232,6 +2242,25 @@ body[data-view]:not([data-view="party"]) > :is(.top-band, .turn-wait, .host-paus
   gap: 16px;
   padding: 96px 16px;
   text-align: center;
+}
+/* index.html's boot watch: the app did not start. Over the static first
+   frame, the whole screen; plain, so it shows even half-styled. */
+.boot-fail {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 16px;
+  text-align: center;
+  background: var(--bg);
+  color: var(--ink);
+}
+.boot-fail p {
+  max-width: 32ch;
+  margin: 0;
 }
 /* Room below every view for the BACK TO GAME pill while a party is live. */
 body:has(.back-to-game) #app {

@@ -25,6 +25,20 @@ checks are `just test-inputs` (shard 5), and the lanes are `just test-engine
 webkit|firefox` (CI jobs `webkit` and `firefox`; test-inputs and test-taps).
 test-portal and test-pwa are not in the lanes yet: docs/development.md
 "Engines" says why.
+**Error reports, recovery screen, away status (branch `resilience`).**
+Lokesh, 2026-12-11. Reports: POST /api/errors into D1 `kv` (ring of 500,
+30 days; no migration), `just errors` to read, Settings "Send error
+reports" (per device, on). Boot watch + one-time self-heal: docs/spa.md
+"When the app does not start". Away: docs/accounts.md "Away"
+(`presence.online = 2`). **Needs a Worker deploy** (Lokesh): until then
+reports 404 harmlessly and nobody shows as away.
+
+**Installed app blank after the 2026-12-10/11 deploys: fixed (branch
+`pwafix`).** The old worker's prune deleted the new snapshot mid-install, so
+the new worker ran with none (blank offline, Android Chrome). sw.js pins its
+own snapshot while installing and checks it is whole; test-pwa now upgrades
+from origin/main's worker. pwa memory `upgrade-from-previous-release.md`.
+Neon Bid's slider on Android is a separate report, not explained by this.
 
 **Recent Changes: filters, kinds, Today/Yesterday; a "New: …" note on
 changed games in My Games (branch `changes-feed`).** Lokesh, 2026-12-11.

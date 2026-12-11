@@ -133,11 +133,13 @@ export default function App() {
 								first = !sessionStorage.getItem("neon.chunkReload");
 								sessionStorage.setItem("neon.chunkReload", "1");
 							} catch {}
+							A.reportError?.(chunk ? "chunk" : "view", err);
 							if (chunk && first && !(p?.room && !p.room.closed)) location.reload();
 							return (
 								<main class="view-error">
 									<p>The arcade was updated while this page was open.</p>
-									<button type="button" class="neon-btn neon-btn--accent" onClick={() => location.reload()}>
+									{/* index.html's recover: online, a fresh copy rather than the same snapshot. */}
+									<button type="button" class="neon-btn neon-btn--accent" onClick={() => (A.recover ? A.recover() : location.reload())}>
 										RELOAD
 									</button>
 								</main>

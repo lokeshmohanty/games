@@ -70,6 +70,19 @@ missing. Never edit `VERSION` (the repo's says `arcade-dev`). docs/spa.md.
   the browser says so, i.e. after layout; the slot sits in the flow under the
   portal title and is empty (zero height) the rest of the time. Verify at
   390x844 with assertions.
+- **A deploy is installed beside the previous release's worker, and that
+  worker's code runs during the install.** Never let one release's `prune`
+  (or anything that deletes caches) touch a snapshot another worker is still
+  filling. The install pins its own snapshot for that reason. test-pwa
+  upgrades from origin/main's sw.js to catch it: [[upgrade-from-previous-release]].
+- **A start that fails heals once, never more.** index.html's boot watch
+  (docs/spa.md "When the app does not start") unregisters the worker and
+  deletes the `arcade-*` caches, then reloads — online only, at most once
+  in 30 minutes (`neon.heal`). Never make it heal offline (the snapshot is
+  all an offline phone has) or drop the time guard. src/main.tsx must keep
+  calling `NeonArcade.booted()` after the first render, and a test that
+  holds the app's code back on purpose sets `NeonArcade.bootWatch = false`.
+  [[boot-watch]]
 - Do not add `controllerchange` → `location.reload()`. With `skipWaiting()` that
   is the classic infinite reload loop.
 - **Every `push` event shows a notification**, even one whose payload will
@@ -93,6 +106,12 @@ missing. Never edit `VERSION` (the repo's says `arcade-dev`). docs/spa.md.
   there anyway.
 - `memory/app-mark-direction.md` — the icon follows the Paper theme, not Neon;
   the "linked players" concept and the choices made for the 2026-11-14 redesign.
+- `memory/upgrade-from-previous-release.md` — the 2026-12-11 blank installed
+  app: the old worker's prune deleted the new snapshot mid-install; the
+  install pin, the completeness check, and the standing upgrade test.
+- `memory/boot-watch.md` — the 2026-12-11 recovery screen and self-heal:
+  what counts as a failed start, why it is inline, the loop guard, the
+  offline rule, and the error reports it sends.
 - `memory/push-testing.md` — how test-push drives Web Push in Chromium (no
   FCM: a stubbed PushManager; CDP deliverPushMessage; a synthetic
   notificationclick), and what that leaves unproven.

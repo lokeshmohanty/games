@@ -846,6 +846,7 @@ try {
 			localStorage.removeItem("neon.changes.seenAbout");
 			localStorage.setItem("neon.favs", "[]");
 			localStorage.setItem("neon.recent", "[]");
+			localStorage.setItem("neon.changes.popup", "0"); // What's new would cover My Games' notes (its own block below)
 		}, SEEN_DAY);
 		const open = async (q) => {
 			await cp.goto(site.url(`./?page=changes${q}`));
@@ -1025,6 +1026,147 @@ try {
 		n = await mine();
 		check("…and they stay away (kept on this device), while the dot still says something is new", n.notes.length === 0 && n.dot === "community" && (await cp.evaluate(() => localStorage.getItem("neon.changes.notify"))) === "0", n);
 		await cc.close();
+	}
+
+	// What's new (Lokesh, 2026-12-11): opening the arcade with Recent
+	// Changes this device has not seen shows them in a sheet, My Games'
+	// first, at most six and "+N more"; never to a first-time visitor, never
+	// over a game, a party or Recent Changes itself, never with the setting
+	// off. GOT IT (or SEE ALL, which opens Recent Changes) and it is seen.
+	{
+		console.log("\nportal: What's new");
+		const wc = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+		await wc.addInitScript(() => localStorage.setItem("neon.rs", "http://127.0.0.1:9"));
+		await wc.route("**/api/stats/summary", (r) => r.abort());
+		const wp = await wc.newPage();
+		wp.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		const SEEN_DAY = "2026-12-09";
+		const FAV = "neon-bid"; // has entries after SEEN_DAY
+		const SHOTS = process.env.NEON_SHOTS; // a folder for screenshots, if set
+		const sheet = "dialog.whatsnew-sheet[open]";
+		/** Load `q`, the app drawn and the catalogs in; then a moment for the sheet's chunk. */
+		const visit = async (q) => {
+			await wp.goto(site.url(q));
+			await wp.waitForFunction(() => window.NeonArcade?.catalogs, null, { timeout: TIMEOUT });
+			await wp.evaluate(() => NeonArcade.catalogs);
+			await wp.waitForTimeout(600);
+		};
+		const unseeAll = () =>
+			wp.evaluate(
+				([d, fav]) => {
+					localStorage.setItem("neon.changes.seen", d);
+					localStorage.removeItem("neon.changes.seenAbout");
+					localStorage.setItem("neon.favs", JSON.stringify([fav]));
+					localStorage.removeItem("neon.changes.popup");
+				},
+				[SEEN_DAY, FAV],
+			);
+		const latest = () => wp.evaluate(() => [localStorage.getItem("neon.changes.seen"), NeonArcade.CHANGES[0].date]);
+
+		await visit("./?page=games&tab=all");
+		let [seen, top] = await latest();
+		check("What's new: a first visit never gets it (everything so far counts as seen)", (await wp.locator(sheet).count()) === 0 && seen === top, { seen, top });
+
+		await unseeAll();
+		await visit("./?page=games&tab=all");
+		await wp.locator(sheet).waitFor({ timeout: TIMEOUT });
+		const s1 = await wp.evaluate((fav) => {
+			const d = document.querySelector("dialog.whatsnew-sheet");
+			const want = NeonArcade.changes.unseen();
+			const items = [...d.querySelectorAll(".whatsnew-list .changes-item")];
+			const games = items.map((li) => li.dataset.game || null);
+			const mineN = want.filter((c) => c.game === fav).length;
+			const r = d.getBoundingClientRect();
+			return {
+				want: want.length,
+				games,
+				order: games.every((g, i) => g === (want[i].game ?? null)),
+				mineFirst: mineN > 0 && games.slice(0, Math.min(mineN, 6)).every((g) => g === fav),
+				more: d.querySelector(".whatsnew-more")?.textContent ?? null,
+				title: document.getElementById(d.getAttribute("aria-labelledby"))?.textContent,
+				modal: d.matches(":modal"),
+				focus: d.contains(document.activeElement) ? document.activeElement.dataset.whatsnew : null,
+				subjects: items.every((li) => li.querySelector(".changes-head > .changes-game, .changes-head > .changes-arcade")),
+				kinds: items.filter((li) => li.dataset.kind).every((li) => li.querySelector(".changes-kind")),
+				noMarks: !items.some((li) => li.querySelector(".changes-text").textContent.includes("**")),
+				taps: [...d.querySelectorAll("button, a")].filter((n) => n.getClientRects().length).map((n) => Math.round(n.getBoundingClientRect().height)),
+				foot: [...d.querySelectorAll(".whatsnew-foot button")].map((b) => b.getBoundingClientRect().bottom <= innerHeight),
+				inside: r.left >= 0 && r.right <= innerWidth,
+				sideways: document.documentElement.scrollWidth > innerWidth || d.scrollWidth > d.clientWidth,
+				small: [...d.querySelectorAll("*")].filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && n.getClientRects().length && parseFloat(getComputedStyle(n).fontSize) < 12).length,
+			};
+		}, FAV);
+		check("…a returning visitor with unseen changes gets it on opening the arcade: titled, modal, the focus on GOT IT", s1.want > 0 && s1.title === "What's new" && s1.modal && s1.focus === "ok", s1);
+		check("…the changes about My Games first, then the rest, at most six, and +N more", s1.order && s1.mineFirst && s1.games.length === Math.min(6, s1.want) && (s1.want > 6 ? s1.more === `+${s1.want - 6} more` : s1.more === null), s1);
+		check("…drawn as on Recent Changes: subject, kind, bold as text", s1.subjects && s1.kinds && s1.noMarks, s1);
+		check("…inside the phone, no sideways scroll, text 12px or more, every tap 44px, the buttons in view", s1.inside && !s1.sideways && s1.small === 0 && s1.taps.every((h) => h >= 44) && s1.foot.length === 2 && s1.foot.every(Boolean), s1);
+		for (const mode of ["dark", "light"]) {
+			await wp.evaluate((m) => NeonArcade.theme.set({ mode: m }), mode);
+			if (SHOTS) await wp.screenshot({ path: `${SHOTS}/whatsnew-${mode}.png` });
+		}
+		await wp.locator('[data-whatsnew="ok"]').click();
+		await wp.locator("dialog.whatsnew-sheet").waitFor({ state: "detached", timeout: TIMEOUT }); // "close" is a task after close()
+		[seen, top] = await latest();
+		const dot = await wp.evaluate(() => document.querySelectorAll("[data-nav] .site-dot").length);
+		check("…GOT IT closes it and marks everything seen (no dot)", (await wp.locator("dialog.whatsnew-sheet").count()) === 0 && seen === top && dot === 0, { seen, top, dot });
+		await visit("./?page=games&tab=all");
+		check("…and it does not come back on reload", (await wp.locator(sheet).count()) === 0);
+
+		await unseeAll();
+		await visit("./?page=collections");
+		await wp.locator(sheet).waitFor({ timeout: TIMEOUT });
+		await wp.keyboard.press("Escape");
+		await wp.locator("dialog.whatsnew-sheet").waitFor({ state: "detached", timeout: TIMEOUT });
+		[seen, top] = await latest();
+		check("…on Collections too; Esc closes it, seen as well", (await wp.locator("dialog.whatsnew-sheet").count()) === 0 && seen === top, { seen, top });
+
+		await unseeAll();
+		await visit("./?page=leaderboards");
+		await wp.locator(sheet).waitFor({ timeout: TIMEOUT });
+		await wp.locator('[data-whatsnew="all"]').click();
+		await wp.waitForURL(/page=changes/, { timeout: TIMEOUT });
+		await wp.locator(".changes-item").first().waitFor({ timeout: TIMEOUT });
+		const all = await wp.evaluate(() => ({ dialog: !!document.querySelector("dialog.whatsnew-sheet"), fresh: document.querySelectorAll(".changes-item.is-new").length }));
+		[seen, top] = await latest();
+		check("…SEE ALL opens Recent Changes, the unseen marked New to you there, and seen", !all.dialog && all.fresh > 0 && seen === top, { ...all, seen, top });
+
+		// Never over a game, a party or Recent Changes itself: it waits for a plain visit.
+		for (const q of ["./?game=connect4", "./?party", "./?page=changes", "./?page=games&tab=all&q=ludo"]) {
+			await unseeAll();
+			await visit(q);
+			const n = await wp.locator(sheet).count();
+			check(`…not on ${q}`, n === 0, n);
+		}
+		await unseeAll();
+		await visit("./?page=games&tab=mine");
+		check("…and on the next plain visit, it shows", (await wp.locator(sheet).count()) === 1);
+		await wp.locator('[data-whatsnew="ok"]').click();
+
+		// The setting: on by default; Off in Settings, kept on this device, and it never shows.
+		await unseeAll();
+		await visit("./?page=changes"); // no sheet here to cover Settings
+		await wp.evaluate((d) => localStorage.setItem("neon.changes.seen", d), SEEN_DAY);
+		await wp.locator(".site-menu-btn").click();
+		await wp.locator(".site-menu-item.acct-theme").click();
+		const off = wp.locator('dialog.neon-sheet [data-setting="whatsnew-off"]');
+		await off.waitFor({ timeout: TIMEOUT });
+		const row = await wp.evaluate(() => {
+			const d = document.querySelector("dialog.neon-sheet");
+			const rows = [...d.querySelectorAll(".settings-picker .theme-row")].map((r) => r.getAttribute("aria-label"));
+			const on = d.querySelector('[data-setting="whatsnew-on"]');
+			return { rows, on: on.getAttribute("aria-pressed"), h: Math.round(on.getBoundingClientRect().height) };
+		});
+		const at = row.rows.indexOf("Tell me about changes to My Games");
+		check("Settings: “Show what's new when I open the arcade”, On by default, next to the My Games one", at >= 0 && row.rows[at + 1] === "Show what's new when I open the arcade" && row.on === "true" && row.h >= 44, row);
+		if (SHOTS) await wp.screenshot({ path: `${SHOTS}/whatsnew-setting.png` });
+		await off.click();
+		await wp.keyboard.press("Escape");
+		const stored = await wp.evaluate(() => localStorage.getItem("neon.changes.popup"));
+		await visit("./?page=games&tab=all");
+		const n = await wp.locator(sheet).count();
+		const still = await wp.evaluate(() => NeonArcade.changes.unseen().length);
+		check("…Off is kept on this device, and the sheet never shows (though changes are unseen)", stored === "0" && n === 0 && still > 0, { stored, n, still });
+		await wc.close();
 	}
 
 	// Collections and Contributors: a search behind a 🔍 (Lokesh, 2026-12-08:
@@ -1461,6 +1603,12 @@ console.log("\nportal: My Games · All Games");
 		await setup.close();
 		const pg = await c.newPage();
 		pg.on("pageerror", pageErr);
+		// The app's code held back on purpose: not a failed start for
+		// index.html's boot watch to recover from (docs/spa.md).
+		await pg.addInitScript(() => {
+			window.NeonArcade = window.NeonArcade || {};
+			window.NeonArcade.bootWatch = false;
+		});
 		await pg.route(/\/app\/[^/]+\.js(\?|$)/, (r) => r.abort());
 		await pg.goto(site.url("index.html"));
 		const frame = () =>

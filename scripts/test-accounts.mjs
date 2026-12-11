@@ -176,6 +176,10 @@ const w = await startWrangler({
 	MATCH_STALE_MS: "2000",
 	// A beat writes its row at most every 30 s deployed (here 0.5 s, under the 2 s above).
 	MATCH_BEAT_WRITE_MS: "500",
+	// A hidden page is away after 5 min deployed (worker/api/live.js); error
+	// reports keep the last 500 (worker/api/errors.js).
+	AWAY_MS: "1500",
+	ERRORS_KEEP: "3",
 	// Small caps and a short invite life, so the tests can reach them.
 	FRIENDS_MAX: "3",
 	GROUPS_MAX: "2",
@@ -866,6 +870,46 @@ try {
 		list = await call("GET", "/api/friends", { token: ana });
 		const back = list.body.friends.find((p) => p.id === Bo);
 		check("…and turning it off shows them online again at once, in their game", back?.online === true && back.game === "connect4", back);
+		// Away (worker/api/live.js): a page that says it is in view but not in
+		// use, with no game, is away; a game keeps it here; any use brings it
+		// back; hidden, it turns away on its own once AWAY_MS is up (an alarm:
+		// a frozen page says nothing more).
+		ws.send(JSON.stringify({ t: "vis", visible: true, active: false }));
+		await new Promise((r) => setTimeout(r, 600));
+		let row = (await call("GET", "/api/friends", { token: ana })).body.friends.find((p) => p.id === Bo);
+		check("away: not in use, but a game running in the page: still online, in their game", row?.online === true && row.away === false && row.game === "connect4", row);
+		ws.send(JSON.stringify({ t: "status", game: null, visible: true, active: false }));
+		row = await friendRow((x) => x?.away === true);
+		check("…no game and no input: away, still online (an invite still reaches the page), no game said", row?.online === true && row.away === true && row.game === null, row);
+		ws.send(JSON.stringify({ t: "ping", visible: true, active: false }));
+		await new Promise((r) => setTimeout(r, 400));
+		row = (await call("GET", "/api/friends", { token: ana })).body.friends.find((p) => p.id === Bo);
+		check("…a heartbeat keeps it away", row?.away === true, row);
+		await call("PATCH", "/api/me", { token: bo, body: { appearOffline: true } });
+		row = (await call("GET", "/api/friends", { token: ana })).body.friends.find((p) => p.id === Bo);
+		check("…appear offline hides it as it hides online", row?.online === false && row.away === false, row);
+		await call("PATCH", "/api/me", { token: bo, body: { appearOffline: false } });
+		ws.send(JSON.stringify({ t: "vis", visible: true, active: true }));
+		row = await friendRow((x) => x?.away === false);
+		check("…in use again: online at once", row?.online === true && row.away === false, row);
+		const t0 = Date.now();
+		ws.send(JSON.stringify({ t: "vis", visible: false, active: true }));
+		await new Promise((r) => setTimeout(r, 500));
+		row = (await call("GET", "/api/friends", { token: ana })).body.friends.find((p) => p.id === Bo);
+		check("hidden: not away at once", row?.away === false, row);
+		row = await friendRow((x) => x?.away === true);
+		check("…away once AWAY_MS is up, with nothing more said", row?.away === true && Date.now() - t0 >= 1400, { row, after: Date.now() - t0 });
+		const ws2 = new WebSocket(`${B.replace("http", "ws")}/live`, ["neon", bo]);
+		await new Promise((ok) => {
+			ws2.onopen = ok;
+			setTimeout(ok, 8000);
+		});
+		ws2.send(JSON.stringify({ t: "status", game: null, visible: true, active: true }));
+		row = await friendRow((x) => x?.away === false);
+		check("another page of theirs in use: online", row?.online === true && row.away === false, row);
+		ws2.close();
+		row = await friendRow((x) => x?.away === true);
+		check("…and away again when it closes, the hidden one left", row?.online === true && row.away === true, row);
 		ws.close();
 		const gone = await friendRow((row) => row?.online === false);
 		check("closing the last page goes offline", gone?.online === false, gone);
@@ -877,6 +921,25 @@ try {
 			setTimeout(() => r(false), 5000);
 		});
 		check("the live socket refuses a forged token", refused);
+	}
+
+	console.log("\naccounts: error reports (POST /api/errors, kept in kv as a ring)");
+	{
+		const r = await call("POST", "/api/errors", {
+			body: { kind: "boot", message: "index-abc.js did not load from https://x.example/a?token=secret#t=more", stack: "at https://x.example/app/index-abc.js?v=1:1:2\n" + "A".repeat(40), page: "games", build: "index-abc", sw: "arcade-123", ua: "Chrome 131 Android", standalone: true, online: true, fatal: true, healing: true, account: "x", ip: "1.2.3.4" },
+			headers: { "Content-Type": "text/plain;charset=UTF-8" },
+		});
+		check("a report needs no sign-in (as a beacon sends it: text/plain)", r.status === 200 && r.body.ok === true, r);
+		let kept = (await call("GET", "/api/admin/errors")).body.errors;
+		const e = kept?.[0];
+		check("…kept with its fields, typed", e?.kind === "boot" && e.page === "games" && e.build === "index-abc" && e.sw === "arcade-123" && e.ua === "Chrome 131 Android" && e.standalone === true && e.fatal === true && e.healing === true && typeof e.at === "number", e);
+		check("…and no query, fragment, token, account or address", e && !/secret|more|v=1|AAAAAAAA/.test(JSON.stringify(e)) && !("account" in e) && !("ip" in e) && e.message === "index-abc.js did not load from https://x.example/a", e);
+		check("an unknown kind is refused", (await call("POST", "/api/errors", { body: { kind: "spam", message: "x" } })).status === 400);
+		check("a body over 4 KB is refused", (await call("POST", "/api/errors", { body: { kind: "error", message: "x".repeat(5000) } })).status === 413);
+		for (let i = 0; i < 4; i++) await call("POST", "/api/errors", { body: { kind: "error", message: `n${i}`, page: "Not A Page!" } });
+		kept = (await call("GET", "/api/admin/errors")).body.errors;
+		check("a ring: at most ERRORS_KEEP kept (3 here), the newest", kept.length === 3 && kept.map((x) => x.message).sort().join() === "n1,n2,n3", kept.map((x) => x.message));
+		check("…a field that is not what it should be is dropped", kept[0].page === null, kept[0]);
 	}
 
 	console.log("\naccounts: groups");

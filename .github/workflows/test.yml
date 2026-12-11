@@ -192,6 +192,10 @@ jobs:
             echo "apt try $try did not finish"; sleep 5
           done
           command -v ffmpeg
+      # test-pwa upgrades an installed app from the previous release's worker:
+      # origin/main's sw.js, or on main the commit before (two of main's).
+      - name: The previous release, for test-pwa
+        run: git fetch --no-tags --depth=2 origin main:refs/remotes/origin/main
       # test-conformance and test-webapp read sdk/pyodide from the repo.
       - name: Restore Pyodide
         uses: actions/cache/restore@v6

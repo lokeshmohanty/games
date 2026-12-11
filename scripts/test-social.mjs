@@ -24,7 +24,8 @@ const check = (label, ok, detail = "") => {
 
 // MATCH_GRACE_MS: a match whose loser left counts after 3 s here (45 s deployed).
 // MATCH_STALE_MS: a departure needs the leaver's page silent this long (3 min deployed).
-const w = await startWrangler({ AUTH_TEST: "1", SESSION_KEY: "social-test-key-0123456789", MATCH_GRACE_MS: "3000", MATCH_STALE_MS: "4000" });
+// AWAY_MS: a hidden page is away after 2 s here (5 min deployed).
+const w = await startWrangler({ AUTH_TEST: "1", SESSION_KEY: "social-test-key-0123456789", MATCH_GRACE_MS: "3000", MATCH_STALE_MS: "4000", AWAY_MS: "2000" });
 if (!w) process.exit(0);
 const site = await serve(8737);
 const RS = encodeURIComponent(w.base);
@@ -38,14 +39,16 @@ const browser = await pw.chromium.launch({ executablePath: chrome(), args: ["--n
 const phone = { viewport: { width: 390, height: 844 } };
 
 /** A browser "device" signed in as `name` (the loopback-only test sign-in). */
-async function device(name, uid = name) {
+async function device(name, uid = name, { idleMs = null } = {}) {
 	const ctx = await browser.newContext(phone);
 	// Who opens rotates and a run's first match draws at random (lib/sdk-managed.js
 	// nextFirst): these checks expect the first seat to open (tests only).
-	await ctx.addInitScript(() => {
+	// idleMs: no input this long is not in use (lib/account.js; 5 min deployed).
+	await ctx.addInitScript((idle) => {
 		window.NeonArcade = window.NeonArcade || {};
 		window.NeonArcade.firstDraw = () => 0;
-	});
+		if (idle) window.NeonArcade.idleMs = idle;
+	}, idleMs);
 	const p = await ctx.newPage();
 	p.on("pageerror", (e) => check(`no page error on ${name}'s device (${e.message})`, false));
 	const back = page("?page=profile");
@@ -527,7 +530,7 @@ try {
 			};
 			return { kit: look(k), bo: look(b), label: document.querySelector(".party-friends .share-label")?.textContent };
 		}, [kitId, boId]);
-		check("a friend not on the site is listed, softly, with INVITE", rows.kit?.cls.includes("is-away") && /not on now/.test(rows.kit.text) && rows.kit.button === "INVITE" && rows.kit.disabled === false && rows.label === "Friends", rows);
+		check("a friend not on the site is listed, softly, with INVITE", rows.kit?.cls.includes("is-off") && /not on now/.test(rows.kit.text) && rows.kit.button === "INVITE" && rows.kit.disabled === false && rows.label === "Friends", rows);
 		check("…and a friend who appears offline looks exactly the same", JSON.stringify(rows.bo) === JSON.stringify(rows.kit), rows);
 		await bo.p.evaluate(() => NeonArcade.account.api("/api/me", { method: "PATCH", body: { appearOffline: false } }));
 		if (OUT) await ana.p.screenshot({ path: join(OUT, "party-friends-390x844.png") });
@@ -547,6 +550,75 @@ try {
 		await kp.waitForTimeout(1500);
 		check("…and NOT NOW forgets it, on every page", (await kp.locator(".neon-invite").count()) === 0);
 		await kitAgain.close();
+	}
+
+	console.log("\nsocial: away (2026-12-11)");
+	{
+		// Dee's arcade counts 1.5 s without a tap, key or scroll as not in use.
+		const dee = await device("Dee", "Dee", { idleMs: 1500 });
+		const deeId = await dee.p.evaluate(() => NeonArcade.account.me.id);
+		await dee.p.evaluate((id) => NeonArcade.account.api(`/api/friends/${id}`, { method: "POST" }), anaId);
+		await ana.p.evaluate((id) => NeonArcade.account.api(`/api/friends/${id}`, { method: "POST" }), deeId);
+		await dee.p.goto(page("index.html"));
+		await dee.p.locator(".site-menu .acct-me").waitFor({ state: "attached", timeout: TIMEOUT });
+		const deeRow = async (until, ms = TIMEOUT) => {
+			let row = null;
+			for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) {
+				row = (await ana.p.evaluate(() => NeonArcade.account.api("/api/friends"))).friends.find((x) => x.name === "Dee");
+				if (until(row)) return row;
+			}
+			return row;
+		};
+		let row = await deeRow((x) => x?.away === true);
+		check("a friend with no input past the threshold, no game: away", row?.online === true && row.away === true, row);
+		// How Ana sees it: her profile's Friends list, then the party's.
+		await ana.p.goto(page("?page=profile"));
+		const item = ana.p.locator(`[data-section="friends"] [data-friend="${deeId}"]`);
+		await item.waitFor({ timeout: TIMEOUT });
+		const look = () =>
+			ana.p.evaluate((id) => {
+				const it = document.querySelector(`[data-section="friends"] [data-friend="${id}"]`);
+				const dot = it?.querySelector(".dot");
+				return { text: it?.textContent ?? "", cls: dot?.className ?? "", opacity: dot ? getComputedStyle(dot).opacity : null, sideways: document.documentElement.scrollWidth > innerWidth };
+			}, deeId);
+		for (const scheme of ["light", "dark"]) {
+			await ana.p.emulateMedia({ colorScheme: scheme });
+			const l = await look();
+			check(`…on the profile (${scheme}): a dimmed dot and "away", 390x844 with no sideways scroll`, /· away/.test(l.text) && /\bon\b/.test(l.cls) && /\baway\b/.test(l.cls) && Number(l.opacity) < 0.6 && !l.sideways, l);
+		}
+		await ana.p.emulateMedia({ colorScheme: null });
+		if (SHOTS) await ana.p.screenshot({ path: join(SHOTS, "friend-away-390x844.png") });
+		// Back the moment Dee uses the page (a key).
+		await dee.p.keyboard.press("Shift");
+		row = await deeRow((x) => x?.away === false, 5000);
+		check("…a key: online again at once", row?.online === true && row.away === false, row);
+		// A game being played (or watched) is never away, however long without input.
+		await dee.p.evaluate(() => NeonArcade.account.status("connect4"));
+		await dee.p.waitForTimeout(3500);
+		row = await deeRow(() => true, 1);
+		check("playing: not away, past the threshold without input", row?.online === true && row.away === false && row.game === "connect4", row);
+		// Hidden: away once the server's AWAY_MS (2 s here) is up, game or not.
+		await dee.p.evaluate(() => {
+			Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		row = await deeRow((x) => x?.away === true, 10_000);
+		check("…hidden in the background past AWAY_MS: away, game or not", row?.away === true && row.game === null, row);
+		await ana.p.evaluate(() => localStorage.removeItem("neon.room"));
+		await ana.p.goto(page("?party"));
+		await ana.p.locator(".party-code-digits").waitFor({ timeout: TIMEOUT });
+		await ana.p.evaluate(() => NeonArcade.accountUi.loadFriends(true));
+		const prow = ana.p.locator(`.party-friend[data-friend="${deeId}"]`);
+		await prow.waitFor({ timeout: TIMEOUT });
+		const pr = await prow.evaluate((r) => ({ cls: r.className, text: r.textContent, button: r.querySelector("button")?.textContent }));
+		check("…the party's friend list says away, with INVITE (it still reaches them)", /\bis-away\b/.test(pr.cls) && /away/.test(pr.text) && !/playing/.test(pr.text) && pr.button === "INVITE", pr);
+		await dee.p.evaluate(() => {
+			Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		row = await deeRow((x) => x?.away === false, 5000);
+		check("…back in view, in their game: online, playing again", row?.away === false && row.game === "connect4", row);
+		await dee.ctx.close();
 	}
 
 	console.log("\nsocial: alone or against bots, nothing goes to the server");

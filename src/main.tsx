@@ -9,6 +9,7 @@
 // deploy (scripts/fetch-community.mjs), so it is loaded at run time, after
 // the libraries it registers its games with.
 import "../lib/pwa.js";
+import "../lib/errors.js";
 import "../lib/load.js";
 import "../lib/qr.js";
 import "../lib/names.js";
@@ -33,7 +34,7 @@ import "../lib/changes.js";
 import "../lib/nav.js";
 import { render } from "solid-js/web";
 import App from "./App";
-import { navigate, viewOf } from "./router";
+import { navigate, plainVisit, viewOf } from "./router";
 import changes from "./changes.json";
 import released from "../registry/released.json";
 import external from "./external.json";
@@ -83,6 +84,18 @@ export const catalogs: Promise<void> = Promise.all([script("community/catalog.js
 		NA.portal?.draw?.(); // the community games' cards, on a portal already drawn
 	});
 NA.catalogs = catalogs;
+// What's new (src/WhatsNew.tsx): after the first paint and the catalogs,
+// and its chunk only when this page load landed on a plain visit with the
+// setting on and something unseen.
+catalogs.then(() => {
+	const C = NA.changes;
+	if (!C?.popup() || !plainVisit(new URL(NA.landing ?? location.href)) || !C.unseen().length) return;
+	import("./WhatsNew")
+		.then((m) => m.openWhatsNew())
+		.catch((err) => NA.reportError?.("chunk", err)); // a chunk gone since a deploy: next time
+});
 const app = document.getElementById("app")!;
 app.replaceChildren(); // the static first frame (index.html) goes
 render(() => <App />, app);
+// The boot watch (index.html): the app started.
+NA.booted?.();

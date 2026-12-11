@@ -215,6 +215,15 @@ stage.
      A deploy is therefore a new VERSION exactly when the offline copy
      changed, and a forgotten file is no longer possible. This replaces
      `sw-version.mjs` and `check-precache`.
+   - **An installed app meets the next deploy with the previous release's
+     worker**, not this one. The install holds a pin on its own snapshot
+     while it fills it, because the worker in charge prunes every unpinned
+     snapshot on each navigation: before 2026-12-11 opening the app during
+     an install deleted the new snapshot half-built, and the installed app
+     took over with none (blank offline). test-pwa "an installed app
+     upgrades from the release before" installs origin/main's `sw.js` (on
+     main, the commit before), deploys this build over it mid-install, and
+     asserts the new snapshot is whole and opens offline.
 
 Sizes:
 
@@ -233,6 +242,40 @@ pinned dev dependency (driver only; CI uses the runner's Chrome).
 builds first, and the browser suites serve `dist/` (scripts/serve.mjs).
 `NEON_SERVE_SRC=1` serves the repo instead, and `NEON_DIST=dist-x` builds
 and serves another folder, for parallel runs.
+
+## When the app does not start
+
+*Lokesh, 2026-12-11: a fallback screen instead of white, a one-time
+self-heal, and a report.* index.html's first script (inline: it must run
+when the app's own code never arrives) watches the start. src/main.tsx
+calls `NeonArcade.booted()` right after the first render. Before that:
+
+- the bundle (or a module it imports) **will not load** — a script's
+  `error` event, e.g. a 404 from a hollow snapshot — or **throws as it
+  runs** (an `error` from a file under `app/`): failed at once;
+- or nothing rendered **8 s** after the head ran. While the bundle is
+  still downloading online the watch waits up to 20 s (a slow link is not
+  a failure), and a hidden page's clock starts again when it is shown.
+
+A failed start puts `.boot-fail` (lib/styles.css: the whole screen, the
+theme's tokens) over the page: "Something went wrong loading the
+arcade." and RELOAD. **Online**, and if this device has not healed in the
+last 30 minutes (localStorage `neon.heal`), it first heals: the report
+goes (a beacon), every service worker registration is unregistered, the
+`arcade-*` caches are deleted (not `arcade-pyodide-*`), and the page
+reloads from the network — "Fixing it…" meanwhile. A second failure
+within the 30 minutes shows RELOAD and stops: it can never loop. RELOAD
+(and App.tsx's chunk-failure RELOAD) is `NeonArcade.recover()`, the same
+heal, by hand. **Offline** nothing is deleted — the snapshot is all there
+is — and the screen only shows if the start really failed. A start after a
+heal reports "started after a self-heal". Every incident is reported
+(docs/accounts.md "Error reports").
+
+Tests that hold the app's code back on purpose (test-portal's first
+paint) set `NeonArcade.bootWatch = false` in an init script. test-pwa
+"when the app does not start" covers a bundle that 404s (from an
+installed app's snapshot), one that throws, one that never renders, and
+the normal offline start being left alone.
 
 ## Writing a view
 

@@ -44,6 +44,19 @@ export function viewOf(url: URL): View {
 }
 
 /**
+ * A plain visit: a tabbed page (the portal, Collections, Contributors,
+ * Profile, Leaderboards) with nothing to do but look — no invite, code or
+ * sign-in in the hash, no game, party, search or other words in the query
+ * (?rs= and ?mockroom= ride along, as on any view). Only a page load that
+ * landed on one gets the What's new sheet (src/WhatsNew.tsx); Recent
+ * Changes is not one (viewing it is seeing it).
+ */
+export const PLAIN_VIEWS: View[] = ["portal", "collections", "contributors", "profile", "leaderboards"];
+export function plainVisit(url: URL): boolean {
+	return !url.hash.replace(/^#$/, "") && [...url.searchParams.keys()].every((k) => ["page", "tab", "rs", "mockroom"].includes(k)) && PLAIN_VIEWS.includes(viewOf(url));
+}
+
+/**
  * A view that is gone, as the address that replaced it: the old leaderboard
  * (?page=leaderboard&game=…&scope=…&group=…) → Leaderboards, the group's
  * kept and the rest dropped; ?rs= and ?mockroom= ride along, as on any
