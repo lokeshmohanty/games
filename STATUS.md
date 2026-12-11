@@ -16,6 +16,14 @@ separate `TODO.md`.*
 
 ## Now (2026-12-11)
 
+**Error reports, recovery screen, away status (branch `resilience`).**
+Lokesh, 2026-12-11. Reports: POST /api/errors into D1 `kv` (ring of 500,
+30 days; no migration), `just errors` to read, Settings "Send error
+reports" (per device, on). Boot watch + one-time self-heal: docs/spa.md
+"When the app does not start". Away: docs/accounts.md "Away"
+(`presence.online = 2`). **Needs a Worker deploy** (Lokesh): until then
+reports 404 harmlessly and nobody shows as away.
+
 **Installed app blank after the 2026-12-10/11 deploys: fixed (branch
 `pwafix`).** The old worker's prune deleted the new snapshot mid-install, so
 the new worker ran with none (blank offline, Android Chrome). sw.js pins its

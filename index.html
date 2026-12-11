@@ -13,6 +13,247 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Arcade Games" />
+    <script>
+      // Error reports and the boot watch (docs/spa.md "When the app does not
+      // start"; lib/errors.js has the setting). Here, first and inline, because
+      // they must work when the app's own code never arrives or never runs.
+      //
+      // Reports go to our own Worker (POST /api/errors, worker/api/errors.js):
+      // what went wrong, trimmed, with no query string, fragment or token; the
+      // kind of page; the build; the worker's snapshot; the browser's family;
+      // installed or not; online or not. Never an account, an id or an
+      // address. One per kind of error a session, 10 a session, 20 a day on
+      // this device; none when Settings turns them off. Offline, up to 5 wait
+      // for the network. A loopback page reports only to a loopback server,
+      // so tests and `just run` never write to the deployed one.
+      //
+      // The watch: the app calls NeonArcade.booted() once it has rendered
+      // (src/main.tsx). If its code fails to load or throws as it starts, or
+      // it has not rendered BOOT_MS after this (longer while its code is still
+      // downloading, or while the page is hidden), a plain screen says so with
+      // RELOAD instead of a blank or dead page. Online, it first heals once:
+      // the service worker and the arcade's snapshots go and the page reloads
+      // from the network — at most once in HEAL_GAP_MS, so it can never loop.
+      // Offline nothing is deleted: the snapshot is all there is.
+      (() => {
+        const A = (window.NeonArcade = window.NeonArcade || {});
+        const get = (s, k) => {
+          try {
+            return window[s].getItem(k);
+          } catch {
+            return null;
+          }
+        };
+        const set = (s, k, v) => {
+          try {
+            v == null ? window[s].removeItem(k) : window[s].setItem(k, v);
+          } catch {}
+        };
+        const json = (s, k, d) => {
+          try {
+            return JSON.parse(get(s, k)) ?? d;
+          } catch {
+            return d;
+          }
+        };
+        const LOOP = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
+        // The room server, as lib/account.js resolves it (repeated: the bundle
+        // may never run). null: a loopback page with no loopback server.
+        const server = () => {
+          let b = "https://neon-arcade-room.lokeshmohanty.workers.dev";
+          try {
+            const rs = new URLSearchParams(location.search).get("rs");
+            if (rs && LOOP.test(new URL(rs).hostname)) b = rs;
+            else b = get("localStorage", "neon.rs") || b;
+            b = b.replace(/\/+$/, "").replace(/^ws/, "http");
+            if (LOOP.test(location.hostname) && !LOOP.test(new URL(b).hostname)) return null;
+          } catch {
+            return null;
+          }
+          return b;
+        };
+        const scrub = (s, n) =>
+          String(s ?? "")
+            .replace(/([a-z][\w+.-]*:\/\/[^\s?#)"'`]*)[?#][^\s)"'`]*/gi, "$1")
+            .replace(/[A-Za-z0-9_-]{32,}/g, "…")
+            .slice(0, n);
+        const pageKind = () => {
+          const q = new URLSearchParams(location.search);
+          const p = q.get("page");
+          if (p) return /^[a-z-]{1,24}$/.test(p) ? p : "other";
+          return q.has("party") || q.has("game") || q.has("dev") || /[#&](i|c|a)=/.test(location.hash) ? "party" : "portal";
+        };
+        const ua = () => {
+          const u = navigator.userAgent;
+          const [b, re] = /SamsungBrowser\//.test(u)
+            ? ["Samsung", /SamsungBrowser\/(\d+)/]
+            : /Edg\//.test(u)
+              ? ["Edge", /Edg\/(\d+)/]
+              : /Firefox\//.test(u)
+                ? ["Firefox", /Firefox\/(\d+)/]
+                : /Chrome\//.test(u)
+                  ? ["Chrome", /Chrome\/(\d+)/]
+                  : /Safari\//.test(u)
+                    ? ["Safari", /Version\/(\d+)/]
+                    : ["Other", /$^/];
+          const os = /Android/.test(u) ? "Android" : /iPhone|iPad|iPod/.test(u) ? "iOS" : /Windows/.test(u) ? "Windows" : /Mac OS/.test(u) ? "Mac" : /Linux/.test(u) ? "Linux" : "Other";
+          const v = u.match(re)?.[1];
+          return `${b}${v ? " " + v : ""} ${os}`;
+        };
+        const main = () => document.querySelector("script[type=module][src]");
+        // The build: the app bundle's hashed name.
+        const build = () => (main()?.src.split("/").pop() ?? "").replace(/\.[jt]sx?$/, "") || null;
+        const standalone = () => !!(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone);
+        // The worker's snapshot (sw.js answers neon-sw-version), or null.
+        const swVersion = () =>
+          new Promise((done) => {
+            const c = navigator.serviceWorker?.controller;
+            if (!c) return done(null);
+            const ch = new MessageChannel();
+            ch.port1.onmessage = (e) => done(typeof e.data?.version === "string" ? e.data.version : null);
+            c.postMessage({ t: "neon-sw-version" }, [ch.port2]);
+            setTimeout(() => done(null), 500);
+          });
+        const post = (r) => {
+          const base = server();
+          if (!base) return;
+          const body = JSON.stringify(r);
+          try {
+            if (navigator.sendBeacon?.(base + "/api/errors", body)) return;
+          } catch {}
+          fetch(base + "/api/errors", { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+        };
+        const QUEUE = "neon.errors.queue";
+        const flush = () => {
+          if (!navigator.onLine) return;
+          const q = json("localStorage", QUEUE, []);
+          set("localStorage", QUEUE, null);
+          for (const r of q) post(r);
+        };
+        addEventListener("online", flush);
+        A.errorReports = {
+          on: () => get("localStorage", "neon.errors") !== "0",
+          set: (on) => set("localStorage", "neon.errors", on ? null : "0"),
+        };
+        // A network failure is not a bug, nor is this browser warning.
+        const NOISE = /^(Failed to fetch|NetworkError when attempting to fetch resource\.|Load failed|Script error\.?)$|ResizeObserver loop/;
+        /** Report `err` (an Error, or words) as `kind`; `extra`: fatal, healing, game. */
+        A.reportError = async (kind, err, extra = {}) => {
+          if (!A.errorReports.on()) return;
+          const message = scrub(err?.message ?? err, 300);
+          if (!message || NOISE.test(message)) return;
+          const sig = `${kind}|${message}|${extra.healing ?? ""}`; // a heal's report, and the one after it
+          const seen = json("sessionStorage", "neon.errors.seen", []);
+          if (seen.includes(sig) || seen.length >= 10) return;
+          seen.push(sig);
+          set("sessionStorage", "neon.errors.seen", JSON.stringify(seen));
+          const day = new Date().toISOString().slice(0, 10);
+          let d = json("localStorage", "neon.errors.day", {});
+          if (d.day !== day) d = { day, n: 0 };
+          if (d.n >= 20) return;
+          d.n++;
+          set("localStorage", "neon.errors.day", JSON.stringify(d));
+          const r = { kind, message, stack: scrub(err?.stack, 1500) || null, page: pageKind(), build: build(), sw: await swVersion(), ua: ua(), standalone: standalone(), online: navigator.onLine, ...extra };
+          if (navigator.onLine) return post(r);
+          const q = json("localStorage", QUEUE, []);
+          if (q.length < 5) set("localStorage", QUEUE, JSON.stringify([...q, r]));
+        };
+
+        // ------------------------------------------------ the boot watch
+        const BOOT_MS = 8000;
+        const SLOW_MS = 20000; // the app's code still on its way, online
+        const HEAL_GAP_MS = 30 * 60_000;
+        let ready = false;
+        let failed = false;
+        let loaded = false; // the app's code arrived and ran
+        const t0 = Date.now();
+        /** Online: the service worker and the arcade's snapshots go (not Pyodide's). Then a fresh load. */
+        A.recover = async () => {
+          if (navigator.onLine) {
+            try {
+              for (const r of (await navigator.serviceWorker?.getRegistrations?.()) ?? []) await r.unregister();
+            } catch {}
+            try {
+              for (const k of await caches.keys()) if (/^arcade-/.test(k) && !/^arcade-pyodide/.test(k)) await caches.delete(k);
+            } catch {}
+          }
+          location.reload();
+        };
+        const screen = (healing) => {
+          document.querySelector(".boot-fail")?.remove();
+          const box = document.createElement("div");
+          box.className = "boot-fail";
+          box.setAttribute("role", "alert");
+          const p = document.createElement("p");
+          p.textContent = healing ? "Something went wrong loading the arcade. Fixing it…" : "Something went wrong loading the arcade.";
+          box.append(p);
+          if (!healing) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "neon-btn neon-btn--accent";
+            b.textContent = "RELOAD";
+            b.onclick = () => A.recover();
+            box.append(b);
+          }
+          document.body.append(box);
+        };
+        const fail = async (why, err) => {
+          // NeonArcade.bootWatch = false: tests that hold the app's code back on purpose.
+          if (ready || failed || A.bootWatch === false) return;
+          failed = true;
+          const healing = navigator.onLine && Date.now() - Number(get("localStorage", "neon.heal") || 0) > HEAL_GAP_MS;
+          if (healing) set("localStorage", "neon.heal", String(Date.now()));
+          const show = () => screen(healing);
+          document.body ? show() : addEventListener("DOMContentLoaded", show, { once: true });
+          await A.reportError("boot", { message: err?.message ? `${why}: ${err.message}` : why, stack: err?.stack }, { fatal: true, healing });
+          if (!healing) return;
+          set("sessionStorage", "neon.healed", "1");
+          await A.recover();
+        };
+        const watch = (ms) =>
+          setTimeout(() => {
+            if (ready || failed) return;
+            if (document.visibilityState === "hidden") return addEventListener("visibilitychange", () => watch(BOOT_MS), { once: true });
+            if (!loaded && navigator.onLine && Date.now() - t0 < SLOW_MS) return watch(SLOW_MS - (Date.now() - t0));
+            fail(loaded ? "the app ran but did not start" : `the app did not load in ${Math.round((Date.now() - t0) / 1000)} s`);
+          }, ms);
+        watch(BOOT_MS);
+        A.booted = () => {
+          if (ready) return;
+          ready = true;
+          document.querySelector(".boot-fail")?.remove();
+          if (get("sessionStorage", "neon.healed")) {
+            set("sessionStorage", "neon.healed", null);
+            A.reportError("boot", "started after a self-heal");
+          }
+          flush();
+        };
+        const isApp = (src) => !!src && (src === main()?.src || /\/app\/[^/]+\.js(\?|$)/.test(src));
+        // The app's code: a script that would not load, or that threw as it ran.
+        document.addEventListener("load", (e) => e.target === main() && (loaded = true), true);
+        addEventListener(
+          "error",
+          (e) => {
+            const t = e.target;
+            if (t && t !== window) {
+              // A script or a preloaded module that would not load; not an image or a video.
+              if (t.tagName !== "SCRIPT" && !(t.tagName === "LINK" && /preload/.test(t.rel))) return;
+              const src = t.src || t.href;
+              const name = scrub(src, 200).split("/").pop();
+              A.reportError("chunk", `${name} did not load`);
+              if (!ready && isApp(src)) fail(`${name} did not load`);
+              return;
+            }
+            const where = e.filename ? ` (${scrub(e.filename, 200).split("/").pop()}:${e.lineno})` : "";
+            A.reportError("error", { message: (e.error?.message ?? e.message) + where, stack: e.error?.stack });
+            if (!ready && isApp(e.filename)) fail("the app threw as it started", e.error ?? { message: e.message });
+          },
+          true,
+        );
+        addEventListener("unhandledrejection", (e) => A.reportError("rejection", e.reason?.message ? e.reason : String(e.reason)));
+        flush();
+      })();
+    </script>
     <!-- The theme: tokens, fonts, and the saved choice before the first paint.
          Served as-is, not bundled (vite-ignore): game frames inline the same
          files (lib/bridge.js), so the service worker holds one copy. -->

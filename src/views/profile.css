@@ -115,6 +115,11 @@
   background: var(--good);
   box-shadow: 0 0 6px var(--good);
 }
+/* Away (worker/api/live.js): online, no page in use. */
+.view-profile .dot.on.away {
+  opacity: 0.45;
+  box-shadow: none;
+}
 .view-profile .party-mini {
   min-height: 40px;
 }

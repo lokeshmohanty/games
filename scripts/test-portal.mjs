@@ -1592,6 +1592,12 @@ console.log("\nportal: My Games · All Games");
 		await setup.close();
 		const pg = await c.newPage();
 		pg.on("pageerror", (e) => check(`no page error (${e.message})`, false));
+		// The app's code held back on purpose: not a failed start for
+		// index.html's boot watch to recover from (docs/spa.md).
+		await pg.addInitScript(() => {
+			window.NeonArcade = window.NeonArcade || {};
+			window.NeonArcade.bootWatch = false;
+		});
 		await pg.route(/\/app\/[^/]+\.js(\?|$)/, (r) => r.abort());
 		await pg.goto(site.url("index.html"));
 		const frame = () =>

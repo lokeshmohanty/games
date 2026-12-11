@@ -130,6 +130,8 @@ self.addEventListener("install", (event) => {
 				if (lost.length) throw new Error(`the snapshot lost ${lost.length} of ${SHELL.length} files while installing`);
 			} catch (err) {
 				await caches.delete(VERSION);
+				// Said to the open pages, which report it (lib/errors.js).
+				await tell({ t: "neon-sw-error", message: String(err?.message ?? err) });
 				throw err;
 			} finally {
 				// The pin itself goes with the other stale pins (prune).
@@ -158,6 +160,18 @@ self.addEventListener("activate", (event) => {
 			await self.clients.claim();
 		})(),
 	);
+});
+
+/** A message to every open arcade page. */
+async function tell(msg) {
+	try {
+		for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) c.postMessage(msg);
+	} catch {}
+}
+
+// A page asks which snapshot this is, for an error report (index.html).
+self.addEventListener("message", (event) => {
+	if (event.data?.t === "neon-sw-version") event.ports?.[0]?.postMessage({ version: VERSION });
 });
 
 // ------------------------------------------------- a page keeps its deploy

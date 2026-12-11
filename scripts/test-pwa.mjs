@@ -469,6 +469,23 @@ for (const [p, marker, expect, what] of [
 	check(`${what} loads offline`, ok, detail);
 }
 
+// The boot watch (index.html) must leave a normal offline start alone: no
+// recovery screen past its 8 s, no self-heal, the snapshot kept.
+{
+	const sw = readFileSync(join(SITE, "sw.js"), "utf8");
+	const version = sw.match(/const VERSION = "([^"]+)"/)[1];
+	let r = null;
+	try {
+		await page.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });
+		await page.waitForSelector("main h1", { timeout: 8000 });
+		await page.waitForTimeout(9500);
+		r = await page.evaluate(async (v) => ({ screen: !!document.querySelector(".boot-fail"), heal: localStorage.getItem("neon.heal"), kept: await caches.has(v), worker: !!navigator.serviceWorker.controller }), version);
+	} catch (err) {
+		r = { error: err.message.split("\n")[0] };
+	}
+	check("a normal offline start is left alone: no recovery screen after 9.5 s, no self-heal, the snapshot and the worker kept", r && !r.error && !r.screen && !r.heal && r.kept && r.worker, JSON.stringify(r));
+}
+
 // A party with no code (offline: no room server) is joined by the classic
 // invite, so INVITE A FRIEND is at the top, on the first screen, not under
 // the games list (Lokesh, 2026-12-08: ADD PLAYER was ~3,200px down).
@@ -1035,6 +1052,155 @@ console.log("\npwa: an installed app upgrades from the release before");
 	check("…and the upgraded app opens offline to its game cards", drawn, detail);
 	await up.close();
 	writeFileSync(join(SITE, "sw.js"), built);
+}
+
+// ------------------------------------------------- the app does not start
+//
+// index.html's boot watch: a bundle that will not load, throws as it starts,
+// or never renders shows a plain screen with RELOAD instead of a blank or
+// dead page; online it heals once first (the worker and the arcade's
+// snapshots go, one reload) and never loops; each incident is reported to
+// our own server — here a stand-in that keeps what it is sent.
+console.log("\npwa: when the app does not start");
+{
+	const { createServer } = await import("node:http");
+	const reports = [];
+	const sink = createServer((req, res) => {
+		let b = "";
+		req.on("data", (d) => (b += d));
+		req.on("end", () => {
+			if (req.method === "POST" && req.url === "/api/errors") {
+				try {
+					reports.push(JSON.parse(b));
+				} catch {}
+			}
+			res.writeHead(200, { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" });
+			res.end("{}");
+		});
+	});
+	await new Promise((r) => sink.listen(0, "127.0.0.1", r));
+	const RS = `http://127.0.0.1:${sink.address().port}`;
+	const html = readFileSync(join(SITE, "index.html"), "utf8");
+	const main = html.match(/<script type="module"[^>]*src="\.\/(app\/[^"]+\.js)"/)?.[1];
+	if (!main) throw new Error("no module script in the built index.html");
+	const isMain = (u) => new URL(u).pathname.endsWith("/" + main);
+	const settle = async (ok, ms) => {
+		for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 200))) if (await ok()) return true;
+		return false;
+	};
+	/** A phone with the deployed strategy, reporting to the stand-in; `heal`: when it last healed. */
+	const fresh = async ({ heal = null, ...opts } = {}) => {
+		const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, ...opts });
+		await c.addInitScript(
+			([rs, heal]) => {
+				try {
+					localStorage.setItem("neon.sw", "snapshot");
+					localStorage.setItem("neon.rs", rs);
+					if (heal && !sessionStorage.getItem("t.healSet")) {
+						localStorage.setItem("neon.heal", String(Date.now()));
+						sessionStorage.setItem("t.healSet", "1");
+					}
+				} catch {}
+			},
+			[RS, heal],
+		);
+		const p = await c.newPage();
+		const navs = { n: 0 };
+		p.on("framenavigated", (f) => f === p.mainFrame() && navs.n++);
+		return { c, p, navs };
+	};
+	const screen = (p) =>
+		p.evaluate(() => {
+			const box = document.querySelector(".boot-fail");
+			if (!box) return null;
+			const b = box.getBoundingClientRect();
+			const btn = box.querySelector("button")?.getBoundingClientRect();
+			return { text: box.querySelector("p")?.textContent, button: box.querySelector("button")?.textContent ?? null, full: b.width === innerWidth && b.height === innerHeight, btnH: btn ? Math.round(btn.height) : 0, bg: getComputedStyle(box).backgroundColor, ink: getComputedStyle(box).color, sideways: document.documentElement.scrollWidth > innerWidth };
+		});
+
+	// 1. An installed app whose snapshot lost the bundle, and the network 404s it.
+	{
+		const { c, p, navs } = await fresh();
+		await p.goto(`${BASE}/index.html`);
+		await p.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 20_000 }).catch(() => {});
+		const version = readFileSync(join(SITE, "sw.js"), "utf8").match(/const VERSION = "([^"]+)"/)[1];
+		await settle(() => p.evaluate(async (v) => (await caches.has(v)) && (await (await caches.open(v)).keys()).length > 100, version), 30_000);
+		await p.evaluate(async ([v, m]) => (await caches.open(v)).delete(new URL(m, location.href).href), [version, main]);
+		const gone = (u) => isMain(u.href);
+		await c.route(gone, (r) => r.fulfill({ status: 404, body: "gone" }));
+		reports.length = 0;
+		navs.n = 0;
+		await p.goto(`${BASE}/?page=games&tab=all&q=secret-word#token=abcdefghijklmnopqrstuvwxyz0123456789`).catch(() => {});
+		const shown = await settle(async () => (await screen(p).catch(() => null))?.button === "RELOAD", 25_000);
+		await p.waitForTimeout(4000); // a loop would reload again by now
+		const s = await screen(p);
+		check("a bundle that will not load: the recovery screen, with RELOAD, over the whole phone", shown && s?.text === "Something went wrong loading the arcade." && s.full && s.btnH >= 44 && !s.sideways, JSON.stringify(s));
+		check("…after healing once (one reload), and no loop", navs.n === 2, `navigations: ${navs.n}`);
+		const left = await p.evaluate(async () => ({ caches: (await caches.keys()).filter((k) => /^arcade-/.test(k)), workers: (await navigator.serviceWorker.getRegistrations()).length }));
+		check("…the heal took the worker and the arcade's snapshots", left.caches.length === 0 && left.workers === 0, JSON.stringify(left));
+		const boot = reports.filter((r) => r.kind === "boot" && r.fatal);
+		const said = JSON.stringify(reports);
+		check("…reported: the heal, then the failure after it, with the page kind, the build, the browser and the worker", boot.length === 2 && boot[0].healing === true && boot[1].healing === false && boot[0].page === "games" && boot[0].build === main.split("/").pop().replace(/\.js$/, "") && boot[0].sw === version && /^Chrome \d+ \w+/.test(boot[0].ua) && boot[0].online === true, said.slice(0, 600));
+		check("…and nothing of the address but its page kind (no query, no token)", !/secret-word|abcdefghij|tab=all/.test(said), said.slice(0, 600));
+		for (const scheme of ["light", "dark"]) {
+			await p.emulateMedia({ colorScheme: scheme });
+			let t = null;
+			let body = null;
+			// Read once the switch has settled (a theme change may ease the colours).
+			await settle(async () => {
+				t = await screen(p);
+				body = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+				return t?.bg === body;
+			}, 3000);
+			check(`…in the ${scheme} theme it is the page's own background and ink`, t && t.bg === body && t.bg !== "rgba(0, 0, 0, 0)" && t.ink !== t.bg, JSON.stringify({ t, body }));
+		}
+		await c.unroute(gone);
+		await p.locator(".boot-fail button").click();
+		// The app's own nav (lib/nav.js), not the static first frame's.
+		const back = await p.locator("[data-nav] .site-tab.is-on").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+		check("RELOAD, the bundle back: the arcade starts, the screen gone", back && !(await p.locator(".boot-fail").count()));
+		// Settings: "Send error reports", on unless turned off, per device.
+		await p.locator(".site-menu-btn").click();
+		await p.locator(".site-menu .acct-theme").click();
+		const on = p.locator('[data-setting="errors-on"]');
+		const wasOn = await on.getAttribute("aria-pressed", { timeout: 10_000 }).catch(() => null);
+		await p.locator('[data-setting="errors-off"]').click();
+		const n = reports.length;
+		await p.evaluate(() => NeonArcade.reportError("error", new Error("after turning reports off")));
+		await p.waitForTimeout(1000);
+		const fits = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+		check("Settings has \"Send error reports\", on by default; Off sends nothing more", wasOn === "true" && (await p.evaluate(() => localStorage.getItem("neon.errors"))) === "0" && reports.length === n && fits, JSON.stringify({ wasOn, n, now: reports.length, fits }));
+		await c.close();
+	}
+
+	// 2. A bundle that throws as it starts: no worker in the way.
+	{
+		const { c, p, navs } = await fresh({ serviceWorkers: "block" });
+		await c.route((u) => isMain(u.href), (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: 'throw new Error("boom on boot");' }));
+		reports.length = 0;
+		await p.goto(`${BASE}/index.html`).catch(() => {});
+		const shown = await settle(async () => (await screen(p).catch(() => null))?.button === "RELOAD", 25_000);
+		await p.waitForTimeout(3000);
+		check("a bundle that throws as it starts: the recovery screen, after one heal, no loop", shown && navs.n === 2, `navigations: ${navs.n}`);
+		check("…and the error itself is reported", reports.some((r) => r.kind === "error" && /boom on boot/.test(r.message)) && reports.some((r) => r.kind === "boot" && /threw/.test(r.message)), JSON.stringify(reports).slice(0, 600));
+		await c.close();
+	}
+
+	// 3. A bundle that runs and never starts the app: the watch's 8 s. Healed
+	// a minute ago, so no heal now: the screen at once, no reload.
+	{
+		const { c, p, navs } = await fresh({ serviceWorkers: "block", heal: true });
+		await c.route((u) => isMain(u.href), (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: "export {};" }));
+		reports.length = 0;
+		const t0 = Date.now();
+		await p.goto(`${BASE}/index.html`);
+		const shown = await settle(async () => (await screen(p).catch(() => null))?.button === "RELOAD", 15_000);
+		const after = Date.now() - t0;
+		check("an app that never starts: the screen after the watch's 8 s, not before", shown && after >= 7500 && navs.n === 1, `after ${after} ms, navigations: ${navs.n}`);
+		check("…reported as not started, not healed (healed lately)", reports.some((r) => r.kind === "boot" && /did not start/.test(r.message) && r.healing === false), JSON.stringify(reports).slice(0, 400));
+		await c.close();
+	}
+	sink.close();
 }
 
 await browser.close();
