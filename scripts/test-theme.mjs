@@ -260,6 +260,37 @@ try {
 	check("…and every such mark is left as written", marks.every((m) => doc.includes(m)), doc.slice(0, 300));
 	elsewhere.close();
 	await warmCtx.close();
+
+	console.log("\ntheme: sound and vibration in two tabs");
+	// A tab that hears of a change (the `storage` event) takes it without
+	// writing it back. Writing it back fired `storage` in the other tabs,
+	// and with quick changes the tabs played stale values back at each other
+	// until one stuck: a switch the player had just put back came back off
+	// (found through test-protocol's "settings", 2026-12-11).
+	const twoCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	const [ta, tb] = [await twoCtx.newPage(), await twoCtx.newPage()];
+	for (const t of [ta, tb]) {
+		await t.goto(site.url("index.html"));
+		await t.waitForFunction(() => window.NeonArcade?.settings);
+	}
+	await ta.evaluate(() => {
+		window.__heard = [];
+		addEventListener("storage", (e) => window.__heard.push(e.key));
+	});
+	// Off, on, off, on in one go: the tabs must end on the last.
+	await ta.evaluate(() => {
+		for (const h of [false, true, false, true]) NeonArcade.settings.set({ haptics: h });
+	});
+	await tb.waitForFunction(() => NeonArcade.settings.get().haptics === true && JSON.parse(localStorage.getItem("neon.settings")).haptics === true);
+	// A mark of b's own after the changes: once a hears it, it has heard
+	// everything b wrote before it (one origin's events arrive in order).
+	await tb.evaluate(() => localStorage.setItem("neon.test-mark", "1"));
+	await ta.waitForFunction(() => window.__heard.includes("neon.test-mark"));
+	const heard = await ta.evaluate(() => window.__heard.filter((k) => k === "neon.settings").length);
+	check("a tab that hears of a settings change does not write it back", heard === 0, `${heard} write(s) back`);
+	const ends = await Promise.all([ta, tb].map((t) => t.evaluate(() => [NeonArcade.settings.get().haptics, JSON.parse(localStorage.getItem("neon.settings")).haptics])));
+	check("…and both tabs end on the last change, Vibration on", ends.flat().every((v) => v === true), ends);
+	await twoCtx.close();
 } catch (err) {
 	check(`unexpected: ${err.message.split("\n")[0]}`, false);
 } finally {
