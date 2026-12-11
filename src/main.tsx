@@ -29,6 +29,7 @@ import "../lib/bridge.js";
 import "../lib/sdk-managed.js";
 import "../lib/sdk-host.js";
 import "../lib/catalog.js";
+import "../lib/changes.js";
 import "../lib/nav.js";
 import { render } from "solid-js/web";
 import App from "./App";
@@ -43,7 +44,9 @@ const NA = (window as any).NeonArcade;
 NA.shell = true;
 NA.shellView = (href: string) => viewOf(new URL(href, location.href));
 NA.navigate = (href: string) => navigate(href);
-// The newest Recent Changes entry's date: the nav's dot (lib/nav.js).
+// Recent Changes' entries: the nav's dot, My Games' notes, the page
+// (lib/changes.js). The newest date as before, for anything reading it.
+NA.CHANGES = changes;
 NA.changesLatest = changes[0]?.date ?? null;
 // The day each game joined the arcade: All Games' New Games (lib/portal.js).
 NA.RELEASED = released;

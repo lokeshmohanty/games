@@ -413,22 +413,61 @@ person) can own several.
 *Lokesh, 2026-12-08: "Under community, along with collections,
 contributions, add a Recent Changes tab with recent changes which affect
 the user game experience".* Community's third tab, `./?page=changes`
-(`src/views/Changes.tsx`): what changed for players, newest first, grouped
-by day, each line's game (if any) a link to its table.
+(`src/views/Changes.tsx`; the bookkeeping is `lib/changes.js`): what
+changed for players, newest first. *2026-12-11 ("easy to take in at a
+glance"):* grouped under **Today**, **Yesterday**, then dates; each entry
+shows its **subject** (the game's poster, or an External Game's emoji, and
+its name, a link to it — or the arcade's icon and "Arcade" for an entry
+about no game) and its **kind** tag: New, Improved or Fixed.
 
-- **Written by hand**, in players' words, in **`src/changes.json`**
-  (`{ date, game, text }`, newest first; `game` an id from
-  `worker/api/games.js` or null) — never generated from commits, which
-  speak to developers and include changes nobody playing would notice.
-  Every shipped change a player would notice gets an entry in the same PR.
-  `just check-changes` (in `test-static`) holds the file to real dates,
-  newest first, and listed games.
+- **Written by hand**, in players' words, in **`src/changes.json`** —
+  never generated from commits, which speak to developers and include
+  changes nobody playing would notice. Every shipped change a player would
+  notice gets an entry in the same PR. `just check-changes` (in
+  `test-static`) holds the file to the rules below.
+- **An entry**, newest first:
+
+  ```json
+  { "date": "2026-12-11", "game": "lokeshmohanty/ludo", "kind": "new", "text": "The host can pick **house rules**: …" }
+  ```
+
+  - `date` — `YYYY-MM-DD`, the day it shipped; no entry newer than the one
+    above it.
+  - `game` — an id from `worker/api/games.js`, `"ext:<id>"` for an External
+    Game (`src/external.json`), or `null` for the arcade itself.
+  - `kind` (optional, but give one) — `"new"` (a new game or feature,
+    a new option), `"fixed"` (something broken now works: "Fix", "now
+    works", "no longer"), else `"improved"`.
+  - `text` — plain words. `**bold**` is the only mark: use it on the two or
+    three words someone scanning should catch (the feature's name). Marks
+    in pairs, no single `*`, nothing that looks like HTML; the page builds
+    text nodes and `<strong>` (`lib/changes.js` `segments`), never markup.
+- **The filter** (`&about=` in the address, so it can be linked):
+  `platform` (entries about no game; the **Arcade** chip), `mine` (games in
+  **My Games**: starred, External Games included, and recently played),
+  `game:<id>`, `collection:<owner/repo>` (the repo a game comes from, from
+  the catalogs; the arcade's own games are `lokeshmohanty/games`; External
+  Games are `collection:external`) and `by:<login>` (a game's author). The
+  last three are one select listing only what some entry is about; CLEAR
+  takes the filter off. Collections and Contributors cards have a **NEWS**
+  link to their filtered page when any entry is about them.
 - **A dot until seen**: on Community and on its Recent Changes tab while
-  the newest entry is newer than this device last saw (`neon.changes.seen`;
-  `lib/nav.js` `dots`), gone once the page is opened (`changesSeen`). A
-  first visit has seen everything: nothing is new to it. The newest date
-  rides in the main bundle (`src/main.tsx` `changesLatest`); the list is
-  imported by both.
+  any entry is new to this device, gone once it is shown. Seen is by date:
+  `neon.changes.seen` (everything up to that day: the whole page shown) and
+  `neon.changes.seenAbout` (`{ gameId | "arcade": day }`: what a filtered
+  page showed). A first visit has seen everything. What was new when the
+  page opened stays marked ("New to you") for that visit. An entry added
+  later on a day already seen is not new — date the entry the day it ships.
+- **A note on My Games** (Lokesh chose "dot + note on card"): a starred
+  game (or External Game) with an unseen entry has "New: <its words>" on its
+  card (`lib/portal.js` `paintNews`), a link to Recent Changes about that
+  game, until the entry is seen. Settings › "Tell me about changes to My
+  Games" (on by default; `neon.changes.notify`, this device only — the
+  sound and vibration settings do not sync either) turns it off.
+- Tests: `test-portal.mjs` "Recent Changes" — the dot, day labels, kind
+  tags, subjects, emphasis that cannot inject HTML, each filter narrowing
+  and surviving a reload, the My Games note and its setting, 390x844.
+
 ## Connecting players
 
 The handshake is carried by the players — there is no signalling server and no

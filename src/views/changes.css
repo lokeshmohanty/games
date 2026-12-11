@@ -30,30 +30,147 @@
   border-radius: 12px;
   background: var(--surface);
 }
-.changes-day li {
-  padding: 12px 16px;
-  line-height: 1.45;
-}
 .changes-day li + li {
   border-top: 1px solid var(--rule);
 }
-/* The game, a link to its table: a label over the line, the tap floor's height. */
+/* The filter (Lokesh, 2026-12-11): Arcade, My Games, one game, collection
+   or maker — lib/game-filter.js's chips and sort select; wraps, never
+   scrolls the page sideways. */
+.changes-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 8px;
+}
+.changes-filter .filter-clear {
+  margin-left: 0;
+}
+.changes-pick {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.changes-count {
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  margin: 4px 0 0;
+}
+.changes-item {
+  padding: 10px 16px 12px;
+  line-height: 1.45;
+}
+/* New since this device last looked: a bar at the left, and a label. */
+.changes-item.is-new {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.changes-day li:first-child.is-new {
+  border-radius: 12px 12px 0 0;
+}
+.changes-day li:last-child.is-new {
+  border-radius: 0 0 12px 12px;
+}
+.changes-day li:only-child.is-new {
+  border-radius: 12px;
+}
+/* The subject and the kind, one line over the words. */
+.changes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 44px;
+}
+/* The game, a link to its table: its poster and name, the tap floor's height. */
 .changes-game {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   min-height: 44px;
-  margin: -12px 0 -10px;
+  min-width: 0;
+  max-width: 100%;
   color: var(--accent);
   font-weight: 600;
-  font-size: 0.8rem;
-  letter-spacing: 0.02em;
+  font-size: 0.9rem;
   text-decoration: none;
 }
-.changes-game:hover {
+.changes-game:hover .changes-name {
   text-decoration: underline;
 }
+.changes-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.changes-thumb {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+.changes-glyph {
+  display: inline-grid;
+  place-items: center;
+  font-size: 1.1rem;
+  color: var(--ink);
+}
+/* About the arcade itself, not one game: its icon and name, in ink. */
+.changes-arcade {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.changes-icon {
+  object-fit: contain;
+  padding: 4px;
+  box-sizing: border-box;
+}
+/* New / Improved / Fixed: a coloured dot, the word in ink (legible in both themes). */
+.changes-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.changes-kind::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
+}
+.changes-kind[data-kind="new"]::before {
+  background: var(--accent);
+}
+.changes-kind[data-kind="fixed"]::before {
+  background: var(--good);
+}
+.changes-new {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
 .changes-text {
-  display: block;
+  margin: 2px 0 0;
   color: var(--ink);
   font-size: 0.95rem;
+}
+.changes-text strong {
+  font-weight: 700;
 }

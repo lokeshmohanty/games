@@ -497,7 +497,7 @@ try {
 			last: n === n.parentElement.lastElementChild,
 			wide: document.documentElement.scrollWidth - innerWidth,
 		}));
-		check(`an External Games card: ${LIST.length} games, on other sites, no plays, no GitHub`, c.name === "External Games" && c.meta === `${LIST.length} games · on other sites` && c.links.join() === "SEE ITS GAMES" && !/plays/.test(c.meta), c);
+		check(`an External Games card: ${LIST.length} games, on other sites, no plays, no GitHub (NEWS: Recent Changes about them)`, c.name === "External Games" && c.meta === `${LIST.length} games · on other sites` && c.links.join() === "SEE ITS GAMES,NEWS" && !/plays/.test(c.meta), c);
 		check("…the sites' emoji, no posters, a few names; last (it has no plays), no sideways scroll", c.glyphs > 0 && c.imgs === 0 && c.names.startsWith(LIST[0].title) && c.last && c.wide <= 0, c);
 		await card.scrollIntoViewIfNeeded();
 		await shot(p, "collections-external-390x844");
