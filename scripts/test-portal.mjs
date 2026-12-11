@@ -1231,12 +1231,13 @@ try {
 		check("the 💬 sheet's \"Suggest or report on GitHub ↗\" opens Feedback & Suggestions on that game", (await p.locator("[data-about]").inputValue()) === "connect4" && (await p.locator("dialog.neon-sheet").count()) === 0, p.url());
 	}
 
-	console.log("\nportal: the old leaderboard addresses land on the profile (no boards since 2026-11-25)");
-	for (const from of ["./?page=leaderboard", "./?page=leaderboard&game=neon-fission&scope=friends&vs=bots", "leaderboard.html", "leaderboard.html?game=connect4&scope=global"]) {
+	console.log("\nportal: the old leaderboard addresses land on Leaderboards (2026-12-11), a group they named kept");
+	for (const [from, group] of [["./?page=leaderboard", null], ["./?page=leaderboard&game=neon-fission&scope=friends&vs=bots", null], ["./?page=leaderboard&scope=group&group=G1x", "G1x"], ["leaderboard.html", null], ["leaderboard.html?game=connect4&scope=global", null], ["leaderboard.html?group=G2y", "G2y"]]) {
 		await p.goto(site.url(from));
-		const landed = await p.waitForFunction(() => document.body.dataset.view === "profile", null, { timeout: TIMEOUT }).then(() => true, () => false);
+		const landed = await p.waitForFunction(() => document.body.dataset.view === "leaderboards", null, { timeout: TIMEOUT }).then(() => true, () => false);
 		const u = new URL(p.url());
-		check(`${from} → ./?page=profile, nothing of the board kept, no 404`, landed && u.pathname.endsWith("/") && u.searchParams.get("page") === "profile" && [...u.searchParams.keys()].join() === "page", p.url());
+		const keys = [...u.searchParams.keys()].join();
+		check(`${from} → ./?page=leaderboards${group ? `&group=${group}` : ""}, nothing else of the old board kept, no 404`, landed && u.pathname.endsWith("/") && u.searchParams.get("page") === "leaderboards" && (group ? keys === "page,group" && u.searchParams.get("group") === group : keys === "page"), p.url());
 	}
 	await p.goto(site.url("index.html"));
 	await p.locator("[data-nav] .site-menu-list").waitFor({ state: "attached", timeout: TIMEOUT });
@@ -1244,16 +1245,16 @@ try {
 		history.pushState(null, "", "./?page=leaderboard&game=x");
 		dispatchEvent(new PopStateEvent("popstate"));
 	});
-	await p.waitForFunction(() => document.body.dataset.view === "profile", null, { timeout: TIMEOUT }).catch(() => {});
-	check("…and so does Back or Forward to one (popstate)", new URL(p.url()).searchParams.get("page") === "profile" && !new URL(p.url()).searchParams.has("game"), p.url());
+	await p.waitForFunction(() => document.body.dataset.view === "leaderboards", null, { timeout: TIMEOUT }).catch(() => {});
+	check("…and so does Back or Forward to one (popstate)", new URL(p.url()).searchParams.get("page") === "leaderboards" && !new URL(p.url()).searchParams.has("game"), p.url());
 	for (const [w, h] of [[390, 844], [354, 696]]) {
 		const pc = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
 		const pp = await pc.newPage();
 		await pp.goto(site.url("leaderboard.html"));
-		await pp.waitForFunction(() => document.body.dataset.view === "profile" && document.querySelector("[data-profile] section"), null, { timeout: TIMEOUT });
-		const floors = await phoneFloors(pp, "[data-profile]");
+		await pp.waitForFunction(() => document.body.dataset.view === "leaderboards" && document.querySelector("[data-leaderboards] section"), null, { timeout: TIMEOUT });
+		const floors = await phoneFloors(pp, "[data-leaderboards]");
 		const sideways = await pp.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-		check(`${w}x${h}: where leaderboard.html lands (the profile, signed out) has 44px taps, 12px text, no sideways scroll`, floors.measured.taps > 0 && !floors.taps.length && !floors.text.length && !sideways, { floors, sideways });
+		check(`${w}x${h}: where leaderboard.html lands (Leaderboards, signed out) has 44px taps, 12px text, no sideways scroll`, floors.measured.taps > 0 && !floors.taps.length && !floors.text.length && !sideways, { floors, sideways });
 		await pc.close();
 	}
 	await p.goto(site.url(ALL));

@@ -15,11 +15,11 @@
 //   ./?party  ./?party#i=…     party — and any invite or code link)
 //
 // The old pages (party.html, …) and their redirect stubs were removed on
-// 2026-11-15: these are the only addresses. The leaderboards went on
-// 2026-11-25 (no boards: party standings and head-to-head only, docs/
-// accounts.md "No boards"): ./?page=leaderboard, with whatever it named, is
-// taken to the profile, where head-to-head lives (legacyAddress), and
-// leaderboard.html is a static stub that sends a bookmark there too.
+// 2026-11-15: these are the only addresses. The old leaderboards went on
+// 2026-11-25 (docs/accounts.md "No boards"); since 2026-12-11 their
+// addresses, ./?page=leaderboard and leaderboard.html (a static stub), go to
+// Leaderboards, the groups' boards, keeping a group= they named
+// (legacyAddress).
 //
 // A portal address that names no tab (./, ./?q=…, an old bookmark) is
 // given one as it is entered (portalAddress): All Games for a search, else
@@ -44,15 +44,16 @@ export function viewOf(url: URL): View {
 }
 
 /**
- * A view that is gone, as the address that replaced it: the leaderboard
- * (?page=leaderboard&game=…&scope=…) → the profile; ?rs= and ?mockroom=
- * ride along, as on any view. Anything else: `url` itself.
+ * A view that is gone, as the address that replaced it: the old leaderboard
+ * (?page=leaderboard&game=…&scope=…&group=…) → Leaderboards, the group's
+ * kept and the rest dropped; ?rs= and ?mockroom= ride along, as on any
+ * view. Anything else: `url` itself.
  */
 export function legacyAddress(url: URL): URL {
 	if (url.searchParams.get("page") !== "leaderboard" || /[#&](i|c|a)=/.test(url.hash)) return url;
 	const out = new URL(url);
-	const keep = ["rs", "mockroom"].filter((k) => url.searchParams.has(k)).map((k) => [k, url.searchParams.get(k) as string]);
-	out.search = `?${new URLSearchParams([["page", "profile"], ...keep])}`;
+	const keep = ["group", "rs", "mockroom"].filter((k) => url.searchParams.get(k)).map((k) => [k, url.searchParams.get(k) as string]);
+	out.search = `?${new URLSearchParams([["page", "leaderboards"], ...keep])}`;
 	out.hash = "";
 	return out;
 }

@@ -1,20 +1,20 @@
 <!doctype html>
-<!-- leaderboard.html — gone (2026-11-25: no boards; party standings and
-     head-to-head only, docs/accounts.md "No boards"). A bookmark of the old
-     page lands on the profile, where head-to-head lives; ?rs= rides along
-     (src/router.ts legacyAddress does the same for ./?page=leaderboard). -->
+<!-- leaderboard.html — the old page (gone 2026-11-25, docs/accounts.md "No
+     boards"). Since 2026-12-11 a bookmark of it lands on Leaderboards, the
+     groups' boards, with any group= it named; ?rs= rides along (src/router.ts
+     legacyAddress does the same for ./?page=leaderboard). -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
     <title>Arcade Games</title>
-    <meta http-equiv="refresh" content="0; url=./?page=profile" />
+    <meta http-equiv="refresh" content="0; url=./?page=leaderboards" />
     <script>
       (() => {
         const q = new URLSearchParams(location.search);
-        const out = new URLSearchParams([["page", "profile"]]);
-        for (const k of ["rs", "mockroom"]) if (q.has(k)) out.set(k, q.get(k));
+        const out = new URLSearchParams([["page", "leaderboards"]]);
+        for (const k of ["group", "rs", "mockroom"]) if (q.get(k)) out.set(k, q.get(k));
         location.replace(`./?${out}`);
       })();
     </script>
@@ -24,6 +24,6 @@
     </style>
   </head>
   <body>
-    <p>The leaderboards are gone. <a href="./?page=profile">Your profile</a> shows how you do against the people you play.</p>
+    <p>The leaderboards moved. <a href="./?page=leaderboards">Leaderboards</a> shows your groups' boards.</p>
   </body>
 </html>

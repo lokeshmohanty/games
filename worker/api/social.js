@@ -50,9 +50,15 @@
 //   GET    /api/groups/<id>/board          members only: wins in the games two or
 //                                          more of them played together, and their
 //                                          personal bests (groupBoard)
+//   POST   /api/groups/<id>/invites { to: [account ids] }  any member invites
+//                                          friends: { results: { [id]: "invited" |
+//                                          "pending" | "member" } } (inviteToGroup)
+//   POST   /api/groups/<id>/accept         an invitation's ACCEPT: joins, no code
+//   POST   /api/groups/<id>/decline        its DECLINE (remembered, as a request's)
+//   Waiting invitations come with GET /api/friends, as `groupInvites`.
 
 import { GAMES, TITLES } from "./games.js";
-import { GAME_ID, HttpError, body, now, randomId, testing } from "./http.js";
+import { GAME_ID, HttpError, body, now, randomId, requestNow, testing } from "./http.js";
 import { pushInvite } from "./push.js";
 
 const all = async (stmt) => (await stmt.all()).results ?? [];
@@ -169,6 +175,7 @@ export async function listFriends(env, me) {
 		incoming: rows.filter((r) => r.state === "pending" && r.b === me.id && !friendsWith.has(r.id) && !blockedBy.has(r.id)).map(person),
 		outgoing: rows.filter((r) => r.state === "pending" && r.a === me.id && !friendsWith.has(r.id) && !blockedBy.has(r.id)).map(person),
 		blocked: rows.filter((r) => r.state === "blocked" && r.a === me.id).map(person),
+		groupInvites: await listGroupInvites(env, me),
 	};
 }
 
@@ -271,6 +278,8 @@ const forgetPair = (env, x, y) => [
 	env.DB.prepare("DELETE FROM invites WHERE (recipient = ? AND sender = ?) OR (recipient = ? AND sender = ?)").bind(x, y, y, x),
 	env.DB.prepare("DELETE FROM invite_notices WHERE (recipient = ? AND sender = ?) OR (recipient = ? AND sender = ?)").bind(x, y, y, x),
 	env.DB.prepare("DELETE FROM mutes WHERE (account = ? AND muted = ?) OR (account = ? AND muted = ?)").bind(x, y, y, x),
+	forgetGroupInvites(env, x, y),
+	forgetGroupInvites(env, y, x),
 ];
 
 export async function block(env, me, who) {
@@ -307,6 +316,7 @@ export async function mute(env, me, other, on) {
 		await env.DB.batch([
 			env.DB.prepare("INSERT OR IGNORE INTO mutes (account, muted, at) VALUES (?, ?, ?)").bind(me.id, other, now()),
 			env.DB.prepare("DELETE FROM invites WHERE recipient = ? AND sender = ?").bind(me.id, other),
+			forgetGroupInvites(env, me.id, other),
 		]);
 	} else await env.DB.prepare("DELETE FROM mutes WHERE account = ? AND muted = ?").bind(me.id, other).run();
 	return { muted: !!on };
@@ -478,6 +488,11 @@ export async function joinGroup(env, me, request) {
 		.replace(/[^A-Z0-9]/g, "");
 	const g = await env.DB.prepare("SELECT id, name FROM groups WHERE code = ?").bind(code).first();
 	if (!g) throw new HttpError(404, "no group has that code");
+	return enterGroup(env, me, g);
+}
+
+/** `me` into `g` (by its code, or an invitation): not if removed, within both caps. */
+async function enterGroup(env, me, g) {
 	if (await env.DB.prepare("SELECT 1 FROM group_members WHERE grp = ? AND account = ?").bind(g.id, me.id).first()) return { id: g.id, name: g.name };
 	if (await env.DB.prepare("SELECT 1 FROM group_bans WHERE grp = ? AND account = ?").bind(g.id, me.id).first()) {
 		throw new HttpError(403, "the group's owner removed you from it");
@@ -651,6 +666,8 @@ export async function deleteGroup(env, me, id) {
 	await owned(env, me, id);
 	await env.DB.batch([
 		env.DB.prepare("DELETE FROM group_members WHERE grp = ?").bind(id),
+		// Its invitations, wherever they wait (keys end in ":<group>").
+		env.DB.prepare("DELETE FROM kv WHERE k >= 'gi:' AND k < 'gi;' AND substr(k, -(length(?) + 1)) = ':' || ?").bind(id, id),
 		env.DB.prepare("DELETE FROM group_bans WHERE grp = ?").bind(id),
 		env.DB.prepare("DELETE FROM groups WHERE id = ?").bind(id),
 	]);
@@ -686,6 +703,191 @@ export async function unban(env, me, id, account) {
 	await owned(env, me, id);
 	await env.DB.prepare("DELETE FROM group_bans WHERE grp = ? AND account = ?").bind(id, account).run();
 	return { unbanned: true };
+}
+
+// ------------------------------------------------------- group invitations
+
+// Lokesh, 2026-12-11: "members get INVITE FRIENDS … Invited friends get an
+// invitation they can ACCEPT/DECLINE … ACCEPT joins the group (same effect as
+// joining with its code, but without needing the code)". Any member invites,
+// as any member may share the code (getGroup gives it to every member); only
+// friends, as a party invite. Kept in `kv` — no migration — one row per
+// recipient and group, `gi:<recipient>:<group>` → { from, at } (a key range
+// lists one person's), and `no` once declined. docs/accounts.md "Group
+// invitations".
+export const GROUP_INVITE_TTL_MS = 7 * 86_400_000;
+const GROUP_INVITES_PER_HOUR = 30; // people one sender invites, any groups
+const GROUP_INVITES_AT_ONCE = 50;
+const groupInviteTtl = (env) => Number(env.GROUP_INVITE_TTL_MS ?? GROUP_INVITE_TTL_MS);
+const giKey = (recipient, grp) => `gi:${recipient}:${grp}`;
+const giRange = (recipient) => [`gi:${recipient}:`, `gi:${recipient};`];
+const parseV = (v) => {
+	try {
+		return JSON.parse(v);
+	} catch {
+		return null;
+	}
+};
+
+/** Invitations from `sender` waiting for `recipient` (unfriended, blocked, muted). */
+function forgetGroupInvites(env, recipient, sender) {
+	const [lo, hi] = giRange(recipient);
+	return env.DB.prepare("DELETE FROM kv WHERE k >= ? AND k < ? AND json_extract(v, '$.from') = ?").bind(lo, hi, sender);
+}
+
+/** Every invitation to or from `account`, and its send count (deleting the account, me.js). */
+export function forgetAllGroupInvites(env, account) {
+	const [lo, hi] = giRange(account);
+	return [
+		env.DB.prepare("DELETE FROM kv WHERE (k >= ? AND k < ?) OR k = ?").bind(lo, hi, `gis:${account}`),
+		env.DB.prepare("DELETE FROM kv WHERE k >= 'gi:' AND k < 'gi;' AND json_extract(v, '$.from') = ?").bind(account),
+	];
+}
+
+/** Invitations to or from `account`, for its export (me.js). */
+export async function exportGroupInvites(env, account) {
+	const rows = await all(env.DB.prepare("SELECT k, v FROM kv WHERE k >= 'gi:' AND k < 'gi;'"));
+	return rows
+		.map((r) => {
+			const [, to, grp] = r.k.split(":");
+			const v = parseV(r.v) ?? {};
+			return { to, grp, from: v.from, at: v.at, ...(v.no ? { declined: v.no } : {}) };
+		})
+		.filter((x) => x.to === account || x.from === account);
+}
+
+/**
+ * The invitations waiting for `me`, newest first: [{ group: {id,name}, from:
+ * {id,name}, at }] — only while the group is there, its inviter still in it,
+ * and `me` neither in it nor removed from it. Expired, declined-and-cooled
+ * and orphaned rows go.
+ */
+export async function listGroupInvites(env, me) {
+	const [lo, hi] = giRange(me.id);
+	const t = now();
+	const since = t - groupInviteTtl(env);
+	const rows = await all(
+		env.DB.prepare(
+			`SELECT g.id, g.name, a.id AS fid, a.name AS fname, json_extract(kv.v, '$.at') AS at
+			 FROM kv JOIN groups g ON g.id = substr(kv.k, ?)
+			 JOIN accounts a ON a.id = json_extract(kv.v, '$.from')
+			 JOIN group_members gm ON gm.grp = g.id AND gm.account = a.id
+			 WHERE kv.k >= ? AND kv.k < ? AND json_extract(kv.v, '$.no') IS NULL AND json_extract(kv.v, '$.at') > ?
+			   AND NOT EXISTS (SELECT 1 FROM group_members x WHERE x.grp = g.id AND x.account = ?)
+			   AND NOT EXISTS (SELECT 1 FROM group_bans b WHERE b.grp = g.id AND b.account = ?)
+			 ORDER BY at DESC LIMIT 50`,
+		).bind(lo.length + 1, lo, hi, since, me.id, me.id),
+	);
+	await env.DB.prepare(
+		`DELETE FROM kv WHERE k >= ? AND k < ? AND (
+		   (json_extract(v, '$.no') IS NULL AND json_extract(v, '$.at') <= ?) OR json_extract(v, '$.no') <= ?
+		   OR NOT EXISTS (SELECT 1 FROM groups g WHERE g.id = substr(kv.k, ?)))`,
+	)
+		.bind(lo, hi, since, t - DECLINE_COOLDOWN_MS, lo.length + 1)
+		.run();
+	return rows.map((r) => ({ group: { id: r.id, name: r.name }, from: { id: r.fid, name: r.fname }, at: r.at }));
+}
+
+/**
+ * POST /api/groups/<id>/invites { to: [account ids] }: a member invites
+ * friends. Per person: "member" (already in: nothing), "pending" (an
+ * invitation to this group waits for them already, from anyone: nothing new,
+ * nothing pushed), else "invited" — kept GROUP_INVITE_TTL_MS and pushed to
+ * their open pages. Quietly "invited" with nothing kept or pushed, as a party
+ * invite is: muted by them, removed from the group by its owner, or they
+ * declined one to this group within DECLINE_COOLDOWN_MS. Anyone not a friend
+ * (a block ends a friendship): 403 for the lot. At most
+ * GROUP_INVITES_PER_HOUR new invitations a sender an hour.
+ */
+export async function inviteToGroup(env, me, id, request) {
+	const { to } = await body(request);
+	if (!Array.isArray(to) || !to.length || to.length > GROUP_INVITES_AT_ONCE || !to.every((x) => typeof x === "string" && x.length <= 64)) {
+		throw new HttpError(400, `to: a list of 1–${GROUP_INVITES_AT_ONCE} account ids`);
+	}
+	const ids = [...new Set(to)].filter((x) => x !== me.id);
+	const g = await env.DB.prepare("SELECT id, name FROM groups WHERE id = ?").bind(id).first();
+	if (!g) throw new HttpError(404, "no such group");
+	if (!(await env.DB.prepare("SELECT 1 FROM group_members WHERE grp = ? AND account = ?").bind(id, me.id).first())) throw new HttpError(403, "you are not in that group");
+	const t = requestNow(env, request);
+	const people = await all(
+		env.DB.prepare(
+			`SELECT a.id,
+			   EXISTS (SELECT 1 FROM friends f WHERE f.state = 'friends' AND ((f.a = ?1 AND f.b = a.id) OR (f.b = ?1 AND f.a = a.id)))
+			     AND NOT EXISTS (SELECT 1 FROM friends f WHERE f.state = 'blocked' AND ((f.a = ?1 AND f.b = a.id) OR (f.b = ?1 AND f.a = a.id))) AS friend,
+			   EXISTS (SELECT 1 FROM group_members m WHERE m.grp = ?2 AND m.account = a.id) AS member,
+			   EXISTS (SELECT 1 FROM group_bans b WHERE b.grp = ?2 AND b.account = a.id) AS banned,
+			   EXISTS (SELECT 1 FROM mutes m WHERE m.account = a.id AND m.muted = ?1) AS muted,
+			   (SELECT v FROM kv WHERE kv.k = 'gi:' || a.id || ':' || ?2) AS inv
+			 FROM accounts a WHERE a.id IN (SELECT value FROM json_each(?3))`,
+		).bind(me.id, id, JSON.stringify(ids)),
+	);
+	if (people.length !== ids.length || people.some((p) => !p.friend && !p.member)) throw new HttpError(403, "you can only invite friends");
+	const results = {};
+	const fresh = [];
+	for (const p of people) {
+		const inv = p.inv ? parseV(p.inv) : null;
+		if (p.member) results[p.id] = "member";
+		else if (inv && !inv.no && t - inv.at < groupInviteTtl(env)) results[p.id] = "pending";
+		else {
+			results[p.id] = "invited";
+			const quiet = p.muted || p.banned || (inv?.no && t - inv.no < DECLINE_COOLDOWN_MS);
+			fresh.push({ id: p.id, quiet });
+		}
+	}
+	if (fresh.length) {
+		const sentKey = `gis:${me.id}`;
+		const sent = (parseV((await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(sentKey).first())?.v) ?? []).filter((x) => typeof x === "number" && t - x < 3_600_000);
+		if (sent.length + fresh.length > GROUP_INVITES_PER_HOUR) {
+			throw new HttpError(429, `at most ${GROUP_INVITES_PER_HOUR} group invitations an hour; ${Math.max(0, GROUP_INVITES_PER_HOUR - sent.length)} left now`);
+		}
+		const keep = fresh.filter((x) => !x.quiet);
+		await env.DB.batch([
+			env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)").bind(sentKey, JSON.stringify([...sent, ...fresh.map(() => t)])),
+			...keep.map((x) => env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)").bind(giKey(x.id, id), JSON.stringify({ from: me.id, at: t }))),
+		]);
+		const msg = { t: "group", group: { id: g.id, name: g.name }, from: { id: me.id, name: me.name }, at: t };
+		await Promise.all(keep.map((x) => push(env, x.id, msg)));
+	}
+	return { results };
+}
+
+/** The invitation to `id` waiting for `me`, or an HttpError saying why there is none. */
+async function invitation(env, me, id) {
+	const row = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(giKey(me.id, id)).first();
+	const inv = row ? parseV(row.v) : null;
+	if (!inv || inv.no) throw new HttpError(404, "no invitation to that group — it may have expired");
+	if (now() - inv.at >= groupInviteTtl(env)) throw new HttpError(410, "that invitation has expired — ask for a new one");
+	return inv;
+}
+
+/** ACCEPT: into the group, as its code would let them (not if removed; both caps). */
+export async function acceptGroupInvite(env, me, id) {
+	const g = await env.DB.prepare("SELECT id, name FROM groups WHERE id = ?").bind(id).first();
+	if (!g) {
+		await env.DB.prepare("DELETE FROM kv WHERE k = ?").bind(giKey(me.id, id)).run();
+		throw new HttpError(404, "that group is gone");
+	}
+	if (await env.DB.prepare("SELECT 1 FROM group_members WHERE grp = ? AND account = ?").bind(id, me.id).first()) {
+		await env.DB.prepare("DELETE FROM kv WHERE k = ?").bind(giKey(me.id, id)).run();
+		return { id: g.id, name: g.name };
+	}
+	const inv = await invitation(env, me, id);
+	// Whoever invited must still be in it: one removed by the owner takes
+	// their invitations along.
+	if (!(await env.DB.prepare("SELECT 1 FROM group_members WHERE grp = ? AND account = ?").bind(id, inv.from).first())) {
+		await env.DB.prepare("DELETE FROM kv WHERE k = ?").bind(giKey(me.id, id)).run();
+		throw new HttpError(410, "whoever invited you has left that group — ask for a new invitation");
+	}
+	const out = await enterGroup(env, me, g);
+	await env.DB.prepare("DELETE FROM kv WHERE k = ?").bind(giKey(me.id, id)).run();
+	return out;
+}
+
+/** DECLINE: remembered, so nobody can invite them to it again for DECLINE_COOLDOWN_MS. */
+export async function declineGroupInvite(env, me, id) {
+	const inv = await invitation(env, me, id).catch(() => null);
+	if (inv) await env.DB.prepare("UPDATE kv SET v = ? WHERE k = ?").bind(JSON.stringify({ ...inv, no: now() }), giKey(me.id, id)).run();
+	return { declined: true };
 }
 
 /**

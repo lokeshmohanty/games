@@ -83,6 +83,11 @@ export async function portalFilter(browser, url, check) {
 		const alone = await grid();
 		check(`${w}: Alone: Connect 4 (bots) in, Undercover (three people) out`, alone.includes("connect4") && !alone.includes("undercover"), alone);
 		await p.locator('.filter-chip[data-chip="solo"]').click();
+		// Duel: two-player games, and bigger ones that play as well with two.
+		await p.locator('.filter-chip[data-chip="duel"]').click();
+		const duel = await grid();
+		check(`${w}: Duel: Connect 4 and Five in a Row (2–4 players) in, Ludo out`, duel.includes("connect4") && duel.includes("lokeshmohanty/five-in-a-row") && !duel.includes("lokeshmohanty/ludo"), duel);
+		await p.locator('.filter-chip[data-chip="duel"]').click();
 		// Back restores
 		await p.locator('.filter-chip[data-chip="strategy"]').click();
 		const before = await grid();

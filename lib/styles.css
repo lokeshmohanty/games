@@ -478,6 +478,48 @@ canvas {
   color: var(--danger);
   border-color: var(--danger);
 }
+/* INVITE FRIENDS (lib/group-board.js inviteSheet): a friend a row, the
+   whole row a 44px tap that ticks its box; SEND below, full width. */
+.group-invite-list {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.group-invite-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.group-invite-row:has(input:checked) {
+  border-color: var(--accent);
+}
+.group-invite-row input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.group-invite-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-invite [data-invite-send] {
+  width: 100%;
+}
+/* The button itself, on a group's page and Leaderboards: a full 44px (the
+   profile's small buttons are 40px). */
+:is(.view-profile, .view-leaderboards) .party-mini[data-invite-friends] {
+  min-height: 44px;
+}
 /* A person's other choices (lib/profile.js moreSheet), one per row. */
 .sheet-actions {
   display: grid;
