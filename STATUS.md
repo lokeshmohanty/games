@@ -16,6 +16,13 @@ separate `TODO.md`.*
 
 ## Now (2026-12-11)
 
+**Installed app blank after the 2026-12-10/11 deploys: fixed (branch
+`pwafix`).** The old worker's prune deleted the new snapshot mid-install, so
+the new worker ran with none (blank offline, Android Chrome). sw.js pins its
+own snapshot while installing and checks it is whole; test-pwa now upgrades
+from origin/main's worker. pwa memory `upgrade-from-previous-release.md`.
+Neon Bid's slider on Android is a separate report, not explained by this.
+
 **Recent Changes: filters, kinds, Today/Yesterday; a "New: …" note on
 changed games in My Games (branch `changes-feed`).** Lokesh, 2026-12-11.
 Details: docs/index.md "Recent Changes" (entry format incl. `kind` and

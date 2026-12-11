@@ -215,6 +215,15 @@ stage.
      A deploy is therefore a new VERSION exactly when the offline copy
      changed, and a forgotten file is no longer possible. This replaces
      `sw-version.mjs` and `check-precache`.
+   - **An installed app meets the next deploy with the previous release's
+     worker**, not this one. The install holds a pin on its own snapshot
+     while it fills it, because the worker in charge prunes every unpinned
+     snapshot on each navigation: before 2026-12-11 opening the app during
+     an install deleted the new snapshot half-built, and the installed app
+     took over with none (blank offline). test-pwa "an installed app
+     upgrades from the release before" installs origin/main's `sw.js` (on
+     main, the commit before), deploys this build over it mid-install, and
+     asserts the new snapshot is whole and opens offline.
 
 Sizes:
 
