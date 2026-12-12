@@ -724,6 +724,16 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 	// 2026-12-12): the first marks the plate, a tap on another moves the
 	// mark, and a second tap on the marked plate probes it.
 	const marked = (i) => settled(() => debug(F), (v) => v.mark === i, 2000).then((v) => v.mark === i);
+	/** For a failure's detail: what is under page point (x, y) in the frame, and the field's state. */
+	const under = async (x, y) => {
+		const fr = await page.locator("iframe.game-frame").first().boundingBox();
+		const at = await F.evaluate(([x, y]) => {
+			const n = document.elementFromPoint(x, y);
+			return n ? `${n.tagName}.${String(n.className).slice(0, 30)}${n.dataset?.i ? `#${n.dataset.i}` : ""}` : null;
+		}, [x - (fr?.x ?? 0), y - (fr?.y ?? 0)]);
+		const v = await debug(F);
+		return { at, phase: v.phase, mode: v.mode, mark: v.mark, cs: v.cs, locked: v.board?.lockedMs, done: v.board?.done, out: v.board?.out };
+	};
 	const twice = async (i) => {
 		const q = await plate(i);
 		await f.tap(q.x, q.y);
@@ -735,7 +745,7 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 	let p = await plate(g.safe[0]);
 	await f.tap(p.x, p.y);
 	let d = await debug(F);
-	check("a first tap on a shut plate marks it and probes nothing", (await marked(g.safe[0])) && d.board.open[g.safe[0]] !== "1", { mark: d.mark, cell: g.safe[0] });
+	check("a first tap on a shut plate marks it and probes nothing", (await marked(g.safe[0])) && d.board.open[g.safe[0]] !== "1", { cell: g.safe[0], open: (await debug(F)).board.open[g.safe[0]], ...(await under(p.x, p.y)) });
 	check("…the marked plate shows it (ringed)", await F.evaluate((i) => document.querySelector(`.c[data-i="${i}"]`).classList.contains("mark"), g.safe[0]));
 	const other = g.safe[1] ?? g.mines[0];
 	p = await plate(other);
@@ -753,13 +763,13 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 	const charges = [...new Set((await around()).flatMap((a) => a.untagged))];
 	p = await plate(charges[0]);
 	await f.hold([p.x, p.y], 650);
-	check("a hold on a shut plate: tagged at once", await at(charges[0], "tags"), { cell: charges[0] });
+	check("a hold on a shut plate: tagged at once", await at(charges[0], "tags"), { cell: charges[0], ...(await under(p.x, p.y)) });
 	p = await plate(charges[1]);
 	await page.mouse.click(p.x, p.y, { button: "right" });
 	check("a right click on a shut plate: tagged at once", await at(charges[1], "tags"), { cell: charges[1] });
 	const mode = await spot(F, ".df-mode");
 	await f.tap(mode.x, mode.y);
-	check("the PROBE / TAG switch tapped: TAG", (await settled(() => debug(F), (v) => v.mode === "tag")).mode === "tag");
+	check("the PROBE / TAG switch tapped: TAG", (await settled(() => debug(F), (v) => v.mode === "tag")).mode === "tag", await under(mode.x, mode.y));
 	p = await plate(charges[2]);
 	await f.tap(p.x, p.y);
 	check("…then a first tap marks a shut plate, tagging nothing", (await marked(charges[2])) && (await debug(F)).board.tags[charges[2]] !== "1");
