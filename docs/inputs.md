@@ -142,6 +142,42 @@ does not have yet is skipped, and the skip says so.
 | | Zoom buttons | test-taps (mouse) |
 | Keyboard | Arrows, Enter, +/−, 0 | test-bots (dispatched Enter) |
 
+### Stack Up
+
+Every check runs in all engines. Each one checks that the board after is the
+rules' slide that way, plus the one new chip.
+
+| Action | Method | Check |
+|---|---|---|
+| Slide the stacks | Swipe across the board | inputs |
+| | Tap near an edge (they slide toward it) | inputs |
+| | Arrows | inputs |
+| | WASD | inputs |
+| Setup | Option buttons, NEW RACE / TODAY'S RACE | inputs (NEW RACE); test-taps (click) |
+
+### Defuse
+
+The checks play a Large field, the size that is panned and zoomed. They run
+in all engines except where marked. Plates under 44px take two taps (Lokesh,
+2026-12-12): the first marks the plate (lifted and ringed), a tap on another
+plate moves the mark, and a second tap on the marked plate acts. At 44px or
+more one tap acts. Holds, right clicks and the keys act at once.
+
+| Action | Method | Check |
+|---|---|---|
+| Probe | Tap a shut plate twice (under 44px) | inputs: the first marks and probes nothing, another tap moves the mark, the second probes |
+| | Tap a shut plate once (44px or more) | inputs (zoomed in with +) |
+| Tag | Hold a shut plate | inputs |
+| | Right click | inputs |
+| | Tap PROBE / TAG, then tap a plate (twice under 44px) | inputs (the switch both ways; the first tap only marks) |
+| Open round a number | Tap a number whose charges are all tagged (twice under 44px) | inputs |
+| Keyboard | Arrows move the cursor; Enter probes; F / T tags (or opens round a number); M switches; + / − / 0 zoom | inputs (arrows, Enter, T, M, +, 0) |
+| Look around | One-finger pan | inputs: it pans, and probes and tags nothing |
+| | Pinch | inputs (Chrome only: Playwright has no multi-touch in WebKit or Firefox) |
+| | − / + buttons | inputs |
+| | Ctrl + wheel | inputs (not WebKit: Playwright has no wheel in mobile WebKit) |
+| Setup | Size, what a hit costs, TODAY'S FIELD / NEW FIELD | inputs (Large, NEW FIELD); test-taps (click) |
+
 ### Bubble Rush
 
 | Action | Method | Check |

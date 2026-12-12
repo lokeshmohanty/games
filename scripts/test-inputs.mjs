@@ -628,6 +628,255 @@ await community("five-in-a-row", "inputs: Five in a Row, a tap and a held stone"
 	}
 });
 
+// Stack Up: a swipe across the board, a tap near an edge (the stacks slide
+// toward it), and the keys (arrows, WASD). Each is checked to slide the
+// board the way it should: the board after is the rules' slide that way plus
+// the one new chip.
+await community("stack-up", "inputs: Stack Up, a swipe, a tap by an edge, arrows and WASD", async (page) => {
+	const F = await solo(page, C("stack-up"), 2);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const go = await spot(F, "button:has-text('NEW RACE')");
+	await f.tap(go.x, go.y);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.phase === "play" && !!d.board;
+	});
+	/** The ways the stacks can slide now, and what each gives (the rules' own slide). */
+	const slides = () =>
+		F.evaluate(() => {
+			const d = window.__game.handle.debug();
+			const R = window.stackUpRules;
+			return { moves: d.moves, by: Object.fromEntries(R.DIRS.map((dir) => [dir, R.slide(d.board, d.size, dir)]).filter(([, s]) => s.moved).map(([dir, s]) => [dir, s.board])) };
+		});
+	const KEYS = { left: ["ArrowLeft", "a"], right: ["ArrowRight", "d"], up: ["ArrowUp", "w"], down: ["ArrowDown", "s"] };
+	const ways = ["swiped", "tapped by its edge", "an arrow key", "a WASD key"];
+	for (const [k, how] of ways.entries()) {
+		const now = await slides();
+		const dirs = Object.keys(now.by);
+		const dir = dirs[k % dirs.length];
+		const { box } = await stillSpot(F, ".st-board");
+		const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+		const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
+		if (how === "swiped") await f.drag([cx - dx * 50, cy - dy * 50], [cx + dx * 70, cy + dy * 70], { steps: 8, ms: 16 });
+		else if (how === "tapped by its edge") await f.tap(cx + dx * (box.width / 2 - 16), cy + dy * (box.height / 2 - 16));
+		else {
+			await F.locator(".st-board").focus();
+			await page.keyboard.press(KEYS[dir][how === "an arrow key" ? 0 : 1]);
+		}
+		const d = await settled(() => debug(F), (v) => v.moves > now.moves);
+		const want = now.by[dir];
+		const changed = d.board.map((h, i) => (h !== want[i] ? i : -1)).filter((i) => i >= 0);
+		check(`${how} ${dir}: the stacks slide ${dir} (and one chip lands)`, d.moves === now.moves + 1 && changed.length === 1 && want[changed[0]] === 0, { dir, moves: [now.moves, d.moves], changed });
+	}
+});
+
+// Defuse, on a Large field (the one panned and zoomed): plates under 44px
+// take two taps (the first marks, a tap elsewhere moves the mark, the second
+// probes), and one tap once zoomed to 44px; a plate held (tagged),
+// right-clicked (tagged), tapped twice in TAG mode (tagged); a number tapped
+// with its charges tagged (opened round); the keys; a one-finger pan, a
+// pinch, the − / + buttons and ctrl + the wheel. The plates are picked from
+// the field itself (the check knows where the charges are).
+await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold, right click, TAG), a number opened round, keys, pan, pinch and zoom", async (page) => {
+	const F = await solo(page, C("defuse"), 2);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const large = await spot(F, '.df-setup button[data-size="large"]');
+	await f.tap(large.x, large.y);
+	await until(F, () => window.__game.handle.debug().size === "large");
+	const go = await spot(F, ".df-setup button[data-start='new']");
+	await f.tap(go.x, go.y);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.phase === "play" && !!d.board;
+	});
+	/**
+	 * The plates round an open number with shut neighbours, nearest the view's
+	 * middle: `n` the number, `mines` its charges, `safe` its shut safe ones.
+	 */
+	const around = () =>
+		F.evaluate(() => {
+			const d = window.__game.handle.debug();
+			const f = window.defuseRules.fieldFrom(d.field);
+			const s = document.querySelector(".df-scroll").getBoundingClientRect();
+			const mid = (i) => {
+				const b = document.querySelector(`.c[data-i="${i}"]`).getBoundingClientRect();
+				return Math.hypot(b.left + b.width / 2 - (s.left + s.width / 2), b.top + b.height / 2 - (s.top + s.height / 2));
+			};
+			const out = [];
+			for (let i = 0; i < f.N; i++) {
+				if (d.board.open[i] !== "1" || !f.counts[i]) continue;
+				const shut = f.nb[i].filter((k) => d.board.open[k] !== "1" && d.board.blown[k] !== "1");
+				const mines = shut.filter((k) => f.mines[k]);
+				const safe = shut.filter((k) => !f.mines[k]);
+				if (safe.length && mines.length) out.push({ n: i, mines, safe, untagged: mines.filter((k) => d.board.tags[k] !== "1"), far: mid(i) });
+			}
+			return out.sort((a, b) => a.far - b.far);
+		});
+	const plate = async (i) => {
+		await F.evaluate((i) => document.querySelector(`.c[data-i="${i}"]`).scrollIntoView({ block: "center", inline: "center" }), i);
+		return stillSpot(F, `.c[data-i="${i}"]`);
+	};
+	const at = (i, what) => settled(() => debug(F), (v) => v.board[what][i] === "1", 3000).then((v) => v.board[what][i] === "1");
+
+	// Plates under 44px (Large fits at 32px) take two taps (Lokesh,
+	// 2026-12-12): the first marks the plate, a tap on another moves the
+	// mark, and a second tap on the marked plate probes it.
+	const marked = (i) => settled(() => debug(F), (v) => v.mark === i, 2000).then((v) => v.mark === i);
+	/** For a failure's detail: what is under page point (x, y) in the frame, and the field's state. */
+	const under = async (x, y) => {
+		const fr = await page.locator("iframe.game-frame").first().boundingBox();
+		const at = await F.evaluate(([x, y]) => {
+			const n = document.elementFromPoint(x, y);
+			return n ? `${n.tagName}.${String(n.className).slice(0, 30)}${n.dataset?.i ? `#${n.dataset.i}` : ""}` : null;
+		}, [x - (fr?.x ?? 0), y - (fr?.y ?? 0)]);
+		const v = await debug(F);
+		return { at, phase: v.phase, mode: v.mode, mark: v.mark, cs: v.cs, locked: v.board?.lockedMs, done: v.board?.done, out: v.board?.out };
+	};
+	const twice = async (i) => {
+		const q = await plate(i);
+		await f.tap(q.x, q.y);
+		await marked(i);
+		await f.tap(q.x, q.y);
+	};
+	let [g] = await around();
+	check("Large fits at under 44px plates: two taps", (await debug(F)).twoTap === true, { cs: (await debug(F)).cs });
+	let p = await plate(g.safe[0]);
+	await f.tap(p.x, p.y);
+	let d = await debug(F);
+	check("a first tap on a shut plate marks it and probes nothing", (await marked(g.safe[0])) && d.board.open[g.safe[0]] !== "1", { cell: g.safe[0], open: (await debug(F)).board.open[g.safe[0]], ...(await under(p.x, p.y)) });
+	check("…the marked plate shows it (ringed)", await F.evaluate((i) => document.querySelector(`.c[data-i="${i}"]`).classList.contains("mark"), g.safe[0]));
+	const other = g.safe[1] ?? g.mines[0];
+	p = await plate(other);
+	await f.tap(p.x, p.y);
+	d = await debug(F);
+	check("…a tap on another plate moves the mark there", (await marked(other)) && d.board.open[g.safe[0]] !== "1" && d.board.open[other] !== "1", { mark: d.mark, other });
+	p = await plate(g.safe[0]);
+	await f.tap(p.x, p.y);
+	await marked(g.safe[0]);
+	await f.tap(p.x, p.y);
+	check("…a second tap on the marked plate probes it (it opens)", await at(g.safe[0], "open"), { cell: g.safe[0] });
+	check("…and the mark is gone", (await settled(() => debug(F), (v) => v.mark === -1, 2000)).mark === -1);
+
+	// Three ways to tag a charge: a hold, a right click, two taps in TAG mode.
+	const charges = [...new Set((await around()).flatMap((a) => a.untagged))];
+	p = await plate(charges[0]);
+	await f.hold([p.x, p.y], 650);
+	check("a hold on a shut plate: tagged at once", await at(charges[0], "tags"), { cell: charges[0], ...(await under(p.x, p.y)) });
+	p = await plate(charges[1]);
+	await page.mouse.click(p.x, p.y, { button: "right" });
+	check("a right click on a shut plate: tagged at once", await at(charges[1], "tags"), { cell: charges[1] });
+	const mode = await spot(F, ".df-mode");
+	await f.tap(mode.x, mode.y);
+	check("the PROBE / TAG switch tapped: TAG", (await settled(() => debug(F), (v) => v.mode === "tag")).mode === "tag", await under(mode.x, mode.y));
+	p = await plate(charges[2]);
+	await f.tap(p.x, p.y);
+	check("…then a first tap marks a shut plate, tagging nothing", (await marked(charges[2])) && (await debug(F)).board.tags[charges[2]] !== "1");
+	await f.tap(p.x, p.y);
+	check("…and a second tags it, not probed", await at(charges[2], "tags"), { cell: charges[2], open: (await debug(F)).board.open[charges[2]] });
+	const back = await spot(F, ".df-mode");
+	await f.tap(back.x, back.y);
+	check("…and the switch tapped again: PROBE", (await settled(() => debug(F), (v) => v.mode === "probe")).mode === "probe");
+
+	// A number with all its charges tagged, tapped (twice): the plates round it open.
+	g = (await around())[0];
+	for (const k of g.untagged) {
+		p = await plate(k);
+		await f.hold([p.x, p.y], 650);
+		await at(k, "tags");
+	}
+	await twice(g.n);
+	const round = await settled(() => debug(F), (v) => g.safe.every((k) => v.board.open[k] === "1"), 3000);
+	check(`a number tapped twice with its ${g.mines.length} charge(s) tagged: the ${g.safe.length} plate(s) round it open`, g.safe.every((k) => round.board.open[k] === "1"), { n: g.n, safe: g.safe });
+
+	// The keys: arrows move the cursor, Enter probes, T tags, M switches, + zooms.
+	g = (await around())[0];
+	const walk = async (to) => {
+		const d = await debug(F);
+		const cols = d.field.cols;
+		const [r0, c0, r1, c1] = [Math.floor(d.cur / cols), d.cur % cols, Math.floor(to / cols), to % cols];
+		for (let k = 0; k < Math.abs(r1 - r0); k++) await page.keyboard.press(r1 > r0 ? "ArrowDown" : "ArrowUp");
+		for (let k = 0; k < Math.abs(c1 - c0); k++) await page.keyboard.press(c1 > c0 ? "ArrowRight" : "ArrowLeft");
+		return (await settled(() => debug(F), (v) => v.cur === to, 2000)).cur === to;
+	};
+	check("the arrow keys move the cursor to a plate", await walk(g.safe[0]), { to: g.safe[0], cur: (await debug(F)).cur });
+	await page.keyboard.press("Enter");
+	check("…Enter probes it", await at(g.safe[0], "open"));
+	const charge = g.untagged[0] ?? (await around()).flatMap((a) => a.untagged)[0];
+	await walk(charge);
+	await page.keyboard.press("t");
+	check("…T tags a charge", await at(charge, "tags"), { cell: charge });
+	await page.keyboard.press("m");
+	check("…M switches to TAG", (await settled(() => debug(F), (v) => v.mode === "tag")).mode === "tag");
+	await page.keyboard.press("m");
+	await settled(() => debug(F), (v) => v.mode === "probe");
+	let cs = (await debug(F)).cs;
+	await page.keyboard.press("+");
+	check("…+ zooms in", (await settled(() => debug(F), (v) => v.cs > cs)).cs > cs, { before: cs });
+	await page.keyboard.press("0");
+	check("…0 fits the field again", (await settled(() => debug(F), (v) => v.cs <= cs)).cs <= cs);
+
+	// A one-finger drag pans the field and probes nothing.
+	const scroll = () => F.evaluate(() => { const s = document.querySelector(".df-scroll"); return { x: s.scrollLeft, y: s.scrollTop, mx: s.scrollWidth - s.clientWidth, my: s.scrollHeight - s.clientHeight }; });
+	await F.evaluate(() => { const s = document.querySelector(".df-scroll"); s.scrollTo((s.scrollWidth - s.clientWidth) / 2, (s.scrollHeight - s.clientHeight) / 2); });
+	const s0 = await scroll();
+	const before = (await debug(F)).board;
+	const { box } = await spot(F, ".df-scroll");
+	const [mx, my] = [box.x + box.width / 2, box.y + box.height / 2];
+	await f.drag([mx + 50, my + 60], [mx - 30, my - 40], { steps: 10, ms: 16 });
+	const s1 = await scroll();
+	const after = (await debug(F)).board;
+	check("a one-finger drag on the field pans it", s0.mx > 0 && s0.my > 0 && s1.x > s0.x + 30 && s1.y > s0.y + 40, { s0, s1 });
+	check("…and probes and tags nothing", after.open === before.open && after.tags === before.tags);
+
+	// A pinch zooms (two fingers: Chrome's CDP touch only).
+	if (!engineSkip(["webkit", "firefox"], "defuse: a two-finger pinch", "Playwright has no multi-touch outside Chromium (CDP); the − / + buttons and ctrl+wheel stand in")) {
+		cs = (await debug(F)).cs;
+		const cdp = await page.context().newCDPSession(page);
+		const two = (type, d) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: mx - d, y: my, id: 1, radiusX: 11, radiusY: 13 }, { x: mx + d, y: my, id: 2, radiusX: 11, radiusY: 13 }] });
+		await two("touchStart", 40);
+		for (let d = 44; d <= 120; d += 8) (await two("touchMove", d), await sleep(16));
+		await two("touchEnd");
+		f.dragEnd = Date.now();
+		check("two fingers spread on the field: it zooms in", (await settled(() => debug(F), (v) => v.cs > cs, 3000)).cs > cs, { before: cs, after: (await debug(F)).cs });
+	}
+
+	// The − / + buttons.
+	cs = (await debug(F)).cs;
+	const minus = await spot(F, ".df-zoom button:first-child");
+	await f.tap(minus.x, minus.y);
+	const smaller = (await settled(() => debug(F), (v) => v.cs < cs)).cs;
+	check("− tapped: zoomed out", smaller < cs, { before: cs, after: smaller });
+	const plus = await spot(F, ".df-zoom button:last-child");
+	await f.tap(plus.x, plus.y);
+	check("+ tapped: zoomed in", (await settled(() => debug(F), (v) => v.cs > smaller)).cs > smaller, { before: smaller });
+	// Zoomed in to 44px plates or more, one tap probes again.
+	for (let k = 0; k < 6 && (await debug(F)).twoTap; k++) {
+		const z = await spot(F, ".df-zoom button:last-child");
+		await f.tap(z.x, z.y);
+		await sleep(150);
+	}
+	g = (await around())[0];
+	check("zoomed in to 44px plates or more: one tap is enough again", (await debug(F)).twoTap === false, { cs: (await debug(F)).cs });
+	p = await plate(g.safe[0]);
+	await f.tap(p.x, p.y);
+	check("…a single tap on a shut plate probes it", await at(g.safe[0], "open"), { cell: g.safe[0], cs: (await debug(F)).cs });
+
+	// Ctrl and the wheel (a desktop's pinch): zooms out, and a plain wheel does not zoom.
+	if (engineSkip(["webkit"], "defuse: ctrl + the wheel", "Playwright: \"Mouse wheel is not supported in mobile WebKit\" (an iPhone has no wheel)")) return;
+	cs = (await debug(F)).cs;
+	await page.mouse.move(mx, my);
+	await page.mouse.wheel(0, 120);
+	await sleep(300);
+	const plain = (await debug(F)).cs;
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, 60);
+	await page.keyboard.up("Control");
+	const wheeled = (await settled(() => debug(F), (v) => v.cs < cs)).cs;
+	check("ctrl + the wheel: zooms; the wheel alone does not", plain === cs && wheeled < cs, { before: cs, plain, wheeled });
+});
+
 // The card games share one drag layer (card-games shared/): a card dragged
 // onto the table plays it, and a press that does not move is the tap. The
 // steps that are not the action under test (bids, the trump) are pressed in

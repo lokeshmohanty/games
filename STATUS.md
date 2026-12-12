@@ -14,6 +14,19 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-12)
+
+**Stack Up and Defuse joined (web-games #20, #21, #22; pin ca00e0e).** Two
+races, each alone or against friends and bots on the same seed/field.
+Lokesh's calls on the phone floors (test-taps): Defuse's plates under 44px
+take two taps (the first marks, the second acts); Stack Up's end steps the
+board aside when its numbers would read under 12px. test-taps' audits take
+`scrolled` (phoneFloors: a panned scroll box's clipped targets are not
+measured). **Needs a Worker deploy** (Lokesh: `just deploy-worker`) so the
+Worker knows `lokeshmohanty/stack-up` and `lokeshmohanty/defuse`
+(worker/api/games.js): until then their head-to-head isn't kept.
+Real-phone feel of the two-tap and the hold: VERIFY.
+
 ## Now (2026-12-11)
 
 **Every input method has a test; Neon Bid's ruler; WebKit and Firefox

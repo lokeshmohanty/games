@@ -91,7 +91,9 @@ export async function portalFilter(browser, url, check) {
 		// Back restores
 		await p.locator('.filter-chip[data-chip="strategy"]').click();
 		const before = await grid();
-		await p.locator(".games-grid .game-card .card-open").first().click();
+		// The first card on show: a chip hides the others in place, and New Games
+		// (newest first) can lead with one it hides (Defuse under Strategy, 2026-12-12).
+		await p.locator(".games-grid .game-card .card-open:visible").first().click();
 		await p.waitForFunction(() => /game=/.test(location.search), null, { timeout: 15000 });
 		await p.goBack();
 		await p.locator(".filter-chip").first().waitFor();
