@@ -332,7 +332,8 @@ const grid = await page.evaluate(() => {
 	};
 });
 // All Games' first section, New Games, is three compact cards across on a phone (2026-12-08).
-check("New Games on a phone: three across, every card whole", grid.rowWhole === Math.min(3, grid.rowCount) && grid.rowCols === Math.min(3, grid.rowCount) && !grid.rowPeeks, JSON.stringify(grid));
+// A week with more than three new games wraps onto a second row (four on 2026-12-12).
+check("New Games on a phone: three across, every card whole", grid.rowWhole === grid.rowCount && grid.rowCols === Math.min(3, grid.rowCount) && !grid.rowPeeks, JSON.stringify(grid));
 check("four cards fit on screen without scrolling", grid.visible >= 4, `${grid.visible} visible, the first row starts at ${grid.gridTop}px`);
 check("the header does not eat the screen", grid.gridTop < 400, `${grid.gridTop}px above the first game`);
 check("no description on a card (it is on the game's table, 2026-12-07)", grid.noBlurb, "a card still renders its description");
@@ -654,6 +655,53 @@ console.log("\npwa: every game offline in single player");
 			if (!d) return null;
 			await G.evaluate((key) => dispatchEvent(new KeyboardEvent("keydown", { key })), String(d.solution[d.selected]));
 			return until(G, (d) => Object.values(d.progress).some((right) => right > 0)); // the host counted it
+		},
+		"lokeshmohanty/stack-up": async (G) => {
+			// NEW RACE, then a swipe (its key) the way the stacks can slide: the host counts the move.
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^NEW RACE$/);
+				return d.phase === "play" && d.board;
+			});
+			if (!d) return null;
+			const self = await G.evaluate(() => window.arcade.party.self);
+			await G.evaluate(() => {
+				const d = window.__game.handle.debug();
+				const dir = window.stackUpRules.DIRS.find((dir) => window.stackUpRules.slide(d.board, d.size, dir).moved);
+				dispatchEvent(new KeyboardEvent("keydown", { key: { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" }[dir] }));
+			});
+			return until(G, (d) => (d.progress[self]?.moves ?? 0) > 0);
+		},
+		"lokeshmohanty/defuse": async (G) => {
+			// NEW FIELD, then a tap on a panel the solver proves safe: the host counts it cleared.
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^NEW FIELD$/);
+				return d.phase === "play" && d.board;
+			});
+			if (!d) return null;
+			const self = await G.evaluate(() => window.arcade.party.self);
+			const was = d.progress[self] ?? 0;
+			await G.evaluate(() => {
+				const d = window.__game.handle.debug();
+				const R = window.defuseRules;
+				const f = R.fieldFrom(d.field);
+				const open = [...d.board.open].map(Number);
+				const known = [...d.board.tags].map(Number);
+				// As the game's bot: charges proven first, until a safe panel is.
+				let r = R.deduce(f, open, known);
+				while (!r.safe.length && r.mines.length) {
+					for (const k of r.mines) known[k] = 1;
+					r = R.deduce(f, open, known);
+				}
+				const i = r.safe[0];
+				const c = document.querySelector(`.c[data-i="${i}"]`);
+				const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
+				// Twice on plates under 44px: the first tap marks, the second probes.
+				for (let t = 0; t < (d.twoTap ? 2 : 1); t++) {
+					c.dispatchEvent(new PointerEvent("pointerdown", at));
+					c.dispatchEvent(new PointerEvent("pointerup", at));
+				}
+			});
+			return until(G, (d) => (d.progress[self] ?? 0) > was);
 		},
 	};
 	const driver = (id) => PLAY[id] ?? (id.startsWith("tic-tac-toe-") ? ticTacToe : null);

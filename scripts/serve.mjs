@@ -238,15 +238,19 @@ export async function passTable(page, timeout = 30_000) {
  *     **covered** (what is under its centre is something else) — unless it
  *     is inside `under`, a selector for what a step covers on purpose (a
  *     game's end overlay over its board); those are counted in `covered`.
+ *   - `scrolled` — a selector for a scroll box whose content pans (Defuse's
+ *     Large field): a target inside it that its visible box clips, even in
+ *     part, is not measured (it is a tap once panned to, not now); those
+ *     are counted in `scrolledOut`.
  *   - `exempt: [{ sel, tap?, text?, upTo?, why }]` — inside `sel`, on a
  *     window at most `upTo` px wide (any, without it), that floor instead.
  *     One that let an element through which the usual floor would not is
  *     listed in `allowed` (`[sel, why]`), so an exemption is a reason
  *     someone can read, not a hole.
  */
-export function phoneFloors(page, roots, { hit = false, exempt = [], band = 0, under = null } = {}) {
+export function phoneFloors(page, roots, { hit = false, exempt = [], band = 0, under = null, scrolled = null } = {}) {
 	return page.evaluate(
-		([roots, hit, exempt, band, under]) => {
+		([roots, hit, exempt, band, under, scrolled]) => {
 			const shown = (n) => {
 				if (!n.getClientRects().length) return false;
 				for (let e = n; e; e = e.parentElement) {
@@ -302,8 +306,17 @@ export function phoneFloors(page, roots, { hit = false, exempt = [], band = 0, u
 			const short = [];
 			let measured = 0;
 			let covered = 0;
+			let scrolledOut = 0;
 			for (const n of taps) {
 				const r = n.getBoundingClientRect();
+				const box = scrolled && n.closest(scrolled);
+				if (box && box !== n) {
+					const v = box.getBoundingClientRect();
+					if (r.left < v.left + box.clientLeft - 0.5 || r.top < v.top + box.clientTop - 0.5 || r.right > v.left + box.clientLeft + box.clientWidth + 0.5 || r.bottom > v.top + box.clientTop + box.clientHeight + 0.5) {
+						scrolledOut++;
+						continue;
+					}
+				}
 				const cx = r.left + r.width / 2;
 				const cy = r.top + r.height / 2;
 				const on = (x, y) => {
@@ -340,12 +353,13 @@ export function phoneFloors(page, roots, { hit = false, exempt = [], band = 0, u
 			return {
 				measured: { taps: measured, text: texts.length },
 				covered,
+				...(scrolled ? { scrolledOut } : {}),
 				text: text(),
 				taps: short,
 				allowed: [...allowed].map(([why, sel]) => [sel, why]),
 			};
 		},
-		[roots, hit, exempt, band, under],
+		[roots, hit, exempt, band, under, scrolled],
 	);
 }
 

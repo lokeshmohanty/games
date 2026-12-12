@@ -56,6 +56,14 @@ const EXEMPT = {
 		{ sel: ".su-notes", text: 11, upTo: 374, why: "pencil notes are a 3 x 3 grid inside one cell: a third of a 36px cell holds an 11px digit (12px from 390); the digits placed are 21px" },
 	],
 	"bubble-rush": [],
+	"stack-up": [],
+	defuse: [
+		{
+			sel: ".c",
+			tap: 32,
+			why: "a field of plates: Small fits 9 across at 39px on a 390px phone (35px on 354), Large and the end's look back at 32px. Under 44px a plate takes two taps (the first marks it, lifted and ringed, a tap elsewhere moves the mark), so a miss costs a second tap, never a hit; Large zooms to 64px (Lokesh, 2026-12-12)",
+		},
+	],
 	"draw-guess": [],
 	"five-in-a-row": [],
 	"snakes-and-ladders": [],
@@ -182,12 +190,12 @@ async function friendsSetup(page, id, { min }) {
  * 2026-11-23, as Ludo). CHANGE opens the choices, all above the tucked card;
  * a pick, then DONE, and the line says so.
  */
-async function nextGameLine(page, G, id, { line, change, picks, says, min, pick, after }) {
+async function nextGameLine(page, G, id, { line, change, picks, says, min, pick, after, scrolled = null }) {
 	await page.locator(".managed-over button", { hasText: "SEE THE BOARD" }).first().click({ timeout: TIMEOUT });
 	await until(G, (sel) => !!document.querySelector(`${sel}:not([hidden])`), line);
 	const text = () => G.evaluate((sel) => document.querySelector(sel).textContent, line);
 	check(`${id} · the end: the next game is this one's (${says.slice(11)}), with CHANGE`, (await text()).startsWith(says), await text());
-	await audit(page, G, id, "the end, the next game line", { min: 1 });
+	await audit(page, G, id, "the end, the next game line", { min: 1, scrolled });
 	await press(G, change);
 	await until(G, (sel) => !!document.querySelector(sel), picks);
 	const aboveCard = async () => {
@@ -196,7 +204,7 @@ async function nextGameLine(page, G, id, { line, change, picks, says, min, pick,
 		const bottom = await G.evaluate((sel) => Math.max(...[...document.querySelectorAll(`${sel} button`)].map((b) => b.getBoundingClientRect().bottom)), line);
 		return card && frame && frame.y + bottom <= card.y ? null : { cardTop: card?.y, controlsBottom: frame && frame.y + bottom };
 	};
-	await audit(page, G, id, "choosing the next game", { min, extra: aboveCard });
+	await audit(page, G, id, "choosing the next game", { min, scrolled, extra: aboveCard });
 	await press(G, pick);
 	await press(G, change);
 	await until(G, (sel) => !document.querySelector(sel), picks);
@@ -247,11 +255,12 @@ function canvasText(F, ms = 600) {
  * `min`: the fewest live targets for this to be the step meant (0 only where
  * the frame has none: a canvas field, the shell's end card). `under`: what
  * this step covers on purpose (an end overlay over the board); any other
- * covered target fails. `canvas`: canvas text too. `fit: [sel, n]`: the n
+ * covered target fails. `scrolled`: a scroll box whose content pans; a target it
+ * clips is not measured (phoneFloors). `canvas`: canvas text too. `fit: [sel, n]`: the n
  * elements matching sel all on screen, below the band. `extra(w, h)`:
  * anything else, as phoneSizes'.
  */
-async function audit(page, F, game, step, { canvas = false, min, under = null, fit = null, extra = null } = {}) {
+async function audit(page, F, game, step, { canvas = false, min, under = null, scrolled = null, fit = null, extra = null } = {}) {
 	if (min == null) throw new Error(`${game} · ${step}: say how many targets it has (min)`);
 	const allowed = await phoneSizes(page, F, `${game} · ${step}`, check, {
 		timeout: TIMEOUT,
@@ -259,6 +268,7 @@ async function audit(page, F, game, step, { canvas = false, min, under = null, f
 		exempt: EXEMPT[game] ?? [],
 		band: BAND,
 		under,
+		scrolled,
 		min,
 		extra: async (w, h) => {
 			if (SHOTS) await page.screenshot({ path: join(SHOTS, `${game}-${w}x${h}-${step.replace(/\W+/g, "-")}.png`) });
@@ -438,6 +448,105 @@ const GAMES = {
 		await until(G, () => window.__game.handle.debug().phase === "over");
 		// The end: the frame's overlay over the board (the shell's end card has PLAY AGAIN).
 		await audit(page, G, "sudoku", "solved", { min: 0, under: ".su-grid, .su-pad" });
+	},
+
+	/**
+	 * The host's setup the first time (UNTIL STUCK picked), the race, swiped
+	 * at random until this board is stuck (the bots then hurry to the end),
+	 * the end and its next-game line.
+	 */
+	async "stack-up"(page) {
+		const G = await solo(page, "stack-up", 2);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "stack-up", "set up the race", { min: 12 });
+		await press(G, '.st-opt button[data-value="stuck"]');
+		await until(G, () => window.__game.handle.debug().length === "stuck");
+		await press(G, ".st-go .neon-btn:not(.neon-btn--accent)");
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && !!d.board;
+		});
+		await readyToClick(page);
+		await audit(page, G, "stack-up", "the race", { min: 0, fit: [".st-board", 1] });
+		// The keys, at random: a 4 x 4 board fills up in a few hundred swipes.
+		await G.evaluate(async () => {
+			const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+			for (let k = 0; k < 3000 && !window.__game.handle.debug().stuck; k++) {
+				dispatchEvent(new KeyboardEvent("keydown", { key: keys[Math.floor(Math.random() * 4)] }));
+				if (k % 20 === 19) await new Promise((r) => setTimeout(r, 0));
+			}
+		});
+		check("stack-up · swiped until stuck", (await debug(G)).stuck === true);
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		// The end steps the board aside where its numbers would read under 12px
+		// (Lokesh, 2026-12-12: 8px at 354x696); the standings stay.
+		const endBoard = async (w, h) => {
+			const e = await G.evaluate(() => {
+				const b = document.querySelector(".st-board");
+				const shown = !!b && !b.hidden && b.getClientRects().length > 0;
+				const sizes = shown ? [...b.querySelectorAll(".st-face span")].map((n) => parseFloat(getComputedStyle(n).fontSize)) : [];
+				const end = document.querySelector(".st-end");
+				return { shown, least: sizes.length ? Math.min(...sizes) : null, standings: !!end && !end.hidden && end.getClientRects().length > 0 };
+			});
+			endBoards.push(`${w}x${h}: ${e.shown ? `board shown, numbers ${e.least}px` : "board stepped aside"}`);
+			return (e.shown && !(e.least >= 12)) || !e.standings ? e : null;
+		};
+		const endBoards = [];
+		await audit(page, G, "stack-up", "the end", { min: 0, under: ".st-board", extra: endBoard });
+		check("stack-up · the end at 354x696 and 390x844: the board's numbers 12px or the board stepped aside, the standings on show", endBoards.length === 2, endBoards);
+		console.log(`    (${endBoards.join("; ")})`);
+		await nextGameLine(page, G, "stack-up", { line: ".st-next", change: ".st-next-change", picks: ".st-next .st-opt", says: "Next game: 4 × 4 · until stuck · ", min: 13, pick: '.st-next button[data-value="11"]', after: "Next game: 4 × 4 · until stuck · " });
+	},
+
+	/**
+	 * The host's setup the first time, a Small field, cleared plate by plate
+	 * (the solver's safe ones, as a finger's pointer events), the end and its
+	 * next-game line (Large picked); PLAY AGAIN on a Large field, zoomed.
+	 */
+	async defuse(page) {
+		const G = await solo(page, "defuse", 2);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "defuse", "set up the field", { min: 7 });
+		await press(G, '.df-setup button[data-start="new"]');
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && !!d.board;
+		});
+		await readyToClick(page);
+		await audit(page, G, "defuse", "the field", { min: 1, scrolled: ".df-scroll", fit: [".df-bay, .df-mode", 2] });
+		await G.evaluate(async () => {
+			const R = window.defuseRules;
+			for (let k = 0; k < 400; k++) {
+				const d = window.__game.handle.debug();
+				if (d.phase !== "play" || d.board.done) return;
+				const f = R.fieldFrom(d.field);
+				const open = [...d.board.open].map(Number);
+				const known = [...d.board.tags].map((t, i) => Number(t) || Number(d.board.blown[i]));
+				const r = R.deduce(f, open, known);
+				for (const i of r.mines) known[i] = 1;
+				const i = r.safe[0] ?? f.mines.findIndex((m, i) => !m && !open[i]);
+				const c = document.querySelector(`.c[data-i="${i}"]`);
+				const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
+				// Twice: under 44px the first tap marks the plate and the second probes it.
+				for (let t = 0; t < (window.__game.handle.debug().twoTap ? 2 : 1); t++) {
+					c.dispatchEvent(new PointerEvent("pointerdown", at));
+					c.dispatchEvent(new PointerEvent("pointerup", at));
+				}
+				await new Promise((r) => setTimeout(r, 20));
+			}
+		});
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		await audit(page, G, "defuse", "cleared", { min: 0, under: ".df-bay, .df-tools", scrolled: ".df-scroll" });
+		await nextGameLine(page, G, "defuse", { line: ".df-next", change: ".df-next-change", picks: ".df-next .df-opt", says: "Next game: Small · new field · +15 s", min: 8, pick: '.df-next button[data-size="large"]', after: "Next game: Large", scrolled: ".df-scroll" });
+		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.match === 2 && d.phase === "play" && d.size === "large" && !!d.board;
+		});
+		await readyToClick(page);
+		await audit(page, G, "defuse", "a Large field, zoomed in", { min: 3, scrolled: ".df-scroll", fit: [".df-bay, .df-mode, .df-zoom", 3] });
 	},
 
 	/** The mode pick, the round (canvas), the end. */

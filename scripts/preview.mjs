@@ -229,6 +229,95 @@ async function slRolls(page, seconds, done) {
 	}
 }
 
+/**
+ * Stack Up: swipe the way the game's own bot would (stack-up-rules.js
+ * `chooseMove`, read in the frame), dragged across the board like a finger,
+ * for `seconds` or until the race is over or this board is stuck.
+ */
+async function stackSwipes(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const end = Date.now() + seconds * 1000;
+	while (Date.now() < end) {
+		const v = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
+		if (!v || v.phase === "over" || v.stuck) break;
+		if (v.phase !== "play" || !v.board) {
+			await sleep(200);
+			continue;
+		}
+		const dir = await G.evaluate(() => {
+			const d = window.__game.handle.debug();
+			return window.stackUpRules.chooseMove(d.board, d.size);
+		});
+		const box = await G.locator(".st-board").boundingBox().catch(() => null);
+		if (!dir || !box) break;
+		const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
+		const x = box.x + box.width / 2;
+		const y = box.y + box.height / 2;
+		await page.mouse.move(x - dx * 40, y - dy * 40);
+		await page.mouse.down();
+		for (let i = 1; i <= 6; i++) await page.mouse.move(x - dx * 40 + dx * i * 20, y - dy * 40 + dy * i * 20);
+		await page.mouse.up();
+		await sleep(650);
+	}
+}
+
+/**
+ * Defuse: a person working the field out — the next panel the game's own
+ * solver (defuse-rules.js `deduce`, read in the frame) proves safe is tapped,
+ * and every so often a proven charge is held until it is tagged; for
+ * `seconds` or until this field is done.
+ */
+async function defuseMoves(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const end = Date.now() + seconds * 1000;
+	let last = -1;
+	let n = 0;
+	while (Date.now() < end) {
+		const pick = await G.evaluate((last) => {
+			const d = window.__game.handle.debug();
+			if (!d || d.phase !== "play" || !d.board) return { wait: true };
+			if (d.board.done || d.board.out) return { done: true };
+			if (d.board.lockedMs) return { wait: true };
+			const R = window.defuseRules;
+			const f = R.fieldFrom(d.field);
+			const open = [...d.board.open].map(Number);
+			const tags = [...d.board.tags].map(Number);
+			const blown = [...d.board.blown].map(Number);
+			const known = tags.map((t, k) => t || blown[k]);
+			const r = R.deduce(f, open, known);
+			const near = (list) => {
+				if (last < 0) return list[0];
+				const at = (k) => Math.hypot(Math.floor(k / f.cols) - Math.floor(last / f.cols), (k % f.cols) - (last % f.cols));
+				return list.reduce((a, k) => (at(k) < at(a) ? k : a));
+			};
+			const mines = r.mines.filter((k) => !known[k]);
+			return { safe: r.safe.length ? near(r.safe) : null, mine: mines.length ? near(mines) : null };
+		}, last).catch(() => null);
+		if (!pick || pick.done) break;
+		if (pick.wait) {
+			await sleep(200);
+			continue;
+		}
+		const tag = pick.mine != null && (pick.safe == null || n % 3 === 2);
+		const cell = tag ? pick.mine : pick.safe;
+		if (cell == null) break;
+		const box = await G.locator(`.c[data-i="${cell}"]`).boundingBox().catch(() => null);
+		if (!box) break;
+		// Under 44px plates a probe is two taps: the first marks the plate.
+		const taps = !tag && (await G.evaluate(() => window.__game.handle.debug().twoTap)) ? 2 : 1;
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		for (let t = 0; t < taps; t++) {
+			if (t) await sleep(220);
+			await page.mouse.down();
+			await sleep(tag ? 560 : 60);
+			await page.mouse.up();
+		}
+		last = cell;
+		n++;
+		await sleep(tag ? 300 : 420);
+	}
+}
+
 /** A person's Tic Tac Toe move (tttPick), clicked on the square. */
 async function tttMove(page, G, v) {
 	const box = await G.locator("#ttt button").nth(tttPick(v.board, v.you)).boundingBox();
@@ -809,6 +898,46 @@ const GAMES = {
 
 	// The card games (lokeshmohanty/card-games): record with --gif into that
 	// repo's folder. Upright, like the phones they are made for.
+	"stack-up": {
+		file: "?game=lokeshmohanty%2Fstack-up&fresh=1",
+		// One phone racing two bots on the same chips, upright like a phone.
+		peers: 1,
+		seconds: 14,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator("button", { hasText: "NEW RACE" }).first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "play", null, { timeout: 20_000 });
+			// A few swipes off camera: the clip opens on stacks, not two chips.
+			await stackSwipes(page, 4);
+		},
+		async play([page], seconds) {
+			await stackSwipes(page, seconds);
+			await sleep(1200);
+		},
+	},
+
+	defuse: {
+		file: "?game=lokeshmohanty%2Fdefuse&fresh=1",
+		// One phone racing two bots on the same Small field, upright like a phone.
+		peers: 1,
+		seconds: 16,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator("button", { hasText: "NEW FIELD" }).first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.board, null, { timeout: 20_000 });
+		},
+		async play([page], seconds) {
+			await defuseMoves(page, seconds);
+			await sleep(1500);
+		},
+	},
+
 	"twenty-nine": {
 		file: "?game=lokeshmohanty%2Ftwenty-nine&fresh=1",
 		peers: 1,

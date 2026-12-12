@@ -41,15 +41,18 @@ a temp folder, writes `assets/<game>.webp`, `.webm` and `.mp4` from it
 `game.json` already names the poster, so a successful run needs **no edit**.
 A new game: set `"preview": "../../assets/<game>.webp"` and run `just catalog`.
 
-Games: `scripts/preview.mjs --list` is the authority (2026-12-07: undercover,
+Games: `scripts/preview.mjs --list` is the authority (2026-12-12: undercover,
 neon-bid, bubble-rush, connect4, draw-guess, neon-fission, tic-tac-toe-js,
-five-in-a-row, snakes-and-ladders, neon-survival-mp, ludo, and the card
-games twenty-nine, guess-what, bridge, rummy). This repo's own: games/ and `tic-tac-toe-js`, the Tic Tac
+five-in-a-row, snakes-and-ladders, ludo, stack-up, defuse, neon-survival-mp,
+the card games twenty-nine, guess-what, bridge, rummy, and locale). This repo's own: games/ and `tic-tac-toe-js`, the Tic Tac
 Toe listed under Strategy (its game.json names `../../../../assets/
 tic-tac-toe-js.webp`). The rest live in web-games, whose own preview.gif is
 what the portal shows: record those with `--gif`. Five in a Row, Snakes &
 Ladders and Tic Tac Toe were recorded 2026-11-22, Ludo 2026-11-23; Ludo,
-Snakes & Ladders again 2026-12-03 (the 3D die). Whether the
+Snakes & Ladders again 2026-12-03 (the 3D die); Stack Up and Defuse
+2026-12-12 (one phone racing two bots at 460x760: Stack Up swipes its own
+rules' `chooseMove`, Defuse taps what its `deduce` proves safe and holds to
+tag, twice where its plates are under 44px). Whether the
 older community scenario (draw-guess) still runs
 against the community ids is unverified (VERIFY). **A framed (SDK v2) game's
 DOM is inside `.game-frame`:** a scenario that `page.evaluate`s on the top

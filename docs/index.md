@@ -256,6 +256,16 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   and printed with their reason when they let something through: Sudoku's
   cells are 36px at 354 and 40px at 390 (a tap only selects; digits come
   from a 48px pad), its pencil notes 11px at 354.
+  Stack Up and Defuse joined them (web-games #20–#22, 2026-12-12): each
+  setup, the race, the end and its "Next game: … · CHANGE". The pass found
+  labels under 12px in both (fixed), Defuse's plates under 44px (39px on
+  Small, 32px on Large: Lokesh chose two taps under 44px, the first marking
+  the plate, and the exemption says so) and Stack Up's end board drawing
+  its numbers at 8px at 354x696 (it now steps aside under 12px, asserted at
+  both sizes). A panned scroll box (Defuse's field) is passed as `scrolled`:
+  the targets it clips are scrolled out, not measured. In WebKit it also
+  caught a "ResizeObserver loop" page error from Defuse refitting its field
+  inside its observer (fixed in #22: the refit waits a frame).
 
 Not covered by that pass: Contributors keeps a few labels under 12px
 (9.6–11.5px); iOS remains unverified. **UNSURE:** the long press that shows

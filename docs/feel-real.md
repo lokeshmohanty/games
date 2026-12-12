@@ -33,7 +33,7 @@ card-games `card-drag`). Built 2026-12-06/07; what is still open is in §4.*
 | Block | Where | What it gives |
 |---|---|---|
 | Thrown die | web-games `shared/die.js` | flick to throw across the board: spin follows the direction of travel, hops, edge bounces, rests on the host's roll, glides home; a tap, a key or another player's roll throws on a path of its own; rattle and clack, a 🔊 toggle that changes the arcade's setting (Ludo, Snakes & Ladders) |
-| Feel synth | web-games `shared/feel.js` | place, tap, splash, boom, pop, crash, win, each a little different every time (Sudoku, Five in a Row, Bubble Rush) |
+| Feel synth | web-games `shared/feel.js` | place, tap, splash, boom, pop, crash, win, each a little different every time (Sudoku, Five in a Row, Bubble Rush, Draw & Guess, Stack Up, Defuse) |
 | Card drag | card-games `shared/cards.js` | pick a card up (lifted copy, tilt, shadow), slide the hand apart to reorder, drop on a target (trick, pile, finish) or spring back, drag from the stock or pile into the hand at the spot let go, groups for melds (29, Bridge, Rummy) |
 | Card motion | card-games `shared/cards.js` | `cardDrag.arrive` (another player's card flies in from their seat, a drawn card from the deck, turning face up), `deal`, `sweep` (a trick to its taker) |
 | Feel kit | the shell and SDK v2 | §2 |
@@ -72,6 +72,8 @@ A frame can make sound but cannot remember a mute; the shell can.
 | **Connect 4** | a disc waits above the board; press and drag it along the top, let go and it drops, with a knock and a buzz |
 | **Five in a Row** | hold still 250 ms to pick a stone up (a moving press still pans the board at once), aim, let go to place |
 | **Sudoku** | drag a digit onto a cell; it writes itself in |
+| **Stack Up** (new, 2026-12-12) | the stacks slide at the speed of the swipe; two the same height land on each other with a sound and a buzz that grow with the stack, and a tall stack pops |
+| **Defuse** (new, 2026-12-12) | hold a plate and it sinks and fills until it is tagged; a probe pops the plates open, a hit booms and buzzes; pan and pinch on the Large field |
 | **Neon Fission** | sparks from each burst (at most 160 in the air), a pop per wave rising in pitch, a buzz per wave for the mover |
 | **Neon Bid** | chips (1, 5, 10, 25, in your colour) dragged into the envelope and back out, the slider and −/+ moving the same chips; the envelope flicked up is sealed and slides to the table, where the others' arrive from their seats; the gem turns on a lit pedestal; the envelopes open one by one with a tear, counting up and spilling chips, the winner's last after a drum roll, then the gem flies to the winner, who pays visibly; faceted gems, a cut per colour |
 | **Neon Survival**, **Bubble Rush** | a crash, a downed ship, a pop, a gem and a win are heard and felt |
