@@ -318,6 +318,76 @@ async function defuseMoves(page, seconds) {
 	}
 }
 
+/**
+ * Pairs: this phone's turns, played with a memory of every face it has been
+ * shown (a pair it knows first, else a card it has not seen), each card
+ * tapped like a finger; for `seconds` or until the game is over.
+ */
+async function pairsTurns(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const seen = new Map();
+	const end = Date.now() + seconds * 1000;
+	while (Date.now() < end) {
+		const d = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
+		if (!d || d.phase === "over") break;
+		d.cards.forEach((c, i) => c && seen.set(i, c.v));
+		if (d.miss) d.miss.cards.forEach((i, k) => seen.set(i, d.miss.values[k]));
+		if (d.phase !== "play" || d.turn !== d.you || d.missOnShow) {
+			await sleep(150);
+			continue;
+		}
+		const free = d.cards.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0 && i !== d.up);
+		let i;
+		if (d.up != null) i = free.find((k) => seen.get(k) === d.cards[d.up].v) ?? free.find((k) => !seen.has(k)) ?? free[0];
+		else {
+			for (const a of free) for (const b of free) if (i == null && a !== b && seen.has(a) && seen.get(a) === seen.get(b)) i = a;
+			i ??= free.find((k) => !seen.has(k)) ?? free[0];
+		}
+		const box = await G.locator(`.pa-card[data-i="${i}"]`).boundingBox().catch(() => null);
+		if (!box) break;
+		await sleep(350);
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		await sleep(450);
+	}
+}
+
+/**
+ * Tile Trail: the pair the game's own bot would take (tile-trail-rules.js
+ * `plan`, read in the frame), tapped tile then twin; SHUFFLE when there is
+ * none; for `seconds` or until this board is done.
+ */
+async function trailMoves(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const end = Date.now() + seconds * 1000;
+	while (Date.now() < end) {
+		const m = await G.evaluate(() => {
+			const d = window.__game.handle.debug();
+			if (!d.board || d.phase !== "play") return { wait: true };
+			if (d.board.done || d.board.stuck) return { done: true };
+			if (d.board.lockedMs) return { wait: true };
+			const R = window.tileTrailRules;
+			return { pair: R.plan(R.geometry(d.deal.layout), Uint8Array.from(d.board.present, Number), d.board.faces, Math.random, 2) };
+		}).catch(() => null);
+		if (!m || m.done) break;
+		if (m.wait) {
+			await sleep(200);
+			continue;
+		}
+		if (!m.pair) {
+			await G.locator(".tt-shuffle").click({ timeout: 2000 }).catch(() => {});
+			await sleep(900);
+			continue;
+		}
+		for (const i of m.pair) {
+			const box = await G.locator(`.tt-board .tl[data-i="${i}"]`).boundingBox().catch(() => null);
+			if (!box) break;
+			await sleep(300);
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		}
+		await sleep(500);
+	}
+}
+
 /** A person's Tic Tac Toe move (tttPick), clicked on the square. */
 async function tttMove(page, G, v) {
 	const box = await G.locator("#ttt button").nth(tttPick(v.board, v.you)).boundingBox();
@@ -935,6 +1005,46 @@ const GAMES = {
 		async play([page], seconds) {
 			await defuseMoves(page, seconds);
 			await sleep(1500);
+		},
+	},
+
+	pairs: {
+		file: "?game=lokeshmohanty%2Fpairs&fresh=1",
+		// One phone and two bots on the 4×4 board, upright like a phone.
+		peers: 1,
+		seconds: 16,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator(".pa-go button", { hasText: "DEAL" }).first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "play", null, { timeout: 20_000 });
+			// The opening off camera: the clip starts with pairs taken and faces known.
+			await pairsTurns(page, 15);
+		},
+		async play([page], seconds) {
+			await pairsTurns(page, seconds);
+			await sleep(1200);
+		},
+	},
+
+	"tile-trail": {
+		file: "?game=lokeshmohanty%2Ftile-trail&fresh=1",
+		// One phone racing two bots on the same deal, upright like a phone.
+		peers: 1,
+		seconds: 16,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator('.tt-setup button[data-start="new"]').first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.board, null, { timeout: 20_000 });
+		},
+		async play([page], seconds) {
+			await trailMoves(page, seconds);
+			await sleep(1200);
 		},
 	},
 

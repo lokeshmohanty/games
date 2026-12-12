@@ -43,7 +43,8 @@ A new game: set `"preview": "../../assets/<game>.webp"` and run `just catalog`.
 
 Games: `scripts/preview.mjs --list` is the authority (2026-12-12: undercover,
 neon-bid, bubble-rush, connect4, draw-guess, neon-fission, tic-tac-toe-js,
-five-in-a-row, snakes-and-ladders, ludo, stack-up, defuse, neon-survival-mp,
+five-in-a-row, snakes-and-ladders, ludo, stack-up, defuse, pairs, tile-trail,
+neon-survival-mp,
 the card games twenty-nine, guess-what, bridge, rummy, and locale). This repo's own: games/ and `tic-tac-toe-js`, the Tic Tac
 Toe listed under Strategy (its game.json names `../../../../assets/
 tic-tac-toe-js.webp`). The rest live in web-games, whose own preview.gif is
@@ -52,7 +53,10 @@ Ladders and Tic Tac Toe were recorded 2026-11-22, Ludo 2026-11-23; Ludo,
 Snakes & Ladders again 2026-12-03 (the 3D die); Stack Up and Defuse
 2026-12-12 (one phone racing two bots at 460x760: Stack Up swipes its own
 rules' `chooseMove`, Defuse taps what its `deduce` proves safe and holds to
-tag, twice where its plates are under 44px). Whether the
+tag, twice where its plates are under 44px); Pairs and Tile Trail the
+same day (Pairs plays 15 s off camera so the clip opens mid-game, and its
+hatched card backs need the low profile: 320px/10fps; Tile Trail taps the
+pair its bots' `plan` picks). Whether the
 older community scenario (draw-guess) still runs
 against the community ids is unverified (VERIFY). **A framed (SDK v2) game's
 DOM is inside `.game-frame`:** a scenario that `page.evaluate`s on the top

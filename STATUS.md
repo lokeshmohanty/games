@@ -16,6 +16,12 @@ separate `TODO.md`.*
 
 ## Now (2026-12-12)
 
+**Pairs and Tile Trail joined (web-games #23; pin 7f2f05e).** Pairs: a
+memory game on one board, turn by turn (people on one phone too); Tile
+Trail: a tile-matching race on one deal. Both met test-taps' floors as
+they came. **Needs a Worker deploy** (Lokesh: `just deploy-worker`) for
+`lokeshmohanty/pairs` and `lokeshmohanty/tile-trail` (head-to-head).
+
 **Stack Up and Defuse joined (web-games #20, #21, #22; pin ca00e0e).** Two
 races, each alone or against friends and bots on the same seed/field.
 Lokesh's calls on the phone floors (test-taps): Defuse's plates under 44px

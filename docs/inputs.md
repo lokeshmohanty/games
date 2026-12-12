@@ -178,6 +178,36 @@ more one tap acts. Holds, right clicks and the keys act at once.
 | | Ctrl + wheel | inputs (not WebKit: Playwright has no wheel in mobile WebKit) |
 | Setup | Size, what a hit costs, TODAY'S FIELD / NEW FIELD | inputs (Large, NEW FIELD); test-taps (click) |
 
+### Pairs
+
+The checks play alone, so every turn is yours. They run in all engines.
+
+| Action | Method | Check |
+|---|---|---|
+| Turn a card | Tap it | inputs |
+| | Push across it as you let go (it turns the way you pushed) | inputs (the turn; the direction is not read) |
+| | Arrow keys onto the board and along it, then Enter or Space | inputs (an arrow with nothing focused, the arrows, Enter, Space) |
+| People on one phone | PERSON on a seat at the quick table | test-same-device (offered) |
+| Setup | Board, cards, bots, DEAL | inputs (DEAL); test-taps (click) |
+
+### Tile Trail
+
+The checks play alone. They run in all engines.
+
+| Action | Method | Check |
+|---|---|---|
+| Take a pair | Tap a free tile, then its twin | inputs |
+| | Drag a free tile onto its twin | inputs (held while it moves) |
+| | Enter on a tile, the arrows to its twin, Enter or Space | inputs |
+| Put a tile down | Tap it again | inputs |
+| | Escape | inputs |
+| | Let a drag go anywhere but its twin (it springs back) | inputs |
+| Change the tile held | Tap another free tile | inputs |
+| Move the cursor | Arrow keys (free tiles only) | inputs |
+| Shuffle | SHUFFLE | inputs |
+| | S | inputs (once the board rearms after the first) |
+| Setup | Layout, shuffles, TODAY'S DEAL / NEW DEAL | inputs (NEW DEAL); test-taps (click) |
+
 ### Bubble Rush
 
 | Action | Method | Check |

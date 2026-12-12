@@ -50,7 +50,7 @@ questions about this project from this folder alone.
 | Test installability and offline | `node scripts/test-pwa.mjs` — checks the manifest and icons, asserts the portal's layout at 390x844, asks **Chrome itself** whether anything blocks installing, then cuts the network and loads the pages |
 | Test achievements and records | `just test-records` — every condition operator, malformed declarations refused, unlocking, records, merging and a sync, in Node; `just test-accounts` the account's copy and friends-only reads; `test-bots` an unlock after a real game against a bot, and the panels at 390x844 and 354x696 |
 | Test that every game is playable alone | `node scripts/test-bots.mjs` — starts each game with bots and no second browser, checks the bots actually play (Connect 4 is never left an open win), and checks no peer opens a connection to one |
-| Test people on one phone | `just test-same-device` — each game that seats people on the host's phone (Connect 4, Tic Tac Toe, Neon Bid, Five in a Row, Ludo, Snakes & Ladders): a quick-table seat made PERSON, both people moving on one phone, bots alongside; Neon Bid's pass-the-phone cover between bidders, hiding the last bid; the cover at 390x844 and 354x696. `just test-managed` covers the platform's part on a fixture (scripts/fixtures/pass-game) |
+| Test people on one phone | `just test-same-device` — each game that seats people on the host's phone (Connect 4, Tic Tac Toe, Neon Bid, Five in a Row, Ludo, Snakes & Ladders; Pairs is checked to offer PERSON): a quick-table seat made PERSON, both people moving on one phone, bots alongside; Neon Bid's pass-the-phone cover between bidders, hiding the last bid; the cover at 390x844 and 354x696. `just test-managed` covers the platform's part on a fixture (scripts/fixtures/pass-game) |
 | Test the private-state and round layers | `node scripts/test-plumbing.mjs` — real `Room` routing over a fake transport: a sealed message is unreadable by the peer relaying it, a tampered one is refused, commitments verify, phases advance |
 | Test Undercover | `node scripts/test-undercover.mjs` — the deal, the win conditions, and the table sizes that survive a wrong vote |
 | Test Neon Bid's rules, audit and bot | `node scripts/test-neon-bid.mjs` — second price, the reserve, tie refunds, scoring and tie-breaks, the bid audit broken six ways, and the bot measured against a random and an even-spending bidder |
@@ -266,6 +266,11 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   the targets it clips are scrolled out, not measured. In WebKit it also
   caught a "ResizeObserver loop" page error from Defuse refitting its field
   inside its observer (fixed in #22: the refit waits a frame).
+  Pairs and Tile Trail joined them (web-games #23, 2026-12-12): each
+  setup, the board on your turn, played to the end and its "Next game: …
+  · CHANGE" (Tile Trail's PLAY AGAIN straight in on the pick). Both met the
+  floors as they came; Pairs' board step waits for your turn, since a
+  card off your turn is `aria-disabled` and not a live target.
 
 Not covered by that pass: Contributors keeps a few labels under 12px
 (9.6–11.5px); iOS remains unverified. **UNSURE:** the long press that shows
