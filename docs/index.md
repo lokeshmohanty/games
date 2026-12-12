@@ -271,6 +271,12 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   · CHANGE" (Tile Trail's PLAY AGAIN straight in on the pick). Both met the
   floors as they came; Pairs' board step waits for your turn, since a
   card off your turn is `aria-disabled` and not a live target.
+  test-inputs' WebKit lane also found Defuse's refit scrolling a Large
+  field back to its corner (an anchor with no point and a zero size): a
+  tap just after it missed its plate (#24; checked by a refit now). And
+  Pairs refused the next card for 4 s after a card of the last miss was
+  turned again before its back was drawn (#25; checked with the
+  turn-down's timer held back).
 
 Not covered by that pass: Contributors keeps a few labels under 12px
 (9.6–11.5px); iOS remains unverified. **UNSURE:** the long press that shows

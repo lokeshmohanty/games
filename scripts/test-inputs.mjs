@@ -732,7 +732,7 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 			return n ? `${n.tagName}.${String(n.className).slice(0, 30)}${n.dataset?.i ? `#${n.dataset.i}` : ""}` : null;
 		}, [x - (fr?.x ?? 0), y - (fr?.y ?? 0)]);
 		const v = await debug(F);
-		return { at, phase: v.phase, mode: v.mode, mark: v.mark, cs: v.cs, locked: v.board?.lockedMs, done: v.board?.done, out: v.board?.out };
+		return { at, tap: [Math.round(x), Math.round(y)], frame: fr && [Math.round(fr.x), Math.round(fr.y)], phase: v.phase, mode: v.mode, mark: v.mark, cs: v.cs, locked: v.board?.lockedMs, done: v.board?.done, out: v.board?.out };
 	};
 	const twice = async (i) => {
 		const q = await plate(i);
@@ -829,6 +829,18 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 	const after = (await debug(F)).board;
 	check("a one-finger drag on the field pans it", s0.mx > 0 && s0.my > 0 && s1.x > s0.x + 30 && s1.y > s0.y + 40, { s0, s1 });
 	check("…and probes and tags nothing", after.open === before.open && after.tags === before.tags);
+	// A refit (here the phone's height changing, as a browser's bars come and
+	// go) keeps the view where it was: it threw the field back to its corner
+	// before 2026-12-12, so a plate just scrolled to moved from under the finger.
+	const mid = () => F.evaluate(() => { const s = document.querySelector(".df-scroll"); const cs = window.__game.handle.debug().cs; return { x: (s.scrollLeft + s.clientWidth / 2) / cs, y: (s.scrollTop + s.clientHeight / 2) / cs }; });
+	const vp = page.viewportSize();
+	const m0 = await mid();
+	await page.setViewportSize({ width: vp.width, height: vp.height - 60 });
+	await sleep(400);
+	await page.setViewportSize(vp);
+	await sleep(400);
+	const m1 = await mid();
+	check("a refit (the phone's height changing) keeps the field's view where it was", Math.abs(m1.x - m0.x) < 1 && Math.abs(m1.y - m0.y) < 1, { m0, m1 });
 
 	// A pinch zooms (two fingers: Chrome's CDP touch only).
 	if (!engineSkip(["webkit", "firefox"], "defuse: a two-finger pinch", "Playwright has no multi-touch outside Chromium (CDP); the − / + buttons and ctrl+wheel stand in")) {
@@ -917,9 +929,50 @@ await community("pairs", "inputs: Pairs, a card tapped, a card pushed, the arrow
 			at = Number(await F.evaluate(() => document.activeElement?.closest?.(".pa-card")?.dataset.i ?? -1));
 		}
 		check(`…the arrows move it along to a card face down (${at})`, free.includes(at), { at });
+		// The key goes to the card the arrows reached: focused again just before (a WebKit
+		// run once lost the Space between reading the focus and pressing, 1 in 8 locally).
+		await F.locator(`.pa-card[data-i="${at}"]`).focus();
 		await page.keyboard.press(key);
-		check(`…${key === " " ? "Space" : "Enter"} turns the focused card`, await turned(at, d.n), { at });
+		const ok = await settled(() => debug(F), (v) => v.n > d.n, 5000).then((v) => v.n > d.n);
+		const v = await debug(F);
+		check(`…${key === " " ? "Space" : "Enter"} turns the focused card`, ok && (v.shown[at] != null || v.cards[at] != null || !!v.miss?.cards.includes(at)), { at, n: [d.n, v.n], up: v.up, missOnShow: v.missOnShow, focus: await F.evaluate(() => document.activeElement?.className ?? null), game: await F.evaluate((i) => { try { return { pending: [...pending.keys()], canTurn: canTurn(i), myTurn: myTurn(), showing: showing(), viewUp: view.up, cardsUp: view.cards.map((c, k) => (c ? k : -1)).filter((k) => k >= 0) }; } catch (e) { return String(e); } }, at) });
 	}
+});
+
+// Pairs: a card of the last miss turned again before its back is drawn (the
+// turn-down runs on a timer a moment after the show ends; held back here, as
+// a busy phone can be late), then a second card: both turn. Before
+// 2026-12-12 the first stayed pending 4 s and the second was refused.
+await community("pairs", "inputs: Pairs, a card of the last miss turned again at once, then another", async (page) => {
+	const F = await solo(page, C("pairs"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const deal = await spot(F, ".pa-go button");
+	await f.tap(deal.x, deal.y);
+	await until(F, () => window.__game.handle.debug().phase === "play");
+	const turnCard = async (i) => {
+		const n = (await debug(F)).n;
+		await F.evaluate((i) => document.querySelector(`.pa-card[data-i="${i}"]`).click(), i);
+		return settled(() => debug(F), (v) => v.n > n, 3000).then((v) => v.n > n);
+	};
+	const freeCards = (d) => d.cards.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0 && i !== d.up);
+	// Turn pairs of cards until one is a miss.
+	let miss = null;
+	for (let k = 0; k < 8 && !miss; k++) {
+		let d = await settled(() => debug(F), (v) => !v.missOnShow && v.up == null, 5000);
+		const [a, b] = freeCards(d);
+		await turnCard(a);
+		await turnCard(b);
+		d = await settled(() => debug(F), (v) => v.missOnShow || v.cards[b] != null, 3000);
+		if (d.missOnShow) miss = d.miss.cards;
+	}
+	check("a miss to work with", !!miss, { miss });
+	if (!miss) return;
+	await F.evaluate(() => clearTimeout(missTimer)); // the turn-down's timer, late
+	await settled(() => debug(F), (v) => !v.missOnShow, 5000);
+	check("…its first card turned again before its back is drawn: turns", await turnCard(miss[0]), { card: miss[0] });
+	const next = freeCards(await debug(F)).find((i) => i !== miss[0]);
+	check("…and the next card turns too (not held by a turn already answered)", await turnCard(next), { next, ...(await F.evaluate(() => ({ pending: [...pending.keys()] }))) });
 });
 
 // Tile Trail, alone: a pair taken by two taps; a tap that picks up, a tap

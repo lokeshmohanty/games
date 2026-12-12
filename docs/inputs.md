@@ -187,6 +187,7 @@ The checks play alone, so every turn is yours. They run in all engines.
 | Turn a card | Tap it | inputs |
 | | Push across it as you let go (it turns the way you pushed) | inputs (the turn; the direction is not read) |
 | | Arrow keys onto the board and along it, then Enter or Space | inputs (an arrow with nothing focused, the arrows, Enter, Space) |
+| | A card of the last miss turned again at once, then another | inputs (the turn-down's timer held back: both turn) |
 | People on one phone | PERSON on a seat at the quick table | test-same-device (offered) |
 | Setup | Board, cards, bots, DEAL | inputs (DEAL); test-taps (click) |
 
