@@ -277,6 +277,17 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   Pairs refused the next card for 4 s after a card of the last miss was
   turned again before its back was drawn (#25; checked with the
   turn-down's timer held back).
+  Bingo Night, Pixel Logic and Five Letters joined them (web-games #27,
+  2026-12-13): each setup, play (Bingo's card and every ball called;
+  Pixel Logic's 10×10 sheet, and a 15×15 panned after PLAY AGAIN; Five
+  Letters' board and keyboard), played to the end and its "Next game: …
+  · CHANGE". Two exemptions, each with its reason: Pixel Logic's cells
+  (20px and up: under 44px a tap only marks a cell and a second acts, and
+  a stroke can be cancelled) and Five Letters' on-screen keys (33px wide
+  at 354, 37px at 390: a key only types, nothing is sent until ENTER).
+  Stack Up, Pairs and Tile Trail returned a "coop" result when a friend
+  left during the setup, which the Worker refuses for these ffa games;
+  each now counts the seats it started with (web-games #26).
 
 Not covered by that pass: Contributors keeps a few labels under 12px
 (9.6–11.5px); iOS remains unverified. **UNSURE:** the long press that shows

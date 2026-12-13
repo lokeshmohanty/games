@@ -59,6 +59,23 @@ const EXEMPT = {
 	"stack-up": [],
 	pairs: [],
 	"tile-trail": [],
+	"bingo-night": [],
+	"pixel-logic": [
+		{
+			sel: ".pl-cell",
+			tap: 20,
+			why: "a puzzle's cells: 10x10 fits a phone at 24-28px, 15x15 is panned and zoomed (20-64px). Under 44px a tap only marks a cell (its row and column lit) and a second tap on it acts; a drag or a hold shows what it will do (the run and its length) before it goes down, and letting go off the sheet, or back on the first cell, cancels it — so a mis-aim costs a second try, not a wrong cell or a +10 s lock",
+		},
+	],
+	"five-letters": [
+		{
+			sel: ".fl-k",
+			tap: 33,
+			upTo: 374,
+			why: "an on-screen keyboard, QWERTY, ten keys a row: on a 354px phone a key's tap area is 33px wide (51px tall; each key takes half the gap around it, so a tap between keys is one of them). A key only types a letter into the row (⌫ takes it back) and nothing is sent until ENTER, so a mis-tap costs a ⌫, never a guess",
+		},
+		{ sel: ".fl-k", tap: 37, upTo: 399, why: "the same keyboard on a 390px phone: 37px wide, 60px tall; ENTER and ⌫ are wider" },
+	],
 	defuse: [
 		{
 			sel: ".c",
@@ -642,6 +659,156 @@ const GAMES = {
 			return d.match === 2 && d.phase === "play" && !!d.board;
 		});
 		check("tile-trail · PLAY AGAIN: straight in, on the next game's choices", (await debug(G)).shuffles === 99, { shuffles: (await debug(G)).shuffles });
+	},
+
+	/**
+	 * The host's setup the first time, the card as the balls come, every ball
+	 * called (ALL CALLS), played to the end at fast calls (called numbers
+	 * daubed in the frame, BINGO once a line is made), the end and its
+	 * next-game line; PLAY AGAIN straight in.
+	 */
+	async "bingo-night"(page) {
+		const G = await solo(page, "bingo-night", 3);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "bingo-night", "set up the game", { min: 7 });
+		await press(G, '.bn-setup button[data-speed="fast"]');
+		await until(G, () => window.__game.handle.debug().speed === "fast");
+		await press(G, ".bn-deal");
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && !!d.card && d.called.length > 0;
+		});
+		await readyToClick(page);
+		await audit(page, G, "bingo-night", "the card", { min: 26, fit: [".bn-card, .bn-bingo", 2] });
+		await press(G, ".bn-all");
+		await until(G, () => window.__game.handle.debug().boardOpen);
+		await audit(page, G, "bingo-night", "every ball called", { min: 1 });
+		await press(G, ".bn-board-close");
+		await until(G, () => !window.__game.handle.debug().boardOpen);
+		await G.evaluate(async () => {
+			const { LINES } = window.bingoNightRules;
+			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+			for (const end = Date.now() + 240_000; Date.now() < end; await sleep(150)) {
+				const d = window.__game.handle.debug();
+				if (d.phase !== "play") return;
+				const i = d.card.findIndex((n, k) => k !== 12 && d.daubs[k] !== "1" && d.called.includes(n));
+				if (i >= 0) {
+					document.querySelector(`.bn-cell[data-i="${i}"]`).click();
+					continue;
+				}
+				const has = (k) => k === 12 || d.daubs[k] === "1";
+				if (LINES.some((l) => l.every(has)) && !d.lockedHere && !d.pending && d.claimed[d.you] == null) document.querySelector(".bn-bingo").click();
+			}
+		});
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		await audit(page, G, "bingo-night", "the end", { min: 0, under: ".bn-bay, .bn-bingo, .bn-top" });
+		await nextGameLine(page, G, "bingo-night", { line: ".bn-next", change: ".bn-next-change", picks: ".bn-next .bn-opt", says: "Next game: Fast · Any line", min: 7, pick: '.bn-next button[data-pattern="corners"]', after: "Next game: Fast · Four corners" });
+		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.match === 2 && d.phase === "play" && !!d.card;
+		});
+		check("bingo-night · PLAY AGAIN: straight in, on the next game's choices", (await debug(G)).pattern === "corners", { pattern: (await debug(G)).pattern });
+	},
+
+	/**
+	 * The host's setup the first time, a 10×10 sheet (two taps under 44px),
+	 * filled run by run (the picture's own, as a finger's pointer events), the
+	 * end and its next-game line; PLAY AGAIN straight in on a 15×15, panned.
+	 */
+	async "pixel-logic"(page) {
+		const G = await solo(page, "pixel-logic", 2);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "pixel-logic", "set up the puzzle", { min: 7 });
+		await press(G, '.pl-setup button[data-size="10"]');
+		await until(G, () => window.__game.handle.debug().size === 10);
+		await press(G, '.pl-setup button[data-start="new"]');
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && !!d.board;
+		});
+		await readyToClick(page);
+		await audit(page, G, "pixel-logic", "the sheet", { min: 60, scrolled: ".pl-scroll" });
+		await G.evaluate(async () => {
+			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+			const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
+			for (let k = 0; k < 400; k++) {
+				const d = window.__game.handle.debug();
+				if (d.phase !== "play" || d.board.done) return;
+				if (d.board.lockedMs) {
+					await sleep(250);
+					continue;
+				}
+				const { n, pic, given } = d.puzzle;
+				const i = [...pic].findIndex((v, j) => v === "1" && d.board.marks[j] !== "1" && given?.[j] !== "1");
+				if (i < 0) return;
+				const b = document.querySelector(`.pl-cell[data-i="${i}"]`).getBoundingClientRect();
+				const where = { ...at, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+				// Twice where the cells take two taps: the first marks the cell, the second fills it.
+				for (let t = 0; t < (d.twoTap ? 2 : 1); t++) {
+					document.querySelector(`.pl-cell[data-i="${i}"]`).dispatchEvent(new PointerEvent("pointerdown", where));
+					document.querySelector(".pl-scroll").dispatchEvent(new PointerEvent("pointerup", where));
+				}
+				await sleep(20);
+				if (n > 10) document.querySelector(`.pl-cell[data-i="${i}"]`).scrollIntoView({ block: "center", inline: "center" });
+			}
+		});
+		await until(G, () => window.__game.handle.debug().board?.done, null, 60_000);
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 120_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		await audit(page, G, "pixel-logic", "solved", { min: 0, under: ".pl-bay, .pl-tools", scrolled: ".pl-scroll" });
+		await nextGameLine(page, G, "pixel-logic", { line: ".pl-next", change: ".pl-next-change", picks: ".pl-next .pl-opt", says: "Next game: 10×10 · new puzzle", min: 7, pick: '.pl-next button[data-size="15"]', after: "Next game: 15×15", scrolled: ".pl-scroll" });
+		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.match === 2 && d.phase === "play" && d.size === 15 && !!d.board;
+		});
+		await readyToClick(page);
+		await audit(page, G, "pixel-logic", "a 15×15 sheet, panned", { min: 3, scrolled: ".pl-scroll" });
+	},
+
+	/**
+	 * The host's setup the first time, the board and its keyboard, guesses
+	 * typed on the keys (the host's own word, read in the frame, on the
+	 * third), the end and its next-game line; PLAY AGAIN straight in.
+	 */
+	async "five-letters"(page) {
+		const G = await solo(page, "five-letters", 2);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "five-letters", "set up the game", { min: 8 });
+		await press(G, '.fl-setup button[data-start="new"]');
+		await until(G, () => window.__game.handle.debug().phase === "play");
+		await readyToClick(page);
+		await audit(page, G, "five-letters", "the board and its keys", { min: 28, fit: [".fl-board, .fl-keys", 2] });
+		await G.evaluate(async () => {
+			const R = window.fiveLettersRules;
+			const word = R.ANSWERS[rules.snapshot().answer];
+			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+			const type = async (w) => {
+				for (const k of [...w, "enter"]) document.querySelector(`.fl-k[data-key="${k}"]`).click();
+				for (let t = 0; t < 100; t++) {
+					const d = window.__game.handle.debug();
+					if (!d.sent && d.turning < 0) return;
+					await sleep(80);
+				}
+			};
+			const wrong = R.ALLOWED_LIST.filter((g) => g !== word && R.marksOf(g, word).includes("2") && R.marksOf(g, word).includes("1"));
+			await type(wrong[0]);
+			await type(wrong[1] ?? wrong[0]);
+			await type(word);
+		});
+		await until(G, () => window.__game.handle.debug().done);
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 120_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		await audit(page, G, "five-letters", "the end", { min: 0, under: ".fl-board, .fl-keys" });
+		await nextGameLine(page, G, "five-letters", { line: ".fl-next", change: ".fl-next-change", picks: ".fl-next .fl-opt", says: "Next game: a new word · any word", min: 7, pick: '.fl-next button[data-strict="true"]', after: "Next game: a new word · use your hints" });
+		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.match === 2 && d.phase === "play";
+		});
+		check("five-letters · PLAY AGAIN: straight in, on the next game's choices", (await debug(G)).strict === true, { strict: (await debug(G)).strict });
 	},
 
 	/** The mode pick, the round (canvas), the end. */

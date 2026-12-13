@@ -41,10 +41,10 @@ a temp folder, writes `assets/<game>.webp`, `.webm` and `.mp4` from it
 `game.json` already names the poster, so a successful run needs **no edit**.
 A new game: set `"preview": "../../assets/<game>.webp"` and run `just catalog`.
 
-Games: `scripts/preview.mjs --list` is the authority (2026-12-12: undercover,
+Games: `scripts/preview.mjs --list` is the authority (2026-12-13: undercover,
 neon-bid, bubble-rush, connect4, draw-guess, neon-fission, tic-tac-toe-js,
 five-in-a-row, snakes-and-ladders, ludo, stack-up, defuse, pairs, tile-trail,
-neon-survival-mp,
+bingo-night, pixel-logic, five-letters, neon-survival-mp,
 the card games twenty-nine, guess-what, bridge, rummy, and locale). This repo's own: games/ and `tic-tac-toe-js`, the Tic Tac
 Toe listed under Strategy (its game.json names `../../../../assets/
 tic-tac-toe-js.webp`). The rest live in web-games, whose own preview.gif is
@@ -56,7 +56,12 @@ rules' `chooseMove`, Defuse taps what its `deduce` proves safe and holds to
 tag, twice where its plates are under 44px); Pairs and Tile Trail the
 same day (Pairs plays 15 s off camera so the clip opens mid-game, and its
 hatched card backs need the low profile: 320px/10fps; Tile Trail taps the
-pair its bots' `plan` picks). Whether the
+pair its bots' `plan` picks); Bingo Night, Pixel Logic and Five Letters
+2026-12-13, one phone and two bots each (Bingo daubs 14 s off camera at
+fast calls to a full house; Pixel Logic drags the picture's own runs on a
+10×10, 900 ms apart, and needs the low profile too; Five Letters types a
+sharp bot's `botGuess` on the keys — its `turning` is -1 when idle, so
+test it `>= 0`). Whether the
 older community scenario (draw-guess) still runs
 against the community ids is unverified (VERIFY). **A framed (SDK v2) game's
 DOM is inside `.game-frame`:** a scenario that `page.evaluate`s on the top

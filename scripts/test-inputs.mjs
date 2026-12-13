@@ -1079,6 +1079,377 @@ await community("tile-trail", "inputs: Tile Trail, taps, a drag onto the twin an
 	check("…S shuffles too", (await settled(() => debug(F), (v) => v.board.used > used, 3000)).board.used > used, { used });
 });
 
+// Bingo Night, alone, fast calls: a called number tapped (daubed) and one
+// not called yet (refused), the arrows with Enter and Space, ALL CALLS and C
+// (the board of balls, closed by CLOSE and Escape), and BINGO by B (a false
+// call: a foul and a wait) and by the button once a line is made.
+await community("bingo-night", "inputs: Bingo Night, daubs by tap and by keys, the board, BINGO by B and by the button", async (page) => {
+	const F = await solo(page, C("bingo-night"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const fast = await spot(F, '.bn-setup button[data-speed="fast"]');
+	await f.tap(fast.x, fast.y);
+	await until(F, () => window.__game.handle.debug().speed === "fast");
+	const deal = await spot(F, ".bn-deal");
+	await f.tap(deal.x, deal.y);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.phase === "play" && !!d.card && d.cardShown;
+	});
+	/** The card's cells now: called and not daubed yet (`todo`), and not called (`not`). The free centre is neither. */
+	const cells = async () => {
+		const d = await debug(F);
+		const called = new Set(d.called);
+		const all = d.card.map((_, i) => i).filter((i) => i !== 12);
+		return { d, todo: all.filter((i) => called.has(d.card[i]) && d.daubs[i] !== "1"), not: all.filter((i) => !called.has(d.card[i])) };
+	};
+	/** A called number on the card not daubed yet: fast calls bring one every 3 s or so. */
+	const next = async () => {
+		for (const end = Date.now() + 120_000; ; await sleep(250)) {
+			const c = await cells();
+			if (c.todo.length || Date.now() > end) return c;
+		}
+	};
+	const daubed = (i) => settled(() => debug(F), (v) => v.daubs[i] === "1", 3000).then((v) => v.daubs[i] === "1");
+	let c = await next();
+	let i = c.todo[0];
+	let p = await stillSpot(F, `.bn-cell[data-i="${i}"]`);
+	await f.tap(p.x, p.y);
+	check("a tap on a called number daubs it", await daubed(i), { i, n: c.d.card[i] });
+	c = await cells();
+	const j = c.not[0];
+	p = await stillSpot(F, `.bn-cell[data-i="${j}"]`);
+	await f.tap(p.x, p.y);
+	await sleep(400);
+	check("…a tap on a number not called yet daubs nothing", (await debug(F)).daubs[j] !== "1", { j, n: c.d.card[j] });
+
+	// The keys: an arrow with nothing focused puts focus on the card; the arrows move it; Enter and Space daub.
+	const focused = () => F.evaluate(() => Number(document.activeElement?.closest?.(".bn-cell")?.dataset.i ?? -1));
+	await F.evaluate(() => document.activeElement?.blur?.());
+	await page.keyboard.press("ArrowRight");
+	check("an arrow key with nothing focused puts focus on the card", (await settled(focused, (v) => v >= 0, 2000)) >= 0);
+	const walk = async (to) => {
+		const at = await focused();
+		const [r0, c0, r1, c1] = [Math.floor(at / 5), at % 5, Math.floor(to / 5), to % 5];
+		for (let k = 0; k < Math.abs(r1 - r0); k++) await page.keyboard.press(r1 > r0 ? "ArrowDown" : "ArrowUp");
+		for (let k = 0; k < Math.abs(c1 - c0); k++) await page.keyboard.press(c1 > c0 ? "ArrowRight" : "ArrowLeft");
+		return (await settled(focused, (v) => v === to, 2000)) === to;
+	};
+	for (const key of ["Enter", " "]) {
+		c = await next();
+		i = c.todo[0];
+		check(`…the arrows move it to a called number (${i})`, await walk(i), { i, at: await focused() });
+		await page.keyboard.press(key);
+		check(`…${key === " " ? "Space" : "Enter"} daubs it`, await daubed(i), { i });
+	}
+
+	// The board of the balls called: ALL CALLS and CLOSE, C and Escape.
+	const board = (want) => settled(() => debug(F), (v) => v.boardOpen === want, 2000).then((v) => v.boardOpen === want);
+	const all = await spot(F, ".bn-all");
+	await f.tap(all.x, all.y);
+	check("ALL CALLS tapped: the board of the balls called opens", await board(true));
+	const close = await spot(F, ".bn-board-close");
+	await f.tap(close.x, close.y);
+	check("…CLOSE tapped: it closes", await board(false));
+	await page.keyboard.press("c");
+	check("C opens it", await board(true));
+	await page.keyboard.press("Escape");
+	check("…Escape closes it", await board(false));
+
+	// BINGO by B without the pattern: a false call (a foul) and a wait.
+	const R = (fn, arg) => F.evaluate(fn, arg);
+	const made = () => R(() => {
+		const d = window.__game.handle.debug();
+		return !!window.bingoNightRules.patternCells(d.pattern, (k) => d.daubs[k] === "1");
+	});
+	if (!(await made())) {
+		const you = (await debug(F)).you;
+		const fouls = (await debug(F)).fouls[you] ?? 0;
+		await page.keyboard.press("b");
+		const v = await settled(() => debug(F), (v) => (v.fouls[you] ?? 0) > fouls, 5000);
+		check("B calls BINGO: without the pattern a false call (a foul, and a wait)", (v.fouls[you] ?? 0) > fouls && v.lockedHere, { fouls: v.fouls, locked: v.lockedHere, button: v.button });
+	} else check("B: the pattern was made before a false call could be tried", false);
+	// Daubed on (cells pressed in the frame) until a line is made; then the button.
+	await F.evaluate(async () => {
+		const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+		for (const end = Date.now() + 240_000; Date.now() < end; await sleep(200)) {
+			const d = window.__game.handle.debug();
+			if (d.phase !== "play") return;
+			const called = new Set(d.called);
+			d.card.forEach((n, i) => i !== 12 && called.has(n) && d.daubs[i] !== "1" && document.querySelector(`.bn-cell[data-i="${i}"]`).click());
+			const now = window.__game.handle.debug();
+			if (window.bingoNightRules.patternCells(now.pattern, (k) => now.daubs[k] === "1")) return;
+		}
+	});
+	await until(F, () => !window.__game.handle.debug().lockedHere, null, 15_000);
+	const bingo = await stillSpot(F, ".bn-bingo");
+	await f.tap(bingo.x, bingo.y);
+	const won = await settled(() => debug(F), (v) => v.claimed[v.you] != null || v.winners.includes(v.you), 8000);
+	check("BINGO! tapped with a line made: the call is good", won.claimed[won.you] != null || won.winners.includes(won.you), { button: won.button, phase: won.phase, called: won.called.length });
+});
+
+// Pixel Logic, alone on 10×10 (cells under 44px at 390px: two taps): two
+// taps that mark then fill, a drag along a run, a hold and a right click
+// that cross, the FILL / CROSS switch, strokes cancelled (let go off the
+// sheet, or brought back to their first cell), the keys, and the zoom (+ / −,
+// the keys, a pan from the clues, a pinch, ctrl + the wheel).
+await community("pixel-logic", "inputs: Pixel Logic, two taps, a drag along a run, hold and right click, FILL / CROSS, cancelled strokes, keys, zoom", async (page) => {
+	const F = await solo(page, C("pixel-logic"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const ten = await spot(F, '.pl-setup button[data-size="10"]');
+	await f.tap(ten.x, ten.y);
+	await until(F, () => String(window.__game.handle.debug().size) === "10");
+	const go = await spot(F, '.pl-setup button[data-start="new"]');
+	await f.tap(go.x, go.y);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.phase === "play" && !!d.board;
+	});
+	const d0 = await debug(F);
+	const { n, pic, given } = d0.puzzle;
+	const fixed = (i) => !!given && given[i] !== ".";
+	const marks = async () => (await debug(F)).board.marks;
+	/** The empty cells now: in the picture (`on`) and not (`off`). */
+	const empty = async () => {
+		const m = await marks();
+		const all = [...Array(n * n).keys()].filter((i) => m[i] === "0" && !fixed(i));
+		return { m, on: all.filter((i) => pic[i] === "1"), off: all.filter((i) => pic[i] !== "1") };
+	};
+	const cell = async (i) => {
+		await F.evaluate((i) => document.querySelector(`.pl-cell[data-i="${i}"]`).scrollIntoView({ block: "center", inline: "center" }), i);
+		return stillSpot(F, `.pl-cell[data-i="${i}"]`);
+	};
+	const is = (i, v) => settled(marks, (m) => m[i] === v, 3000).then((m) => m[i] === v);
+	const marked = (i) => settled(() => debug(F), (v) => v.mark === i, 2000).then((v) => v.mark === i);
+	const twice = async (i) => {
+		const q = await cell(i);
+		await f.tap(q.x, q.y);
+		await marked(i);
+		await f.tap(q.x, q.y);
+	};
+
+	check("10×10 at 390px: cells under 44px, two taps", d0.twoTap === true, { cs: d0.cs });
+	let e = await empty();
+	const [a, b] = e.on;
+	let p = await cell(a);
+	await f.tap(p.x, p.y);
+	check("a first tap on a cell marks it and fills nothing", (await marked(a)) && (await marks())[a] === "0", { a });
+	p = await cell(b);
+	await f.tap(p.x, p.y);
+	check("…a tap on another cell moves the mark there", (await marked(b)) && (await marks())[a] === "0" && (await marks())[b] === "0", { b });
+	await twice(a);
+	check("…and a second tap on the marked cell fills it", await is(a, "1"), { a });
+
+	// A drag along a run of empty picture cells in a row fills it all.
+	e = await empty();
+	let run = [];
+	for (let r = 0; r < n; r++) {
+		for (let c0 = 0; c0 < n; c0++) {
+			let c1 = c0;
+			while (c1 < n && e.on.includes(r * n + c1)) c1++;
+			if (c1 - c0 > run.length) run = [...Array(c1 - c0).keys()].map((k) => r * n + c0 + k);
+		}
+	}
+	const [r0, r1] = [await cell(run[0]), await cell(run.at(-1))];
+	await f.drag([r0.x, r0.y], [r1.x, r1.y], { steps: 12, ms: 20 });
+	check(`a drag along a run of ${run.length} empty cells fills them all`, run.length > 1 && (await settled(marks, (m) => run.every((i) => m[i] === "1"), 3000).then((m) => run.every((i) => m[i] === "1"))), { run });
+
+	// Crosses: a hold, a right click.
+	e = await empty();
+	p = await cell(e.off[0]);
+	await f.hold([p.x, p.y], 650);
+	check("a hold on an empty cell crosses it", await is(e.off[0], "2"), { i: e.off[0] });
+	p = await cell(e.off[1]);
+	await page.mouse.click(p.x, p.y, { button: "right" });
+	check("a right click on an empty cell crosses it", await is(e.off[1], "2"), { i: e.off[1] });
+
+	// The FILL / CROSS switch.
+	const sw = await spot(F, ".pl-tool");
+	await f.tap(sw.x, sw.y);
+	const crossing = await settled(() => debug(F), (v) => v.tool === "cross", 2000);
+	check("FILL / CROSS tapped: CROSS", crossing.tool === "cross" && (await F.locator(".pl-tool").getAttribute("aria-checked")) === "true");
+	await twice(e.off[2]);
+	check("…then two taps on a cell cross it", await is(e.off[2], "2"), { i: e.off[2] });
+	const sw2 = await spot(F, ".pl-tool");
+	await f.tap(sw2.x, sw2.y);
+	check("…and tapped again: FILL", (await settled(() => debug(F), (v) => v.tool === "fill", 2000)).tool === "fill");
+
+	// Strokes cancelled: let go off the sheet, or brought back to the first cell.
+	e = await empty();
+	let before = e.m;
+	p = await cell(e.on[0]);
+	const sheet = (await spot(F, ".pl-scroll")).box;
+	await f.drag([p.x, p.y], [p.x, sheet.y + sheet.height + 24], { steps: 12, ms: 20 });
+	check("a stroke let go off the sheet puts nothing down", (await sleep(300), await marks()) === before, { from: e.on[0] });
+	const q = await cell(e.on[0] % n < n - 2 ? e.on[0] + 2 : e.on[0] - 2);
+	await f.down(p.x, p.y);
+	for (let k = 1; k <= 8; k++) (await f.move(p.x + ((q.x - p.x) * k) / 8, p.y), await sleep(20));
+	for (let k = 7; k >= 0; k--) (await f.move(p.x + ((q.x - p.x) * k) / 8, p.y), await sleep(20));
+	await f.up();
+	check("…nor one brought back to its first cell", (await sleep(300), await marks()) === before, { from: e.on[0] });
+
+	// The keys: the arrows move the cursor, Enter / Space put the tool's mark, F fills, X crosses, M switches.
+	await F.evaluate(() => document.activeElement?.blur?.());
+	const walk = async (to) => {
+		let cur = (await debug(F)).cur;
+		if (cur < 0) {
+			await page.keyboard.press("ArrowRight");
+			cur = (await settled(() => debug(F), (v) => v.cur >= 0, 2000)).cur;
+		}
+		const [y0, x0, y1, x1] = [Math.floor(cur / n), cur % n, Math.floor(to / n), to % n];
+		for (let k = 0; k < Math.abs(y1 - y0); k++) await page.keyboard.press(y1 > y0 ? "ArrowDown" : "ArrowUp");
+		for (let k = 0; k < Math.abs(x1 - x0); k++) await page.keyboard.press(x1 > x0 ? "ArrowRight" : "ArrowLeft");
+		return (await settled(() => debug(F), (v) => v.cur === to, 2000)).cur === to;
+	};
+	e = await empty();
+	check("the arrow keys move the cursor to a cell", await walk(e.on[0]), { to: e.on[0], cur: (await debug(F)).cur });
+	await page.keyboard.press("Enter");
+	check("…Enter puts the tool's mark (fill)", await is(e.on[0], "1"));
+	await walk(e.on[1]);
+	await page.keyboard.press(" ");
+	check("…Space too", await is(e.on[1], "1"));
+	await walk(e.on[2]);
+	await page.keyboard.press("f");
+	check("…F fills", await is(e.on[2], "1"));
+	await walk(e.off[0]);
+	await page.keyboard.press("x");
+	check("…X crosses", await is(e.off[0], "2"));
+	await page.keyboard.press("m");
+	check("…M switches to CROSS", (await settled(() => debug(F), (v) => v.tool === "cross", 2000)).tool === "cross");
+	await page.keyboard.press("m");
+	await settled(() => debug(F), (v) => v.tool === "fill", 2000);
+
+	// Zoom: + and − (keys and buttons), 0 to fit.
+	let cs = (await debug(F)).cs;
+	await page.keyboard.press("+");
+	await page.keyboard.press("+");
+	const bigger = (await settled(() => debug(F), (v) => v.cs > cs)).cs;
+	check("…+ zooms in (and shows − / +)", bigger > cs && (await F.locator(".pl-zoom").isVisible()), { before: cs, after: bigger });
+	await page.keyboard.press("-");
+	const less = (await settled(() => debug(F), (v) => v.cs < bigger)).cs;
+	check("…− zooms out", less < bigger, { before: bigger, after: less });
+	// The buttons show while zoomed in past the fit: in first, then out.
+	const plus = await spot(F, '.pl-zoom button[aria-label="Zoom in"]');
+	await f.tap(plus.x, plus.y);
+	const larger = (await settled(() => debug(F), (v) => v.cs > less)).cs;
+	check("Zoom in tapped: zoomed in", larger > less, { before: less, after: larger });
+	const minus = await spot(F, '.pl-zoom button[aria-label="Zoom out"]');
+	await f.tap(minus.x, minus.y);
+	const smaller = (await settled(() => debug(F), (v) => v.cs < larger)).cs;
+	check("Zoom out tapped: zoomed out", smaller < larger, { before: larger, after: smaller });
+	for (let k = 0; k < 8 && (await debug(F)).twoTap; k++) {
+		const z = await spot(F, '.pl-zoom button[aria-label="Zoom in"]');
+		await f.tap(z.x, z.y);
+		await sleep(150);
+	}
+	check("…zoomed in to 44px cells or more, one tap is enough again", (await debug(F)).twoTap === false, { cs: (await debug(F)).cs });
+	e = await empty();
+	p = await cell(e.on[0]);
+	await f.tap(p.x, p.y);
+	check("…a single tap on a cell fills it", await is(e.on[0], "1"), { i: e.on[0], cs: (await debug(F)).cs });
+
+	// Zoomed in, a drag that starts on the clues pans the sheet and puts nothing down.
+	const scroll = () => F.evaluate(() => { const s = document.querySelector(".pl-scroll"); return { x: s.scrollLeft, y: s.scrollTop, mx: s.scrollWidth - s.clientWidth, my: s.scrollHeight - s.clientHeight }; });
+	await F.evaluate(() => { const s = document.querySelector(".pl-scroll"); s.scrollTo((s.scrollWidth - s.clientWidth) / 2, (s.scrollHeight - s.clientHeight) / 2); });
+	const s0 = await scroll();
+	before = await marks();
+	const clue = await spot(F, ".pl-scroll");
+	const corner = (await spot(F, ".pl-corner")).box;
+	// The column clues: above the cells, right of the corner.
+	const [cx, cy] = [corner.x + corner.width + 40, corner.y + corner.height / 2];
+	await f.drag([cx + 40, cy], [cx - 20, cy], { steps: 10, ms: 16 });
+	const s1 = await scroll();
+	check("a drag begun on the clues pans the sheet", s0.mx > 0 && Math.abs(s1.x - s0.x) > 20, { s0, s1 });
+	check("…and puts nothing down", (await marks()) === before);
+	await page.keyboard.press("0");
+	cs = (await debug(F)).cs;
+
+	// A pinch zooms (two fingers: Chrome's CDP touch only).
+	const [mx, my] = [clue.x, clue.y];
+	if (!engineSkip(["webkit", "firefox"], "pixel-logic: a two-finger pinch", "Playwright has no multi-touch outside Chromium (CDP); the − / + buttons, the keys and ctrl+wheel stand in")) {
+		cs = (await settled(() => debug(F), (v) => v.twoTap, 2000)).cs;
+		const cdp = await page.context().newCDPSession(page);
+		const two = (type, d) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: mx - d, y: my, id: 1, radiusX: 11, radiusY: 13 }, { x: mx + d, y: my, id: 2, radiusX: 11, radiusY: 13 }] });
+		before = await marks();
+		await two("touchStart", 30);
+		for (let d = 34; d <= 110; d += 8) (await two("touchMove", d), await sleep(16));
+		await two("touchEnd");
+		f.dragEnd = Date.now();
+		check("two fingers spread on the sheet: it zooms in", (await settled(() => debug(F), (v) => v.cs > cs, 3000)).cs > cs, { before: cs, after: (await debug(F)).cs });
+		check("…and puts nothing down", (await marks()) === before);
+		await page.keyboard.press("0");
+	}
+
+	// Ctrl and the wheel (a desktop's pinch): zooms, and a plain wheel does not.
+	if (engineSkip(["webkit"], "pixel-logic: ctrl + the wheel", "Playwright: \"Mouse wheel is not supported in mobile WebKit\" (an iPhone has no wheel)")) return;
+	cs = (await settled(() => debug(F), (v) => v.twoTap, 2000)).cs;
+	await page.mouse.move(mx, my);
+	await page.mouse.wheel(0, 120);
+	await sleep(300);
+	const plain = (await debug(F)).cs;
+	await page.keyboard.down("Control");
+	await page.mouse.wheel(0, -60);
+	await page.keyboard.up("Control");
+	const wheeled = (await settled(() => debug(F), (v) => v.cs > cs)).cs;
+	check("ctrl + the wheel: zooms; the wheel alone does not", plain === cs && wheeled > cs, { before: cs, plain, wheeled });
+});
+
+// Five Letters, alone: a guess typed on the on-screen keys (⌫ takes a
+// letter back) and sent with ENTER; another on the phone's own keyboard
+// (letters, Backspace, Enter) once a tap on the board has the frame's
+// focus; Enter on a focused key is that key's, never the row's.
+await community("five-letters", "inputs: Five Letters, the on-screen keys, ⌫ and ENTER, the physical keyboard", async (page) => {
+	const F = await solo(page, C("five-letters"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const go = await spot(F, '.fl-setup button[data-start="new"]');
+	await f.tap(go.x, go.y);
+	await until(F, () => window.__game.handle.debug().phase === "play");
+	// Two words that are not the word (only the test reads it: no view carries it).
+	const [g1, g2] = await F.evaluate(() => {
+		const w = window.fiveLettersRules.ANSWERS[rules.snapshot().answer];
+		return window.fiveLettersRules.ALLOWED_LIST.filter((g) => g !== w && new Set(g).size === 5).slice(0, 2);
+	});
+	const key = async (k) => {
+		const p = await spot(F, `.fl-k[data-key="${k}"]`);
+		await f.tap(p.x, p.y);
+	};
+	const typed = (s) => settled(() => debug(F), (v) => v.typed === s, 2000).then((v) => v.typed);
+	const rows = (k) => settled(() => debug(F), (v) => v.rows.length >= k && !v.sent && v.turning < 0, 6000);
+	for (const ch of g1) await key(ch);
+	check(`the on-screen keys type the letters (${g1.toUpperCase()})`, (await typed(g1)) === g1, { typed: (await debug(F)).typed });
+	await key("back");
+	check("…⌫ takes the last one back", (await typed(g1.slice(0, 4))) === g1.slice(0, 4));
+	await key(g1[4]);
+	await typed(g1);
+	await key("enter");
+	let v = await rows(1);
+	check("…ENTER sends the guess: it comes back marked, a row", v.rows[0]?.w === g1 && /^[012]{5}$/.test(v.rows[0]?.m ?? ""), { rows: v.rows });
+
+	// The phone's own keyboard: a tap on the board gives the frame the keys.
+	const board = await spot(F, ".fl-board");
+	await f.tap(board.x, board.y);
+	for (const ch of g2) await page.keyboard.press(ch);
+	check(`the keyboard's letters type (${g2.toUpperCase()})`, (await typed(g2)) === g2, { typed: (await debug(F)).typed });
+	await page.keyboard.press("Backspace");
+	check("…Backspace takes the last one back", (await typed(g2.slice(0, 4))) === g2.slice(0, 4));
+	await page.keyboard.press(g2[4]);
+	await typed(g2);
+	await F.evaluate(() => document.querySelector('.fl-k[data-key="q"]').focus());
+	await page.keyboard.press("Enter");
+	await sleep(400);
+	v = await debug(F);
+	check("…Enter on a focused key is that key's, never the row's: nothing sent", v.sent === null && v.rows.length === 1 && v.typed === g2, { typed: v.typed, sent: v.sent, rows: v.rows.length });
+	// Only a script focuses a key (tabIndex -1, and a press takes no focus); WebKit
+	// keeps a button's focus through a tap on the board, so the test lets it go.
+	await F.evaluate(() => document.activeElement?.blur?.());
+	await f.tap(board.x, board.y);
+	await page.keyboard.press("Enter");
+	v = await rows(2);
+	check("…and Enter sends it", v.rows[1]?.w === g2, { rows: v.rows });
+});
+
 // The card games share one drag layer (card-games shared/): a card dragged
 // onto the table plays it, and a press that does not move is the tap. The
 // steps that are not the action under test (bids, the trump) are pressed in

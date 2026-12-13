@@ -209,6 +209,60 @@ The checks play alone. They run in all engines.
 | | S | inputs (once the board rearms after the first) |
 | Setup | Layout, shuffles, TODAY'S DEAL / NEW DEAL | inputs (NEW DEAL); test-taps (click) |
 
+### Bingo Night
+
+The checks play alone, with fast calls. They run in all engines.
+
+| Action | Method | Check |
+|---|---|---|
+| Daub a number | Tap a called number on your card | inputs |
+| | Tap one not called yet (refused, the cell nudges) | inputs (nothing daubed) |
+| | Arrow keys onto the card and along it, then Enter or Space | inputs (an arrow with nothing focused, the arrows, Enter, Space) |
+| Call BINGO | BINGO! | inputs (with a line made: the call is good) |
+| | B | inputs (without the pattern: a false call, a foul and a wait) |
+| See every ball called | ALL CALLS, closed by CLOSE | inputs |
+| | C, closed by Escape | inputs |
+| Setup | Speed, pattern, DEAL THE CARDS | inputs (fast, DEAL THE CARDS); test-taps (click) |
+
+### Pixel Logic
+
+The checks play 10×10 alone, which fits a 390px phone at cells under 44px.
+They run in all engines except where marked. Like Defuse, cells under 44px
+take two taps: the first marks the cell (its row and column lit), a tap on
+another moves the mark, and a second tap on the marked cell acts. Drags,
+holds, right clicks and the keys act at once.
+
+| Action | Method | Check |
+|---|---|---|
+| Fill (or cross, with CROSS on) | Tap a cell twice (under 44px) | inputs: the first marks and fills nothing, another tap moves the mark, the second fills |
+| | Tap a cell once (44px or more) | inputs (zoomed in with Zoom in) |
+| | Drag along a row or column (the first cell sets what the run becomes) | inputs (a run of empty picture cells) |
+| Cross | Hold a cell | inputs |
+| | Right click | inputs |
+| | FILL / CROSS, then tap (twice under 44px) | inputs (the switch both ways) |
+| Cancel a stroke | Let go off the sheet | inputs (nothing put down) |
+| | Bring it back to its first cell | inputs (nothing put down) |
+| Keyboard | Arrows move the cursor; Enter or Space put the tool's mark; F fills; X crosses; M switches; + / − / 0 zoom | inputs (arrows, Enter, Space, F, X, M, +, −) |
+| Look around | One-finger pan begun on the clues | inputs: it pans, and puts nothing down |
+| | Pinch | inputs (Chrome only: Playwright has no multi-touch in WebKit or Firefox) |
+| | Zoom in / Zoom out buttons (shown once zoomed past the fit) | inputs |
+| | Ctrl + wheel | inputs (not WebKit: Playwright has no wheel in mobile WebKit) |
+| Setup | Size, mistakes, TODAY'S PUZZLE / NEW PUZZLE | inputs (10×10, NEW PUZZLE); test-taps (click) |
+
+### Five Letters
+
+The checks play alone. They run in all engines.
+
+| Action | Method | Check |
+|---|---|---|
+| Type a letter | The on-screen keys | inputs |
+| | The phone's or computer's keyboard (after a tap on the board gives the game the keys) | inputs |
+| Take a letter back | ⌫ | inputs |
+| | Backspace | inputs |
+| Send the guess | ENTER | inputs (it comes back marked, a row) |
+| | Enter | inputs; Enter on a focused key is that key's and sends nothing (inputs) |
+| Setup | Hints, timer, bots, TODAY'S WORD / A NEW WORD | inputs (A NEW WORD); test-taps (click) |
+
 ### Bubble Rush
 
 | Action | Method | Check |

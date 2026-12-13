@@ -388,6 +388,116 @@ async function trailMoves(page, seconds) {
 	}
 }
 
+/**
+ * Bingo Night: this phone's card daubed as a person does, each called number
+ * on it tapped a moment after it is drawn; for `seconds` or until the game
+ * is over.
+ */
+async function bingoDaubs(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const end = Date.now() + seconds * 1000;
+	while (Date.now() < end) {
+		const d = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
+		if (!d || d.phase === "over") break;
+		const called = new Set(d.called);
+		const i = d.phase === "play" && d.card ? d.card.findIndex((n, k) => k !== 12 && called.has(n) && d.daubs[k] !== "1") : -1;
+		if (i < 0) {
+			await sleep(200);
+			continue;
+		}
+		const box = await G.locator(`.bn-cell[data-i="${i}"]`).boundingBox().catch(() => null);
+		if (!box) break;
+		await sleep(500);
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		await sleep(250);
+	}
+}
+
+/**
+ * Pixel Logic: the picture filled run by run (the puzzle's own, read in the
+ * frame), a drag along each run like a finger, a lone cell tapped (twice
+ * where the cells take two taps); for `seconds` or until this sheet is done.
+ */
+async function pixelStrokes(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const end = Date.now() + seconds * 1000;
+	while (Date.now() < end) {
+		const d = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
+		if (!d || d.phase === "over" || d.board?.done) break;
+		if (d.phase !== "play" || !d.board || d.board.lockedMs) {
+			await sleep(200);
+			continue;
+		}
+		// The first run, row by row, with a cell still to fill: its unfilled stretch from there.
+		const { n, pic, given } = d.puzzle;
+		const todo = (i) => pic[i] === "1" && d.board.marks[i] !== "1" && given?.[i] !== "1";
+		let run = null;
+		for (let i = 0; i < n * n && !run; i++) {
+			if (!todo(i)) continue;
+			let j = i;
+			while ((j + 1) % n && todo(j + 1)) j++;
+			run = [i, j];
+		}
+		if (!run) break;
+		const at = async (i) => {
+			const b = await G.locator(`.pl-cell[data-i="${i}"]`).boundingBox().catch(() => null);
+			return b && { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+		};
+		const A = await at(run[0]);
+		const B = await at(run[1]);
+		if (!A || !B) break;
+		await page.mouse.move(A.x, A.y);
+		if (run[0] === run[1]) {
+			for (let k = 0; k < (d.twoTap ? 2 : 1); k++) {
+				if (k) await sleep(200);
+				await page.mouse.down();
+				await sleep(60);
+				await page.mouse.up();
+			}
+		} else {
+			await page.mouse.down();
+			for (let k = 1; k <= 8; k++) {
+				await sleep(30);
+				await page.mouse.move(A.x + ((B.x - A.x) * k) / 8, A.y + ((B.y - A.y) * k) / 8);
+			}
+			await sleep(60);
+			await page.mouse.up();
+		}
+		await sleep(900);
+	}
+}
+
+/**
+ * Five Letters: this phone's guesses, each the one a sharp bot would make from
+ * the rows so far (five-letters-rules.js `botGuess`, read in the frame),
+ * typed on the on-screen keys; for `seconds` or until this board is done.
+ */
+async function fiveLetterGuesses(page, seconds) {
+	const G = await gameScope(page, 20_000);
+	const end = Date.now() + seconds * 1000;
+	while (Date.now() < end) {
+		const d = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
+		if (!d || d.phase === "over" || d.done) break;
+		if (d.phase !== "play" || d.sent || d.turning >= 0 || d.typed) {
+			await sleep(200);
+			continue;
+		}
+		const word = await G.evaluate(() => {
+			const rows = window.__game.handle.debug().rows.map((r) => ({ w: r.w, m: r.m }));
+			return window.fiveLettersRules.botGuess(rows, Math.random, {}, "sharp");
+		}).catch(() => null);
+		if (!word) break;
+		for (const ch of [...word, "enter"]) {
+			const box = await G.locator(`.fl-k[data-key="${ch}"]`).boundingBox().catch(() => null);
+			if (!box) return;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+			await sleep(ch === "enter" ? 400 : 160);
+		}
+		await G.waitForFunction(() => { const d = window.__game.handle.debug(); return !d.sent && d.turning < 0; }, null, { timeout: 8000 }).catch(() => {});
+		await sleep(600);
+	}
+}
+
 /** A person's Tic Tac Toe move (tttPick), clicked on the square. */
 async function tttMove(page, G, v) {
 	const box = await G.locator("#ttt button").nth(tttPick(v.board, v.you)).boundingBox();
@@ -1045,6 +1155,73 @@ const GAMES = {
 		async play([page], seconds) {
 			await trailMoves(page, seconds);
 			await sleep(1200);
+		},
+	},
+
+	"bingo-night": {
+		file: "?game=lokeshmohanty%2Fbingo-night&fresh=1",
+		// One phone and two bots, fast calls to a full house, upright like a phone.
+		peers: 1,
+		seconds: 16,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator('.bn-setup button[data-speed="fast"]').first().click({ timeout: 10_000 });
+			await G.locator('.bn-setup button[data-pattern="full"]').first().click({ timeout: 10_000 });
+			await G.locator(".bn-deal").first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "play", null, { timeout: 20_000 });
+			// The first calls off camera: the clip opens on a card already daubed.
+			await bingoDaubs(page, 14);
+		},
+		async play([page], seconds) {
+			await bingoDaubs(page, seconds);
+			await sleep(1200);
+		},
+	},
+
+	"pixel-logic": {
+		file: "?game=lokeshmohanty%2Fpixel-logic&fresh=1",
+		// One phone racing two bots on the same 10×10 picture, upright like a phone.
+		peers: 1,
+		seconds: 16,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator('.pl-setup button[data-size="10"]').first().click({ timeout: 10_000 });
+			await G.locator('.pl-setup button[data-start="new"]').first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.board, null, { timeout: 20_000 });
+			// A few runs off camera: the clip opens on a sheet part filled.
+			await pixelStrokes(page, 4);
+		},
+		async play([page], seconds) {
+			await pixelStrokes(page, seconds);
+			await sleep(1200);
+		},
+	},
+
+	"five-letters": {
+		file: "?game=lokeshmohanty%2Ffive-letters&fresh=1",
+		// One phone racing two sharp bots for the same word, upright like a phone.
+		peers: 1,
+		seconds: 16,
+		width: 460,
+		height: 760,
+		async beforeStart([page]) {
+			await soloTable(page, 3);
+			const G = await gameScope(page, 20_000);
+			await G.locator('.fl-setup button[data-level="sharp"]').first().click({ timeout: 10_000 });
+			await G.locator('.fl-setup button[data-start="new"]').first().click({ timeout: 10_000 });
+			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "play", null, { timeout: 20_000 });
+			// The first guess off camera: the clip opens on a marked row.
+			await fiveLetterGuesses(page, 3);
+		},
+		async play([page], seconds) {
+			await fiveLetterGuesses(page, seconds);
+			await sleep(1500);
 		},
 	},
 
