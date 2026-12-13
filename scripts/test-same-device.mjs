@@ -133,12 +133,17 @@ try {
 	);
 	const ids = flagged.map(([id]) => id);
 	const want = ["connect4", "neon-bid", "neon-fission", "tic-tac-toe-js"];
-	const community = ["five-in-a-row", "ludo", "snakes-and-ladders"].filter((g) => communityHas(`lokeshmohanty/${g}`)).map((g) => `lokeshmohanty/${g}`);
-	check("the listed games that take people here: Connect 4, Neon Bid, Neon Fission, Tic Tac Toe, Five in a Row, Ludo, Snakes & Ladders (as pinned)", [...want, ...community].every((g) => ids.includes(g)) && !ids.some((g) => /sudoku|survival|bubble|draw-guess/.test(g)), flagged);
+	const community = ["five-in-a-row", "ludo", "snakes-and-ladders", "pairs"].filter((g) => communityHas(`lokeshmohanty/${g}`)).map((g) => `lokeshmohanty/${g}`);
+	check("the listed games that take people here: Connect 4, Neon Bid, Neon Fission, Tic Tac Toe, Five in a Row, Ludo, Snakes & Ladders, Pairs (as pinned)", [...want, ...community].every((g) => ids.includes(g)) && !ids.some((g) => /sudoku|survival|bubble|draw-guess/.test(g)), flagged);
 	for (const id of [...want, ...community]) {
 		await page.goto(url(`?game=${encodeURIComponent(id)}&fresh=1`));
 		await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click({ timeout: TIMEOUT });
 		await page.locator(".quick-table").waitFor({ timeout: TIMEOUT });
+		// A game that can be played alone (Pairs) opens its table at one seat: add the second.
+		if (Number(await page.locator(".quick-table .quick-n").textContent()) < 2) {
+			await page.locator('.quick-table [data-qt="plus"]').click();
+			await page.locator('.quick-table [data-qt="seat1-person"]').waitFor({ timeout: TIMEOUT }).catch(() => {});
+		}
 		const seg = await page.locator('.quick-table [data-qt="seat1-person"]').count();
 		const label = await page.evaluate((id) => NeonArcade.playLabels(NeonArcade.getGame(id)).solo, id);
 		check(`${id}: the table offers PERSON for seat 2; the card says SINGLE PLAYER / SAME DEVICE`, seg === 1 && label === "SINGLE PLAYER / SAME DEVICE", { seg, label });

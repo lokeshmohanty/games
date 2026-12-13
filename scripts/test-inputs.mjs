@@ -732,7 +732,7 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 			return n ? `${n.tagName}.${String(n.className).slice(0, 30)}${n.dataset?.i ? `#${n.dataset.i}` : ""}` : null;
 		}, [x - (fr?.x ?? 0), y - (fr?.y ?? 0)]);
 		const v = await debug(F);
-		return { at, phase: v.phase, mode: v.mode, mark: v.mark, cs: v.cs, locked: v.board?.lockedMs, done: v.board?.done, out: v.board?.out };
+		return { at, tap: [Math.round(x), Math.round(y)], frame: fr && [Math.round(fr.x), Math.round(fr.y)], phase: v.phase, mode: v.mode, mark: v.mark, cs: v.cs, locked: v.board?.lockedMs, done: v.board?.done, out: v.board?.out };
 	};
 	const twice = async (i) => {
 		const q = await plate(i);
@@ -829,6 +829,18 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 	const after = (await debug(F)).board;
 	check("a one-finger drag on the field pans it", s0.mx > 0 && s0.my > 0 && s1.x > s0.x + 30 && s1.y > s0.y + 40, { s0, s1 });
 	check("…and probes and tags nothing", after.open === before.open && after.tags === before.tags);
+	// A refit (here the phone's height changing, as a browser's bars come and
+	// go) keeps the view where it was: it threw the field back to its corner
+	// before 2026-12-12, so a plate just scrolled to moved from under the finger.
+	const mid = () => F.evaluate(() => { const s = document.querySelector(".df-scroll"); const cs = window.__game.handle.debug().cs; return { x: (s.scrollLeft + s.clientWidth / 2) / cs, y: (s.scrollTop + s.clientHeight / 2) / cs }; });
+	const vp = page.viewportSize();
+	const m0 = await mid();
+	await page.setViewportSize({ width: vp.width, height: vp.height - 60 });
+	await sleep(400);
+	await page.setViewportSize(vp);
+	await sleep(400);
+	const m1 = await mid();
+	check("a refit (the phone's height changing) keeps the field's view where it was", Math.abs(m1.x - m0.x) < 1 && Math.abs(m1.y - m0.y) < 1, { m0, m1 });
 
 	// A pinch zooms (two fingers: Chrome's CDP touch only).
 	if (!engineSkip(["webkit", "firefox"], "defuse: a two-finger pinch", "Playwright has no multi-touch outside Chromium (CDP); the − / + buttons and ctrl+wheel stand in")) {
@@ -875,6 +887,196 @@ await community("defuse", "inputs: Defuse, two taps under 44px, probe, tag (hold
 	await page.keyboard.up("Control");
 	const wheeled = (await settled(() => debug(F), (v) => v.cs < cs)).cs;
 	check("ctrl + the wheel: zooms; the wheel alone does not", plain === cs && wheeled < cs, { before: cs, plain, wheeled });
+});
+
+// Pairs, alone (every turn is yours): a card tapped, a card pushed across
+// as it is let go, and the keys (the arrows onto the board and along it,
+// Enter and Space). Each is checked to have turned the card.
+await community("pairs", "inputs: Pairs, a card tapped, a card pushed, the arrows, Enter and Space", async (page) => {
+	const F = await solo(page, C("pairs"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const deal = await spot(F, ".pa-go button");
+	await f.tap(deal.x, deal.y);
+	await until(F, () => window.__game.handle.debug().phase === "play");
+	/** A card that can be turned now (none up, or a second beside the one up), once no miss is on show. */
+	const ready = async () => {
+		const d = await settled(() => debug(F), (v) => v.phase === "play" && v.turn === v.you && !v.missOnShow, 10_000);
+		const free = d.cards.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0 && i !== d.up);
+		return { d, i: free[0] };
+	};
+	const turned = (i, n) => settled(() => debug(F), (v) => v.n > n, 3000).then((v) => v.n > n && (v.shown[i] != null || v.cards[i] != null || v.miss?.cards.includes(i)));
+	let { d, i } = await ready();
+	let c = await stillSpot(F, `.pa-card[data-i="${i}"]`);
+	await f.tap(c.x, c.y);
+	check("a tap on a card turns it", await turned(i, d.n), { i });
+	({ d, i } = await ready());
+	c = await stillSpot(F, `.pa-card[data-i="${i}"]`);
+	await f.drag([c.x - 24, c.y], [c.x + 24, c.y], { steps: 6, ms: 16 });
+	check("a card pushed across as it is let go turns", await turned(i, d.n), { i });
+	// The keys: with nothing on the board focused, an arrow puts focus on it; the arrows move it; Enter and Space turn.
+	({ d } = await ready());
+	await F.evaluate(() => document.activeElement?.blur?.());
+	await page.keyboard.press("ArrowRight");
+	const onBoard = await settled(() => F.evaluate(() => document.activeElement?.closest?.(".pa-card")?.dataset.i ?? null), (v) => v != null, 2000);
+	check("an arrow key with nothing focused puts focus on the board", onBoard != null, { onBoard });
+	for (const key of ["Enter", " "]) {
+		({ d } = await ready());
+		const free = d.cards.map((x, k) => (x ? -1 : k)).filter((k) => k >= 0 && k !== d.up);
+		let at = Number(await F.evaluate(() => document.activeElement?.closest?.(".pa-card")?.dataset.i ?? -1));
+		for (let k = 0; k < 20 && !free.includes(at); k++) {
+			await page.keyboard.press("ArrowRight");
+			at = Number(await F.evaluate(() => document.activeElement?.closest?.(".pa-card")?.dataset.i ?? -1));
+		}
+		check(`…the arrows move it along to a card face down (${at})`, free.includes(at), { at });
+		// The key goes to the card the arrows reached: focused again just before (a WebKit
+		// run once lost the Space between reading the focus and pressing, 1 in 8 locally).
+		await F.locator(`.pa-card[data-i="${at}"]`).focus();
+		await page.keyboard.press(key);
+		const ok = await settled(() => debug(F), (v) => v.n > d.n, 5000).then((v) => v.n > d.n);
+		const v = await debug(F);
+		check(`…${key === " " ? "Space" : "Enter"} turns the focused card`, ok && (v.shown[at] != null || v.cards[at] != null || !!v.miss?.cards.includes(at)), { at, n: [d.n, v.n], up: v.up, missOnShow: v.missOnShow, focus: await F.evaluate(() => document.activeElement?.className ?? null), game: await F.evaluate((i) => { try { return { pending: [...pending.keys()], canTurn: canTurn(i), myTurn: myTurn(), showing: showing(), viewUp: view.up, cardsUp: view.cards.map((c, k) => (c ? k : -1)).filter((k) => k >= 0) }; } catch (e) { return String(e); } }, at) });
+	}
+});
+
+// Pairs: a card of the last miss turned again before its back is drawn (the
+// turn-down runs on a timer a moment after the show ends; held back here, as
+// a busy phone can be late), then a second card: both turn. Before
+// 2026-12-12 the first stayed pending 4 s and the second was refused.
+await community("pairs", "inputs: Pairs, a card of the last miss turned again at once, then another", async (page) => {
+	const F = await solo(page, C("pairs"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const deal = await spot(F, ".pa-go button");
+	await f.tap(deal.x, deal.y);
+	await until(F, () => window.__game.handle.debug().phase === "play");
+	const turnCard = async (i) => {
+		const n = (await debug(F)).n;
+		await F.evaluate((i) => document.querySelector(`.pa-card[data-i="${i}"]`).click(), i);
+		return settled(() => debug(F), (v) => v.n > n, 3000).then((v) => v.n > n);
+	};
+	const freeCards = (d) => d.cards.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0 && i !== d.up);
+	// Turn pairs of cards until one is a miss.
+	let miss = null;
+	for (let k = 0; k < 8 && !miss; k++) {
+		let d = await settled(() => debug(F), (v) => !v.missOnShow && v.up == null, 5000);
+		const [a, b] = freeCards(d);
+		await turnCard(a);
+		await turnCard(b);
+		d = await settled(() => debug(F), (v) => v.missOnShow || v.cards[b] != null, 3000);
+		if (d.missOnShow) miss = d.miss.cards;
+	}
+	check("a miss to work with", !!miss, { miss });
+	if (!miss) return;
+	await F.evaluate(() => clearTimeout(missTimer)); // the turn-down's timer, late
+	await settled(() => debug(F), (v) => !v.missOnShow, 5000);
+	check("…its first card turned again before its back is drawn: turns", await turnCard(miss[0]), { card: miss[0] });
+	const next = freeCards(await debug(F)).find((i) => i !== miss[0]);
+	check("…and the next card turns too (not held by a turn already answered)", await turnCard(next), { next, ...(await F.evaluate(() => ({ pending: [...pending.keys()] }))) });
+});
+
+// Tile Trail, alone: a pair taken by two taps; a tap that picks up, a tap
+// again that puts down, a tap on another that picks that one instead; a
+// tile dragged onto its twin (taken) and let go elsewhere (springs back);
+// the keys (arrows, Enter on a tile and its twin, Escape, S); SHUFFLE.
+await community("tile-trail", "inputs: Tile Trail, taps, a drag onto the twin and off it, the keys, SHUFFLE", async (page) => {
+	const F = await solo(page, C("tile-trail"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const go = await spot(F, '.tt-setup button[data-start="new"]');
+	await f.tap(go.x, go.y);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.phase === "play" && !!d.board;
+	});
+	/** The open pairs now, from the rules; and the free tiles. */
+	const open = () =>
+		F.evaluate(() => {
+			const d = window.__game.handle.debug();
+			const R = window.tileTrailRules;
+			const g = R.geometry(d.deal.layout);
+			const p = Uint8Array.from(d.board.present, Number);
+			return { pairs: R.matches(g, p, d.board.faces), free: R.freeTiles ? R.freeTiles(g, p) : g.t.map((_, i) => i).filter((i) => p[i] && R.isFree(g, p, i)) };
+		});
+	const tile = (i) => stillSpot(F, `.tt-board .tl[data-i="${i}"]`);
+	const taken = (n) => settled(() => debug(F), (v) => v.board.cleared > n, 3000).then((v) => v.board.cleared > n);
+	const sel = (want) => settled(() => debug(F), (v) => v.sel === want, 2000).then((v) => v.sel);
+
+	let o = await open();
+	let [a, b] = o.pairs[0];
+	let ta = await tile(a);
+	await f.tap(ta.x, ta.y);
+	check("a tap on a free tile picks it up", (await sel(a)) === a, { a });
+	await f.tap(ta.x, ta.y);
+	check("…a tap on it again puts it down", (await sel(-1)) === -1);
+	const other = o.free.find((k) => k !== a && k !== b);
+	await f.tap(ta.x, ta.y);
+	await sel(a);
+	if (other != null) {
+		const tb = await tile(other);
+		await f.tap(tb.x, tb.y);
+		check("…a tap on another free tile (not its twin) picks that one instead", (await sel(other)) === other, { other });
+		await f.tap(ta.x, ta.y);
+		await sel(a);
+	}
+	let n = (await debug(F)).board.cleared;
+	const twin = await tile(b);
+	await f.tap(twin.x, twin.y);
+	check("…and a tap on its twin takes the pair", await taken(n), { pair: [a, b] });
+
+	// A drag onto its twin takes the pair; let go elsewhere it springs back.
+	o = await open();
+	[a, b] = o.pairs[0];
+	ta = await tile(a);
+	n = (await debug(F)).board.cleared;
+	const { box: bay } = await spot(F, ".tt-board");
+	const [ex, ey] = [bay.x + 4, bay.y + bay.height - 4];
+	await f.down(ta.x, ta.y);
+	for (let k = 1; k <= 10; k++) (await f.move(ta.x + ((ex - ta.x) * k) / 10, ta.y + ((ey - ta.y) * k) / 10), await sleep(16));
+	const held = (await debug(F)).sel;
+	await f.up();
+	const back = await settled(() => debug(F), (v) => v.sel === -1, 2000);
+	check("a tile dragged is held (picked up) while it moves", held === a, { held, a });
+	check("…let go off its twin it springs back: nothing taken, nothing held", back.board.cleared === n && back.sel === -1, { sel: back.sel });
+	await sleep(400);
+	ta = await tile(a);
+	const tb = await tile(b);
+	await f.drag([ta.x, ta.y], [tb.x, tb.y], { steps: 12, ms: 16 });
+	check("a tile dragged onto its twin takes the pair", await taken(n), { pair: [a, b] });
+
+	// The keys: arrows walk the free tiles, Enter picks up and takes, Escape puts down.
+	await F.locator(".tt-board").focus().catch(() => {});
+	await page.keyboard.press("ArrowRight");
+	const cur0 = (await debug(F)).cur;
+	await page.keyboard.press("ArrowRight");
+	const cur1 = (await settled(() => debug(F), (v) => v.cur !== cur0, 2000)).cur;
+	o = await open();
+	check("the arrow keys move between free tiles", cur1 !== cur0 && o.free.includes(cur1), { cur0, cur1 });
+	await page.keyboard.press("Enter");
+	check("…Enter picks up the tile under the cursor", (await sel(cur1)) === cur1, { cur1 });
+	await page.keyboard.press("Escape");
+	check("…Escape puts it down", (await sel(-1)) === -1);
+	// Enter on a tile, then the arrows to its twin, Enter takes the pair.
+	const pair = o.pairs.find((p) => p.includes(cur1)) ?? o.pairs[0];
+	const walkTo = async (i) => {
+		for (let k = 0; k < 40 && (await debug(F)).cur !== i; k++) await page.keyboard.press("ArrowRight");
+		return (await debug(F)).cur === i;
+	};
+	n = (await debug(F)).board.cleared;
+	const reached = (await walkTo(pair[0])) && (await page.keyboard.press("Enter"), (await sel(pair[0])) === pair[0]) && (await walkTo(pair[1]));
+	await page.keyboard.press(" ");
+	check("…Enter on a tile, the arrows to its twin, Space: the pair taken", reached && (await taken(n)), { pair, reached });
+
+	// SHUFFLE (the button), then S once the board is rearmed.
+	let used = (await debug(F)).board.used;
+	const sh = await spot(F, ".tt-shuffle");
+	await f.tap(sh.x, sh.y);
+	check("SHUFFLE tapped: the tiles left are dealt again", (await settled(() => debug(F), (v) => v.board.used > used, 3000)).board.used > used);
+	await settled(() => debug(F), (v) => v.board.lockedMs === 0, 25_000, 250);
+	used = (await debug(F)).board.used;
+	await F.locator(".tt-board").focus().catch(() => {});
+	await page.keyboard.press("s");
+	check("…S shuffles too", (await settled(() => debug(F), (v) => v.board.used > used, 3000)).board.used > used, { used });
 });
 
 // The card games share one drag layer (card-games shared/): a card dragged

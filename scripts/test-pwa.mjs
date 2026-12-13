@@ -671,6 +671,45 @@ console.log("\npwa: every game offline in single player");
 			});
 			return until(G, (d) => (d.progress[self]?.moves ?? 0) > 0);
 		},
+		"lokeshmohanty/pairs": async (G) => {
+			// DEAL, then on this phone's turn a card turned: the host counts it (the card count moves).
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^DEAL$/);
+				return d.phase === "play";
+			});
+			if (!d) return null;
+			// On this phone's turn: a card turned, and the host's count of cards moves past it.
+			let after = null;
+			return until(G, async (d) => {
+				if (after != null) return d.n > after;
+				if (d.turn === d.you && !d.missOnShow && d.up == null) {
+					after = d.n;
+					await G.evaluate(() => document.querySelector(".pa-card:not([aria-disabled='true'])")?.click());
+				}
+				return false;
+			}, 40_000);
+		},
+		"lokeshmohanty/tile-trail": async (G) => {
+			// NEW DEAL, then the pair the bots' plan takes, tapped: the host counts it cleared.
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^NEW DEAL$/);
+				return d.phase === "play" && d.board;
+			});
+			if (!d) return null;
+			const self = await G.evaluate(() => window.arcade.party.self);
+			await G.evaluate(() => {
+				const d = window.__game.handle.debug();
+				const R = window.tileTrailRules;
+				const m = R.plan(R.geometry(d.deal.layout), Uint8Array.from(d.board.present, Number), d.board.faces, Math.random, 2);
+				const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true };
+				for (const i of m ?? []) {
+					const c = document.querySelector(`.tt-board .tl[data-i="${i}"]`);
+					c.dispatchEvent(new PointerEvent("pointerdown", at));
+					c.dispatchEvent(new PointerEvent("pointerup", at));
+				}
+			});
+			return until(G, (d) => (d.progress[self] ?? 0) > 0);
+		},
 		"lokeshmohanty/defuse": async (G) => {
 			// NEW FIELD, then a tap on a panel the solver proves safe: the host counts it cleared.
 			const d = await until(G, async (d) => {

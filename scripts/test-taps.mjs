@@ -57,6 +57,8 @@ const EXEMPT = {
 	],
 	"bubble-rush": [],
 	"stack-up": [],
+	pairs: [],
+	"tile-trail": [],
 	defuse: [
 		{
 			sel: ".c",
@@ -547,6 +549,99 @@ const GAMES = {
 		});
 		await readyToClick(page);
 		await audit(page, G, "defuse", "a Large field, zoomed in", { min: 3, scrolled: ".df-scroll", fit: [".df-bay, .df-mode, .df-zoom", 3] });
+	},
+
+	/**
+	 * The host's setup the first time, the board on your turn, played to the
+	 * end with a memory of every face shown (cards pressed in the frame), the
+	 * end with the board stepped aside or readable above the tucked card, and
+	 * its next-game line.
+	 */
+	async pairs(page) {
+		const G = await solo(page, "pairs", 2);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "pairs", "set up the game", { min: 10 });
+		await press(G, ".pa-go button");
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && d.turn === d.you && !d.missOnShow;
+		}, null, 60_000);
+		await readyToClick(page);
+		await audit(page, G, "pairs", "the board on your turn", { min: 16, fit: [".pa-board", 1] });
+		await G.evaluate(async () => {
+			const seen = new Map();
+			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+			for (const end = Date.now() + 240_000; Date.now() < end; await sleep(120)) {
+				const d = window.__game.handle.debug();
+				if (d.phase === "over") return;
+				d.cards.forEach((c, i) => c && seen.set(i, c.v));
+				if (d.miss) d.miss.cards.forEach((i, k) => seen.set(i, d.miss.values[k]));
+				if (d.phase !== "play" || d.turn !== d.you || d.missOnShow) continue;
+				const free = d.cards.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0 && i !== d.up);
+				let i;
+				if (d.up != null) i = free.find((k) => seen.get(k) === d.cards[d.up].v) ?? free.find((k) => !seen.has(k)) ?? free[0];
+				else {
+					for (const a of free) for (const b of free) if (i == null && a !== b && seen.has(a) && seen.get(a) === seen.get(b)) i = a;
+					i ??= free.find((k) => !seen.has(k)) ?? free[0];
+				}
+				document.querySelector(`.pa-card[data-i="${i}"]`).click();
+				await sleep(350);
+			}
+		});
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		await audit(page, G, "pairs", "the end", { min: 0, under: ".pa-board" });
+		await nextGameLine(page, G, "pairs", { line: ".pa-next", change: ".pa-next-change", picks: ".pa-next .pa-opt", says: "Next game: 4×4 · animals · normal bots", min: 7, pick: '.pa-next button[data-value="6x6"]', after: "Next game: 6×6 · animals · normal bots" });
+	},
+
+	/**
+	 * The host's setup the first time, the deal, cleared pair by pair (the
+	 * bots' own plan, as a finger's pointer events), the end and its
+	 * next-game line; PLAY AGAIN straight in.
+	 */
+	async "tile-trail"(page) {
+		const G = await solo(page, "tile-trail", 2);
+		await until(G, () => window.__game.handle.debug().phase === "setup");
+		await audit(page, G, "tile-trail", "set up the deal", { min: 6 });
+		await press(G, '.tt-setup button[data-start="new"]');
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && !!d.board;
+		});
+		await readyToClick(page);
+		await audit(page, G, "tile-trail", "the deal", { min: 2, fit: [".tt-board, .tt-shuffle", 2] });
+		await G.evaluate(async () => {
+			const R = window.tileTrailRules;
+			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+			const tap = (i) => {
+				const c = document.querySelector(`.tt-board .tl[data-i="${i}"]`);
+				const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, clientX: 0, clientY: 0 };
+				c.dispatchEvent(new PointerEvent("pointerdown", at));
+				c.dispatchEvent(new PointerEvent("pointerup", at));
+			};
+			for (let k = 0; k < 400; k++) {
+				const d = window.__game.handle.debug();
+				if (d.phase !== "play" || !d.board || d.board.done || d.board.stuck) return;
+				if (d.board.lockedMs) {
+					await sleep(250);
+					continue;
+				}
+				const m = R.plan(R.geometry(d.deal.layout), Uint8Array.from(d.board.present, Number), d.board.faces, Math.random, 2);
+				if (m) (tap(m[0]), tap(m[1]));
+				else document.querySelector(".tt-shuffle").click();
+				await sleep(60);
+			}
+		});
+		await until(G, () => window.__game.handle.debug().phase === "over", null, 120_000);
+		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
+		await audit(page, G, "tile-trail", "cleared", { min: 0, under: ".tt-bay" });
+		await nextGameLine(page, G, "tile-trail", { line: ".tt-next", change: ".tt-next-change", picks: ".tt-next .tt-opt", says: "Next game: Pond · new deal · 3 shuffles", min: 6, pick: '.tt-next button[data-shuffles="99"]', after: "Next game: Pond · new deal · any shuffles" });
+		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
+		await until(G, () => {
+			const d = window.__game.handle.debug();
+			return d.match === 2 && d.phase === "play" && !!d.board;
+		});
+		check("tile-trail · PLAY AGAIN: straight in, on the next game's choices", (await debug(G)).shuffles === 99, { shuffles: (await debug(G)).shuffles });
 	},
 
 	/** The mode pick, the round (canvas), the end. */
