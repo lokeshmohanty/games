@@ -1508,8 +1508,19 @@ await community("bridge", "inputs: Bridge, a card dragged to the trick and a car
 		table: ".br-trick",
 		// Your own hand's turn (as declarer, the dummy's is played from its row: not this).
 		card: (d) => (d.myMove && d.phase === "play" && d.actor === d.you && d.legal?.length && d.cards.includes(d.legal[0]) ? d.legal[0] : null),
+		// You declare: a bid of 7 in a strain your partner has not named, nothing
+		// overcalls it. Passing every time left the contract to the bots, and as
+		// dummy your hand was never yours to play: a whole deal of bots' cards
+		// ran past the time (CI, 2026-12-13, Firefox and WebKit).
 		async step(d) {
-			if (d.phase === "auction" && d.actor === d.you) await press(F, '.br-btn[data-call="pass"]');
+			if (d.phase === "auction" && d.actor === d.you) {
+				const named = new Set(d.auction.filter((x) => x.call === "bid" && x.seat === (d.you + 2) % 4).map((x) => x.strain));
+				const strain = d.auction.some((x) => x.call === "bid" && x.seat === d.you) ? null : ["nt", "spades", "hearts", "diamonds", "clubs"].find((s) => !named.has(s) && !d.auction.some((x) => x.call === "bid" && x.level === 7 && ["clubs", "diamonds", "hearts", "spades", "nt"].indexOf(x.strain) >= ["clubs", "diamonds", "hearts", "spades", "nt"].indexOf(s)));
+				if (strain) {
+					await press(F, '.br-lv[data-level="7"]');
+					await press(F, `.br-st[data-strain="${strain}"]`);
+				} else await press(F, '.br-btn[data-call="pass"]');
+			}
 			else if (d.myMove && d.legal?.length) await press(F, `.br-card[data-card="${d.legal[0]}"]`); // the dummy's
 			else await press(F, ".br-btn.go");
 		},
