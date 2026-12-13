@@ -508,7 +508,10 @@ await community("ludo", "inputs: Ludo, the die flicked and tapped, a token dragg
 	let tapped = false;
 	let dragged = false;
 	let ringTapped = false;
-	for (const end = Date.now() + 120_000; Date.now() < end && !(tapped && dragged && ringTapped); ) {
+	// Two choices of token take two 6s: in 2 minutes (about 20 rolls of yours)
+	// one run in eight saw fewer (CI, 2026-12-13); 4 minutes, under one in a
+	// hundred. The loop ends as soon as both are done.
+	for (const end = Date.now() + 240_000; Date.now() < end && !(tapped && dragged && ringTapped); ) {
 		const d = await debug(F);
 		if (d.myTurn && d.stage === "roll" && !d.tumbling && !d.busy) {
 			dd = await die();
@@ -542,7 +545,7 @@ await community("ludo", "inputs: Ludo, the die flicked and tapped, a token dragg
 		}
 		await sleep(150);
 	}
-	check("ludo: the die tapped and a token both dragged and tapped within 2 minutes", tapped && dragged && ringTapped, { tapped, dragged, ringTapped });
+	check("ludo: the die tapped and a token both dragged and tapped within 4 minutes", tapped && dragged && ringTapped, { tapped, dragged, ringTapped });
 });
 
 // Snakes & Ladders: the die flicked, or tapped.
