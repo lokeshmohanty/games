@@ -61,7 +61,9 @@ pair its bots' `plan` picks); Bingo Night, Pixel Logic and Guess the Word (five-
 fast calls to a full house; Pixel Logic drags the picture's own runs on a
 10×10, 900 ms apart, and needs the low profile too; Guess the Word types a
 sharp bot's `botGuess` on the keys — its `turning` is -1 when idle, so
-test it `>= 0`). Whether the
+test it `>= 0`). Guess the Word again the same day for its new title, and Stack
+Up for Turns (one board, the default with bots: `stackSwipes` swipes only on
+this phone's turn, the bots between; the clip opens after 4 s off camera). Whether the
 older community scenario (draw-guess) still runs
 against the community ids is unverified (VERIFY). **A framed (SDK v2) game's
 DOM is inside `.game-frame`:** a scenario that `page.evaluate`s on the top
