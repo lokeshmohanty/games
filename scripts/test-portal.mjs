@@ -100,6 +100,25 @@ try {
 	});
 	check("on a phone Popular Games' six are two rows of three, text 12px or more", innerWidthOf(p) > 560 || (rows.popularRows === 2 && rows.small === 0), rows);
 	check("…every section a grid that scrolls down, and the page never sideways", !rows.scrolls && !rows.sideways && rows.inside, rows);
+	// Wider, Popular Games is still two rows, as many games as fit (Lokesh,
+	// 2026-12-13), and All Games gives up the difference.
+	const fill = () =>
+		p.evaluate(() => {
+			const row = document.querySelector('[data-section="popular"] .section-row');
+			const tops = [...row.querySelectorAll(".game-card")].map((c) => Math.round(c.getBoundingClientRect().top));
+			return { cols: getComputedStyle(row).gridTemplateColumns.split(" ").length, cards: tops.length, rows: new Set(tops).size };
+		});
+	for (const width of [1280, 900, 390]) {
+		await p.setViewportSize({ width, height: 844 });
+		await p.waitForFunction(() => {
+			const row = document.querySelector('[data-section="popular"] .section-row');
+			return row.childElementCount === 2 * getComputedStyle(row).gridTemplateColumns.split(" ").length;
+		}, null, { timeout: TIMEOUT }).catch(() => {});
+		const f = await fill();
+		const w = await home();
+		const ids = [...w.rows.new, ...w.rows.popular, ...w.rows.rest];
+		check(`at ${width}px Popular Games fills two rows of ${f.cols}, and every game is still shown once`, f.cards === 2 * f.cols && f.rows === 2 && ids.length === w.catalog.length && new Set(ids).size === ids.length, f);
+	}
 	// Only what is on screen plays: a card per game per section is dozens.
 	// 1.5 s for any off-screen clip to start (it must not), then until the
 	// on-screen ones have.
