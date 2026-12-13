@@ -657,9 +657,10 @@ console.log("\npwa: every game offline in single player");
 			return until(G, (d) => Object.values(d.progress).some((right) => right > 0)); // the host counted it
 		},
 		"lokeshmohanty/stack-up": async (G) => {
-			// NEW RACE, then a swipe (its key) the way the stacks can slide: the host counts the move.
+			// NEW RACE (alone, or a race) or NEW GAME (turns, the host first), then a swipe (its key)
+			// the way the stacks can slide: the host counts the move.
 			const d = await until(G, async (d) => {
-				if (d.phase === "setup") await press(G, /^NEW RACE$/);
+				if (d.phase === "setup") await press(G, /^NEW (RACE|GAME)$/);
 				return d.phase === "play" && d.board;
 			});
 			if (!d) return null;

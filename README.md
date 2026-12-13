@@ -19,7 +19,7 @@ From this repository:
 - **Undercover**: one word, one impostor, one phone passed round the table.
 
 Also listed: Bingo Night, Bubble Rush, Defuse, Draw & Guess, Five in a Row,
-Five Letters, Ludo, Pairs, Pixel Logic, Snakes & Ladders, Stack Up, Sudoku and
+Guess the Word, Ludo, Pairs, Pixel Logic, Snakes & Ladders, Stack Up, Sudoku and
 Tile Trail from [lokeshmohanty/web-games](https://github.com/lokeshmohanty/web-games);
 Guess What, 29, Bridge and Rummy from
 [lokeshmohanty/card-games](https://github.com/lokeshmohanty/card-games); and

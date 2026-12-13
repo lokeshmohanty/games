@@ -470,17 +470,21 @@ const GAMES = {
 	},
 
 	/**
-	 * The host's setup the first time (UNTIL STUCK picked), the race, swiped
-	 * at random until this board is stuck (the bots then hurry to the end),
-	 * the end and its next-game line.
+	 * The host's setup the first time (RACE and NO LIMIT picked), the race,
+	 * swiped at random until this board has no space left for new chips (the
+	 * bots then hurry to the end), the end and its next-game line (with the
+	 * mode). Then Turns at a full table (you and seven bots): every score on
+	 * the strip, the board; a reload mid-game offers RESUME, and it resumes.
 	 */
 	async "stack-up"(page) {
 		const G = await solo(page, "stack-up", 2);
 		await until(G, () => window.__game.handle.debug().phase === "setup");
-		await audit(page, G, "stack-up", "set up the race", { min: 12 });
-		await press(G, '.st-opt button[data-value="stuck"]');
-		await until(G, () => window.__game.handle.debug().length === "stuck");
-		await press(G, ".st-go .neon-btn:not(.neon-btn--accent)");
+		await audit(page, G, "stack-up", "set up the game", { min: 16 });
+		await press(G, '.st-opt button[data-value="race"]');
+		await until(G, () => window.__game.handle.debug().mode === "race");
+		await press(G, '.st-opt button[data-value="none"]');
+		await until(G, () => window.__game.handle.debug().length === "none");
+		await press(G, '.st-go [data-start="new"]');
 		await until(G, () => {
 			const d = window.__game.handle.debug();
 			return d.phase === "play" && !!d.board;
@@ -495,7 +499,7 @@ const GAMES = {
 				if (k % 20 === 19) await new Promise((r) => setTimeout(r, 0));
 			}
 		});
-		check("stack-up · swiped until stuck", (await debug(G)).stuck === true);
+		check("stack-up · swiped until no space is left for new chips", (await debug(G)).stuck === true);
 		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
 		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
 		// The end steps the board aside where its numbers would read under 12px
@@ -515,7 +519,44 @@ const GAMES = {
 		await audit(page, G, "stack-up", "the end", { min: 0, under: ".st-board", extra: endBoard });
 		check("stack-up · the end at 354x696 and 390x844: the board's numbers 12px or the board stepped aside, the standings on show", endBoards.length === 2, endBoards);
 		console.log(`    (${endBoards.join("; ")})`);
-		await nextGameLine(page, G, "stack-up", { line: ".st-next", change: ".st-next-change", picks: ".st-next .st-opt", says: "Next game: 4 × 4 · until stuck · ", min: 13, pick: '.st-next button[data-value="11"]', after: "Next game: 4 × 4 · until stuck · " });
+		await nextGameLine(page, G, "stack-up", { line: ".st-next", change: ".st-next-change", picks: ".st-next .st-opt", says: "Next game: Race · 4 × 4 · no limit · ", min: 17, pick: '.st-next button[data-value="11"]', after: "Next game: Race · 4 × 4 · no limit · stack of 11" });
+
+		// Turns at a full table: set up before, so straight in.
+		await keepOnPhone(page, "stack-up", { settings: { size: 4, length: "3", target: 9, mode: "turns" } });
+		const T = await solo(page, "stack-up", 8);
+		await until(T, () => {
+			const d = window.__game.handle.debug();
+			return d.phase === "play" && d.how === "turns" && !!d.board;
+		});
+		await readyToClick(page);
+		const strip = async () => {
+			const s = await onScreen(T, ".st-race .st-racer");
+			const rows = await T.evaluate(() => new Set([...document.querySelectorAll(".st-race .st-racer")].map((r) => Math.round(r.getBoundingClientRect().top))).size);
+			const lit = await T.evaluate(() => [...document.querySelectorAll(".st-race .st-racer.on")].map((r) => r.dataset.id));
+			const turn = (await debug(T)).turn;
+			return s.ok && s.n === 8 && rows === 2 && lit.length === 1 && lit[0] === turn ? null : { ...s, rows, lit, turn };
+		};
+		await audit(page, T, "stack-up", "turns, eight players", { min: 0, fit: [".st-board", 1], extra: strip });
+		// A reload mid-game, played alone with bots: RESUME, and the same board.
+		await until(T, () => window.__game.handle.debug().myTurn, null, 20_000);
+		await T.evaluate(() => {
+			const d = window.__game.handle.debug();
+			const dir = window.stackUpRules.DIRS.find((dir) => window.stackUpRules.slide(d.board, d.size, dir).moved);
+			dispatchEvent(new KeyboardEvent("keydown", { key: { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" }[dir] }));
+		});
+		await until(T, () => window.__game.handle.debug().myTurn, null, 30_000);
+		await new Promise((r) => setTimeout(r, 800));
+		const was = await debug(T);
+		await page.reload();
+		await page.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
+		const R = await gameScope(page, TIMEOUT);
+		await until(R, () => window.__game?.handle?.debug?.()?.phase === "resume");
+		await readyToClick(page);
+		await audit(page, R, "stack-up", "RESUME, after a reload", { min: 2 });
+		await press(R, '[data-resume="yes"]');
+		await until(R, () => window.__game.handle.debug().phase === "play" && !!window.__game.handle.debug().board);
+		const now = await debug(R);
+		check("stack-up · RESUME: the same board and swipes, the same turn", JSON.stringify(now.board) === JSON.stringify(was.board) && now.n === was.n && now.myTurn, { n: [now.n, was.n] });
 	},
 
 	/**

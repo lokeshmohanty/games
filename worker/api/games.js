@@ -63,7 +63,7 @@ export const TITLES = Object.assign(Object.create(null), {
 	"lokeshmohanty/defuse": "Defuse",
 	"lokeshmohanty/draw-guess": "Draw & Guess",
 	"lokeshmohanty/five-in-a-row": "Five in a Row",
-	"lokeshmohanty/five-letters": "Five Letters",
+	"lokeshmohanty/five-letters": "Guess the Word",
 	"lokeshmohanty/guess-what": "Guess What",
 	"lokeshmohanty/ludo": "Ludo",
 	"lokeshmohanty/pairs": "Pairs",

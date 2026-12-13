@@ -636,7 +636,11 @@ await community("stack-up", "inputs: Stack Up, a swipe, a tap by an edge, arrows
 	const F = await solo(page, C("stack-up"), 2);
 	const f = await finger(page);
 	await until(F, () => window.__game.handle.debug().phase === "setup");
-	const go = await spot(F, "button:has-text('NEW RACE')");
+	// A race (a board of this phone's own): with a bot at the table the default is turns.
+	const race = await spot(F, '.st-opt button[data-value="race"]');
+	await f.tap(race.x, race.y);
+	await until(F, () => window.__game.handle.debug().mode === "race");
+	const go = await spot(F, '.st-go [data-start="new"]');
 	await f.tap(go.x, go.y);
 	await until(F, () => {
 		const d = window.__game.handle.debug();
@@ -1397,11 +1401,11 @@ await community("pixel-logic", "inputs: Pixel Logic, two taps, a drag along a ru
 	check("ctrl + the wheel: zooms; the wheel alone does not", plain === cs && wheeled > cs, { before: cs, plain, wheeled });
 });
 
-// Five Letters, alone: a guess typed on the on-screen keys (⌫ takes a
+// Guess the Word (id five-letters), alone: a guess typed on the on-screen keys (⌫ takes a
 // letter back) and sent with ENTER; another on the phone's own keyboard
 // (letters, Backspace, Enter) once a tap on the board has the frame's
 // focus; Enter on a focused key is that key's, never the row's.
-await community("five-letters", "inputs: Five Letters, the on-screen keys, ⌫ and ENTER, the physical keyboard", async (page) => {
+await community("five-letters", "inputs: Guess the Word, the on-screen keys, ⌫ and ENTER, the physical keyboard", async (page) => {
 	const F = await solo(page, C("five-letters"), 1);
 	const f = await finger(page);
 	await until(F, () => window.__game.handle.debug().phase === "setup");
@@ -1450,6 +1454,125 @@ await community("five-letters", "inputs: Five Letters, the on-screen keys, ⌫ a
 	await page.keyboard.press("Enter");
 	v = await rows(2);
 	check("…and Enter sends it", v.rows[1]?.w === g2, { rows: v.rows });
+});
+
+// The keyboard after the shell's own buttons (Lokesh, 2026-12-13: Guess the
+// Word's keyboard died once the shell held the focus). The rules sheet opened
+// with "?" and closed with GOT IT, and PLAY AGAIN on the end card, all with the
+// mouse, as at a desk: each time the next keys reach the game, never the
+// button that had the focus ("?" opened the rules again on Enter). The shell
+// gives the game frame the focus back (lib/sdk-host.js focusGame).
+/** "?" then GOT IT, with the mouse; resolves once the sheet is gone. */
+async function rulesByMouse(page) {
+	await page.locator(".top-rules").click({ timeout: TIMEOUT });
+	await page.locator("dialog.rules-sheet[open] .rules-ok").click({ timeout: TIMEOUT });
+	// Gone from the page: its `close` has been heard (lib/rules.js removes it then).
+	await page.waitForFunction(() => !document.querySelector("dialog.rules-sheet"), null, { timeout: TIMEOUT });
+}
+/** PLAY AGAIN on the shell's end card, with the mouse (the button exactly: never PLAY WITH FRIENDS). */
+async function playAgainByMouse(page) {
+	await page.locator(".managed-over button", { hasText: /^PLAY AGAIN$/ }).click({ timeout: TIMEOUT });
+}
+const rulesShown = (page) => page.evaluate(() => !!document.querySelector("dialog.rules-sheet[open]"));
+
+await community("five-letters", "inputs: Guess the Word, the keyboard after the rules sheet and after PLAY AGAIN", async (page) => {
+	const F = await solo(page, C("five-letters"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const go = await spot(F, '.fl-setup button[data-start="new"]');
+	await f.tap(go.x, go.y);
+	await until(F, () => window.__game.handle.debug().phase === "play");
+	/** The word, and a word that is not it (only the test reads the word: no view carries it). */
+	const words = () =>
+		F.evaluate(() => {
+			const R = window.fiveLettersRules;
+			const word = R.ANSWERS[rules.snapshot().answer];
+			return { word, other: R.ALLOWED_LIST.find((g) => g !== word && new Set(g).size === 5) };
+		});
+	const typed = (s) => settled(() => debug(F), (v) => v.typed === s, 2000).then((v) => v.typed);
+	const rows = (k) => settled(() => debug(F), (v) => v.rows.length >= k && !v.sent && v.turning < 0, 6000);
+	const type = async (w) => {
+		for (const ch of w) await page.keyboard.press(ch);
+	};
+
+	await rulesByMouse(page);
+	let { word, other } = await words();
+	await type(other);
+	check(`after the rules sheet (?, GOT IT, the mouse): the keyboard types (${other.toUpperCase()})`, (await typed(other)) === other, { typed: (await debug(F)).typed, focus: await page.evaluate(() => document.activeElement?.className) });
+	await page.keyboard.press("Enter");
+	let v = await rows(1);
+	check("…and Enter sends the guess, never the rules again", v.rows[0]?.w === other && !(await rulesShown(page)), { rows: v.rows, rules: await rulesShown(page) });
+
+	await type(word);
+	await page.keyboard.press("Enter");
+	await until(F, () => window.__game.handle.debug().phase === "over", null, 60_000);
+	await playAgainByMouse(page);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.match === 2 && d.phase === "play";
+	});
+	({ other } = await words());
+	await type(other);
+	check(`after PLAY AGAIN (the mouse): the keyboard types (${other.toUpperCase()})`, (await typed(other)) === other, { typed: (await debug(F)).typed, focus: await page.evaluate(() => document.activeElement?.className) });
+});
+
+// Another keyboard game, one that takes no focus of its own: the shell alone
+// must give Tile Trail its arrow keys back after the rules sheet and after
+// PLAY AGAIN (its board cleared in the frame, by its bots' own plan).
+await community("tile-trail", "inputs: Tile Trail, the arrow keys after the rules sheet and after PLAY AGAIN", async (page) => {
+	const F = await solo(page, C("tile-trail"), 1);
+	const f = await finger(page);
+	await until(F, () => window.__game.handle.debug().phase === "setup");
+	const go = await spot(F, '.tt-setup button[data-start="new"]');
+	await f.tap(go.x, go.y);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.phase === "play" && !!d.board;
+	});
+	/** Two ArrowRights: the cursor moved (the first may only put it on a free tile). */
+	const arrows = async (label) => {
+		const before = (await debug(F)).cur;
+		await page.keyboard.press("ArrowRight");
+		await page.keyboard.press("ArrowRight");
+		const d = await settled(() => debug(F), (v) => v.cur !== before, 2000);
+		check(label, d.cur !== before, { before, cur: d.cur, focus: await page.evaluate(() => document.activeElement?.className) });
+	};
+	await arrows("the arrow keys move the cursor (the frame has the keys after a tap)");
+	await rulesByMouse(page);
+	await arrows("after the rules sheet (?, GOT IT, the mouse): the arrow keys still move it");
+	await page.keyboard.press("Enter");
+	await sleep(300);
+	check("…and Enter is the game's, never the rules again", !(await rulesShown(page)));
+
+	await F.evaluate(async () => {
+		const R = window.tileTrailRules;
+		const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+		const tap = (i) => {
+			const c = document.querySelector(`.tt-board .tl[data-i="${i}"]`);
+			const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, clientX: 0, clientY: 0 };
+			c.dispatchEvent(new PointerEvent("pointerdown", at));
+			c.dispatchEvent(new PointerEvent("pointerup", at));
+		};
+		for (let k = 0; k < 600; k++) {
+			const d = window.__game.handle.debug();
+			if (d.phase !== "play" || !d.board || d.board.done || d.board.stuck) return;
+			if (d.board.lockedMs) {
+				await sleep(250);
+				continue;
+			}
+			const m = R.plan(R.geometry(d.deal.layout), Uint8Array.from(d.board.present, Number), d.board.faces, Math.random, 2);
+			if (m) (tap(m[0]), tap(m[1]));
+			else document.querySelector(".tt-shuffle").click();
+			await sleep(60);
+		}
+	});
+	await until(F, () => window.__game.handle.debug().phase === "over", null, 120_000);
+	await playAgainByMouse(page);
+	await until(F, () => {
+		const d = window.__game.handle.debug();
+		return d.match === 2 && d.phase === "play" && !!d.board;
+	});
+	await arrows("after PLAY AGAIN (the mouse): the arrow keys move the cursor");
 });
 
 // The card games share one drag layer (card-games shared/): a card dragged
