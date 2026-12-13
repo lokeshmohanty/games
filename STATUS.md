@@ -27,18 +27,16 @@ and when a match starts (`NeonArcade.focusGame`, docs/inputs.md); checked in
 test-inputs for Guess the Word and Tile Trail. Stack Up gained **Turns** (one
 board, a swipe each round the table, the default with bots or friends; on
 one phone too), game lengths 1/3/5/10 minutes or no limit, and RESUME for a
-game played alone. **Needs a Worker deploy** (Lokesh: `just deploy-worker`)
-for Guess the Word's new title in worker/api/games.js TITLES; Stack Up needs
-no Worker change.
+game played alone. Worker deployed by Lokesh 2026-12-13 (Guess the Word's
+new title in worker/api/games.js TITLES); Stack Up needed no Worker change.
 
 **Bingo Night, Pixel Logic and Guess the Word (then Five Letters) joined (web-games #27; pin
 72b9efc).** Bingo Night: 75-ball bingo, the caller on the host's tick;
 Pixel Logic: a nonogram race on one seeded picture; Guess the Word: a
 same-word race, the word kept on the host. test-taps exempts Pixel Logic's
 cells (20px and up, two taps under 44px) and Guess the Word's keys (33/37px).
-**Needs a Worker deploy** (Lokesh: `just deploy-worker`) once this pin and
-games-table are merged, for `lokeshmohanty/bingo-night`, `pixel-logic` and
-`five-letters` only (the four earlier games were deployed 2026-12-13).
+Worker deployed by Lokesh 2026-12-13 for `lokeshmohanty/bingo-night`,
+`pixel-logic` and `five-letters` (with the four earlier games).
 web-games #26: Stack Up, Pairs and Tile Trail returned "coop" when a friend
 left during the setup (the Worker refuses coop for them); now ffa.
 The neon theme's call-to-action text (`--on-accent-2`) is black: white on
@@ -84,8 +82,8 @@ Lokesh, 2026-12-11. Reports: POST /api/errors into D1 `kv` (ring of 500,
 30 days; no migration), `just errors` to read, Settings "Send error
 reports" (per device, on). Boot watch + one-time self-heal: docs/spa.md
 "When the app does not start". Away: docs/accounts.md "Away"
-(`presence.online = 2`). **Needs a Worker deploy** (Lokesh): until then
-reports 404 harmlessly and nobody shows as away.
+(`presence.online = 2`). Worker deployed (Lokesh, by 2026-12-13): reports
+and away are live.
 
 **Installed app blank after the 2026-12-10/11 deploys: fixed (branch
 `pwafix`).** The old worker's prune deleted the new snapshot mid-install, so
