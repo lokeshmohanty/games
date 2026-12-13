@@ -710,6 +710,49 @@ console.log("\npwa: every game offline in single player");
 			});
 			return until(G, (d) => (d.progress[self] ?? 0) > 0);
 		},
+		"lokeshmohanty/bingo-night": async (G) => {
+			// DEAL THE CARDS, a ball called on the host's tick, then BINGO on a card with no line: the host calls it a foul.
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^DEAL THE CARDS$/);
+				return d.phase === "play" && d.card && d.called.length > 0;
+			}, 30_000);
+			if (!d) return null;
+			await G.evaluate(() => document.querySelector(".bn-bingo").click());
+			return until(G, (d) => (d.fouls[d.you] ?? 0) > 0);
+		},
+		"lokeshmohanty/pixel-logic": async (G) => {
+			// NEW PUZZLE, then a cell of the picture filled (two taps under 44px): the host counts it right.
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^NEW PUZZLE$/);
+				return d.phase === "play" && d.board;
+			});
+			if (!d) return null;
+			const self = await G.evaluate(() => window.arcade.party.self);
+			await G.evaluate(() => {
+				const d = window.__game.handle.debug();
+				const i = [...d.puzzle.pic].findIndex((v, j) => v === "1" && d.puzzle.given?.[j] !== "1" && d.board.marks[j] !== "1");
+				const c = document.querySelector(`.pl-cell[data-i="${i}"]`);
+				const b = c.getBoundingClientRect();
+				const at = { pointerId: 9, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+				for (let t = 0; t < (d.twoTap ? 2 : 1); t++) {
+					c.dispatchEvent(new PointerEvent("pointerdown", at));
+					document.querySelector(".pl-scroll").dispatchEvent(new PointerEvent("pointerup", at));
+				}
+			});
+			return until(G, (d) => (d.progress[self] ?? 0) > 0);
+		},
+		"lokeshmohanty/five-letters": async (G) => {
+			// A NEW WORD, then a guess typed on the keys and ENTER: the host marks it.
+			const d = await until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^A NEW WORD$/);
+				return d.phase === "play";
+			});
+			if (!d) return null;
+			await G.evaluate(() => {
+				for (const k of [..."crane", "enter"]) document.querySelector(`.fl-k[data-key="${k}"]`).click();
+			});
+			return until(G, (d) => d.rows[0]?.w === "crane" && d.rows[0].m != null);
+		},
 		"lokeshmohanty/defuse": async (G) => {
 			// NEW FIELD, then a tap on a panel the solver proves safe: the host counts it cleared.
 			const d = await until(G, async (d) => {

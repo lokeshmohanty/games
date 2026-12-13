@@ -14,13 +14,29 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-13)
+
+**Bingo Night, Pixel Logic and Five Letters joined (web-games #27; pin
+72b9efc).** Bingo Night: 75-ball bingo, the caller on the host's tick;
+Pixel Logic: a nonogram race on one seeded picture; Five Letters: a
+same-word race, the word kept on the host. test-taps exempts Pixel Logic's
+cells (20px and up, two taps under 44px) and Five Letters' keys (33/37px).
+**Needs a Worker deploy** (Lokesh: `just deploy-worker`) once this pin and
+games-table are merged, for `lokeshmohanty/bingo-night`, `pixel-logic` and
+`five-letters` only (the four earlier games were deployed 2026-12-13).
+web-games #26: Stack Up, Pairs and Tile Trail returned "coop" when a friend
+left during the setup (the Worker refuses coop for them); now ffa.
+The neon theme's call-to-action text (`--on-accent-2`) is black: white on
+magenta read 3.14:1, black 6.70:1; check-colours now holds every theme's
+text-on-fill and ink pairs to 4.5:1.
+
 ## Now (2026-12-12)
 
 **Pairs and Tile Trail joined (web-games #23–#25; pin dfa7a30).** Pairs: a
 memory game on one board, turn by turn (people on one phone too); Tile
 Trail: a tile-matching race on one deal. Both met test-taps' floors as
-they came. **Needs a Worker deploy** (Lokesh: `just deploy-worker`) for
-`lokeshmohanty/pairs` and `lokeshmohanty/tile-trail` (head-to-head).
+they came. Worker deploy for `lokeshmohanty/pairs` and
+`lokeshmohanty/tile-trail` (head-to-head): done by Lokesh 2026-12-13.
 #24: Defuse's refit no longer throws a Large field's view back to its
 corner (CI's webkit test-inputs hit it; test-inputs now checks a refit).
 #25: in Pairs a card of the last miss turned again at once no longer
@@ -32,9 +48,9 @@ Lokesh's calls on the phone floors (test-taps): Defuse's plates under 44px
 take two taps (the first marks, the second acts); Stack Up's end steps the
 board aside when its numbers would read under 12px. test-taps' audits take
 `scrolled` (phoneFloors: a panned scroll box's clipped targets are not
-measured). **Needs a Worker deploy** (Lokesh: `just deploy-worker`) so the
-Worker knows `lokeshmohanty/stack-up` and `lokeshmohanty/defuse`
-(worker/api/games.js): until then their head-to-head isn't kept.
+measured). Worker deploy for `lokeshmohanty/stack-up` and
+`lokeshmohanty/defuse` (worker/api/games.js, head-to-head): done by Lokesh
+2026-12-13.
 Real-phone feel of the two-tap and the hold: VERIFY.
 
 ## Now (2026-12-11)
@@ -95,87 +111,7 @@ VERIFY with Lokesh: list picks keep the roster's teams (the card's table
 rule is not applied); Ludo / Draw & Guess guest wording ("The host is
 picking the words") is in web-games, untouched here.
 
-## Now (2026-12-09)
-
-**Joins that hang when changing parties (branch `fix-join-stuck`, not
-pushed).** Lokesh: "some times joining a party gets stuck … primarily in
-mobile phones (especially when changing parties)". Cause reproduced: a
-party link opened in a new tab beside the old party's tab ended on "open in
-another tab" with only a way back into the OLD party. Fixed (JOIN PARTY
-<code> HERE; the old tab leaves or, frozen, is hung up on), plus RETRY on a
-first code join nobody answered, UPDATE for an older build, a JOINING screen
-while an old seat is released, and a bounded IndexedDB open. Details and
-verdicts: docs/room-server.md "A link to ANOTHER party offers that party";
-test-worker 16. iOS IndexedDB hang: VERIFY on a real iPhone.
-
-## Now (2026-12-08)
-
-**People on one phone in more games (2026-12-08, branch `same-device`, not
-pushed; web-games `same-device` too).** Lokesh: "in all games where possible
-allow same device player (bot/person/online)". Manifest `"sameDevice"` now
-takes `"open"` / `"private"` besides `true`: the platform plays the PERSON
-seats of a managed turn-based game (the host's phone acts for its seat on
-turn and is sent that seat's view, `view.seat` / `view.shared`), and
-`"private"` adds the pass-the-phone cover; any game may ask for the cover
-(`cover` request, `arcade.cover`). Flagged: Connect 4, all seven Tic Tac
-Toe lanes, Five in a Row, Ludo, Snakes & Ladders (`"open"`), Neon Bid
-(`true`, Layer 1: each local person bids behind the cover). Card games
-(29, Bridge, Rummy) come later, on `"private"` or the cover. PERSON and
-ONLINE still never share a table (tidyPeople) — **VERIFY with Lokesh**
-whether mixing them is wanted. The web-games pin moves after its PR merges.
-Suites: `just test-same-device` (new), test-managed's pass-game section.
-
-## Now (2026-12-07)
-
-**Four games removed (2026-12-07, branch `remove-games`, not merged).**
-Lokesh: "remove the games: Liar's dice, glowdown, battleship, light cycles"
-("delete entirely"). web-games `remove-games` and card-games
-`remove-glowdown` delete them; here the registry lists drop them, the
-Worker's table is regenerated, and every suite, script and current doc that
-named them is retargeted (Neon Bid for commit and reveal, Neon Survival for
-a ticking game reloaded, Tic Tac Toe for SKIP TURN, Neon Bid at its setup
-for a game that cannot be carried on). The registry pins move after the
-game-repo PRs merge. Same branch: a game's description moves from its
-portal card to its table, lobby and START screen.
-
-**3D dice: live since 2026-12-04.** Ludo and Snakes & Ladders
-roll a CSS 3D cube (lokeshmohanty/web-games#5, merged as `5e22b94`; pin moved
-by PR #42). The die is written once in web-games `shared/die.js`; the arcade
-ships only game folders, so `node shared/sync.mjs` copies it into each game
-and `--check` fails on drift (first in the README's test command). Landing
-takes `ROLL_MS` 800 (was 360/420); Snakes & Ladders' `BOT_PACE_MS` 900 → 1280,
-and it no longer rolls while a move still plays (as Ludo). Previews
-re-recorded. PR #43: preview.mjs drives framed games through `gameScope`
-(a framed game had been recording a stalled table). Merging needed
-reruns of unrelated flaky checks (listed in the CI memory) — both main deploys
-were skipped until a rerun.
-
-**Phone fixes in the games (2026-12-05, branch `phone-games`).** Connect 4's
-DPR canvas and sliced bot were already done (`e584831`); it now also redraws
-on a resolution change with no resize. Neon Fission: a tap is ignored while
-this phone's move is in flight, stale refusals are not toasted, and a game
-frame's toasts share one slot (`NeonArcade.toast(text, kind, slot)`, shell-wide;
-docs/sdk-v2.md). Neon Survival: the canvas border sat inside the drawing
-(ship moved ~1% short of the finger) and a finger held between runs threw
-the ship — both fixed. Checked in emulation only; a real Android pass and
-iOS remain **VERIFY**.
-
-**Feel real (2026-12-06/07; deployed 2026-12-07: games #48 and #49,
-web-games #6 and #7, card-games #3 and #4; previews re-recorded).** Lokesh: "make all interactions feel real … as real as
-possible"; plus Bridge and Rummy. games `feel-real`: the sound and vibration
-settings, SDK `settings`, Connect 4's disc, Neon Fission/Bid/Survival and
-Undercover, the pins. web-games: thrown die, Ludo token carry, Sudoku,
-Five in a Row, sounds. card-games: the shared drag layer, 29, Guess What,
-and the new Bridge and Rummy.
-docs/feel-real.md has what was built and what is open (VERIFY on a real
-phone: sound and vibration only counted, touch emulated).
-
-**Game table before every game (2026-12-06, PR #47, deployed 2026-12-07).** A card's tap
-opens the game's table instead of starting a bots game: player count
-(fixed-seat games show it), each seat BOT / PERSON (same-device games) /
-ONLINE (code + INVITE A FRIEND on the table; a joining friend takes the
-seat), prefilled from `neon.table`. PLAY SOMETHING and reload mid-game stay
-instant. Docs: docs/index.md "The quick table".
+## Open from earlier
 
 **Every branch the 2026-11-18..30 entries described is merged** (PRs #14–#32,
 #35, and the quick-start, signed-party, web-push and phone-shell merges);
