@@ -237,7 +237,12 @@ try {
 			await F.locator(".nb-chips button", { hasText: String(bidOf(one)) }).first().click();
 			await F.locator(".nb-go").click();
 			const cover = page.locator(".pass-cover");
-			await cover.waitFor({ timeout: TIMEOUT });
+			// No cover (seen once on CI, 2026-12-13, lot 2; never locally): say what the game held.
+			await cover.waitFor({ timeout: TIMEOUT }).catch(async (e) => {
+				const d = await debug(F).catch(() => null);
+				const ui = await F.evaluate(() => ({ go: document.querySelector(".nb-go")?.outerHTML, sel: document.querySelector(".nb-chips .sel")?.textContent ?? null })).catch(() => null);
+				throw new Error(`lot ${lot + 1}: no pass cover after ${one === me.id ? "your" : "Player 2's"} bid — ${JSON.stringify({ phase: d?.phase, round: d?.round, actor: d?.actor, passing: d?.passing, committed: d?.committed, myBid: d?.myBid, draft: d?.draft, ui })}; ${e.message.split("\n")[0]}`);
+			});
 			const under = await debug(F);
 			const said = (await cover.textContent()).replace(/\s+/g, " ");
 			covers.push(said);

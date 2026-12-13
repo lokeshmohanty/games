@@ -1009,7 +1009,9 @@ await community("tile-trail", "inputs: Tile Trail, taps, a drag onto the twin an
 	check("a tap on a free tile picks it up", (await sel(a)) === a, { a });
 	await f.tap(ta.x, ta.y);
 	check("…a tap on it again puts it down", (await sel(-1)) === -1);
-	const other = o.free.find((k) => k !== a && k !== b);
+	// Not a twin of a either: a face can be on more than two tiles, and a tap on any twin takes a pair.
+	const twins = new Set(o.pairs.filter((q) => q.includes(a)).flat());
+	const other = o.free.find((k) => k !== a && !twins.has(k));
 	await f.tap(ta.x, ta.y);
 	await sel(a);
 	if (other != null) {
