@@ -1,5 +1,5 @@
 {
- "at": "2026-12-13T06:07:15.699Z",
+ "at": "2026-12-13T08:07:15.841Z",
  "games": {
   "neon-survival-mp": {
    "played": 187
@@ -42,6 +42,12 @@
   },
   "lokeshmohanty/twenty-nine": {
    "played": 6
+  },
+  "lokeshmohanty/stack-up": {
+   "played": 1
+  },
+  "lokeshmohanty/pixel-logic": {
+   "played": 1
   }
  }
 }
