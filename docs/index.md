@@ -154,9 +154,12 @@ tab, My Games or All Games; an empty one is hidden):
   check-games` fails while a listed game has no date. (CI checks out
   shallow, so the dates cannot come from git history at build time; the
   first ones were taken from it once, by hand.)
-- **Popular Games** — the six most played of the rest
-  (`/api/stats/summary`, else the public snapshot): two rows of three
-  compact cards on a phone (`.is-compact`). The counts are kept on the
+- **Popular Games** — the most played of the rest
+  (`/api/stats/summary`, else the public snapshot), two rows of them:
+  twice the grid's columns as laid out (`measurePopular`; Lokesh,
+  2026-12-13 — six until then), so three compact cards across on a phone
+  (`.is-compact`) and more as the screen widens; a resize that changes the
+  columns refills it, and All Games takes back the difference. The counts are kept on the
   device (`neon.plays`), so the grid paints at once and in the same order
   offline; with no counts ever, the catalog's order. Counts that land late
   never replace a grid someone is using (a finger down on it, a card
