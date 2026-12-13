@@ -240,7 +240,8 @@ async function stackSwipes(page, seconds) {
 	while (Date.now() < end) {
 		const v = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
 		if (!v || v.phase === "over" || v.stuck) break;
-		if (v.phase !== "play" || !v.board) {
+		// Turns (one shared board): only on this phone's turn; the bots swipe between.
+		if (v.phase !== "play" || !v.board || (v.how === "turns" && (!v.myTurn || v.busy))) {
 			await sleep(200);
 			continue;
 		}
@@ -468,7 +469,7 @@ async function pixelStrokes(page, seconds) {
 }
 
 /**
- * Five Letters: this phone's guesses, each the one a sharp bot would make from
+ * Guess the Word (five-letters): this phone's guesses, each the one a sharp bot would make from
  * the rows so far (five-letters-rules.js `botGuess`, read in the frame),
  * typed on the on-screen keys; for `seconds` or until this board is done.
  */
@@ -1080,7 +1081,8 @@ const GAMES = {
 	// repo's folder. Upright, like the phones they are made for.
 	"stack-up": {
 		file: "?game=lokeshmohanty%2Fstack-up&fresh=1",
-		// One phone racing two bots on the same chips, upright like a phone.
+		// One phone and two bots taking turns on one board (the default with
+		// bots since 2026-12-13), upright like a phone.
 		peers: 1,
 		seconds: 14,
 		width: 460,
@@ -1088,7 +1090,7 @@ const GAMES = {
 		async beforeStart([page]) {
 			await soloTable(page, 3);
 			const G = await gameScope(page, 20_000);
-			await G.locator("button", { hasText: "NEW RACE" }).first().click({ timeout: 10_000 });
+			await G.locator('.st-go [data-start="new"]').first().click({ timeout: 10_000 });
 			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "play", null, { timeout: 20_000 });
 			// A few swipes off camera: the clip opens on stacks, not two chips.
 			await stackSwipes(page, 4);

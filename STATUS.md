@@ -16,11 +16,26 @@ separate `TODO.md`.*
 
 ## Now (2026-12-13)
 
-**Bingo Night, Pixel Logic and Five Letters joined (web-games #27; pin
+**Guess the Word and Stack Up Turns (web-games #28 + #29; pin a8f0fa8).**
+Five Letters is now **Guess the Word** to players (id and folder stay
+`five-letters`): a physical keyboard keeps typing after PLAY AGAIN and the
+rules (the game focuses its own frame), a guess that arrives just after its
+row timed out keeps its word for the next row, plus Firefox's ring, ENTER at
+larger text and the setup on short phones. The shell now gives any game's
+frame the keys back when a sheet closes, on PLAY AGAIN, after a pass cover
+and when a match starts (`NeonArcade.focusGame`, docs/inputs.md); checked in
+test-inputs for Guess the Word and Tile Trail. Stack Up gained **Turns** (one
+board, a swipe each round the table, the default with bots or friends; on
+one phone too), game lengths 1/3/5/10 minutes or no limit, and RESUME for a
+game played alone. **Needs a Worker deploy** (Lokesh: `just deploy-worker`)
+for Guess the Word's new title in worker/api/games.js TITLES; Stack Up needs
+no Worker change.
+
+**Bingo Night, Pixel Logic and Guess the Word (then Five Letters) joined (web-games #27; pin
 72b9efc).** Bingo Night: 75-ball bingo, the caller on the host's tick;
-Pixel Logic: a nonogram race on one seeded picture; Five Letters: a
+Pixel Logic: a nonogram race on one seeded picture; Guess the Word: a
 same-word race, the word kept on the host. test-taps exempts Pixel Logic's
-cells (20px and up, two taps under 44px) and Five Letters' keys (33/37px).
+cells (20px and up, two taps under 44px) and Guess the Word's keys (33/37px).
 **Needs a Worker deploy** (Lokesh: `just deploy-worker`) once this pin and
 games-table are merged, for `lokeshmohanty/bingo-night`, `pixel-logic` and
 `five-letters` only (the four earlier games were deployed 2026-12-13).

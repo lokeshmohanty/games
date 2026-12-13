@@ -56,10 +56,10 @@ rules' `chooseMove`, Defuse taps what its `deduce` proves safe and holds to
 tag, twice where its plates are under 44px); Pairs and Tile Trail the
 same day (Pairs plays 15 s off camera so the clip opens mid-game, and its
 hatched card backs need the low profile: 320px/10fps; Tile Trail taps the
-pair its bots' `plan` picks); Bingo Night, Pixel Logic and Five Letters
+pair its bots' `plan` picks); Bingo Night, Pixel Logic and Guess the Word (five-letters)
 2026-12-13, one phone and two bots each (Bingo daubs 14 s off camera at
 fast calls to a full house; Pixel Logic drags the picture's own runs on a
-10×10, 900 ms apart, and needs the low profile too; Five Letters types a
+10×10, 900 ms apart, and needs the low profile too; Guess the Word types a
 sharp bot's `botGuess` on the keys — its `turning` is -1 when idle, so
 test it `>= 0`). Whether the
 older community scenario (draw-guess) still runs

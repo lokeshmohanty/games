@@ -133,8 +133,8 @@ try {
 	);
 	const ids = flagged.map(([id]) => id);
 	const want = ["connect4", "neon-bid", "neon-fission", "tic-tac-toe-js"];
-	const community = ["five-in-a-row", "ludo", "snakes-and-ladders", "pairs"].filter((g) => communityHas(`lokeshmohanty/${g}`)).map((g) => `lokeshmohanty/${g}`);
-	check("the listed games that take people here: Connect 4, Neon Bid, Neon Fission, Tic Tac Toe, Five in a Row, Ludo, Snakes & Ladders, Pairs (as pinned)", [...want, ...community].every((g) => ids.includes(g)) && !ids.some((g) => /sudoku|survival|bubble|draw-guess/.test(g)), flagged);
+	const community = ["five-in-a-row", "ludo", "snakes-and-ladders", "pairs", "stack-up"].filter((g) => communityHas(`lokeshmohanty/${g}`)).map((g) => `lokeshmohanty/${g}`);
+	check("the listed games that take people here: Connect 4, Neon Bid, Neon Fission, Tic Tac Toe, Five in a Row, Ludo, Snakes & Ladders, Pairs, Stack Up (as pinned)", [...want, ...community].every((g) => ids.includes(g)) && !ids.some((g) => /sudoku|survival|bubble|draw-guess/.test(g)), flagged);
 	for (const id of [...want, ...community]) {
 		await page.goto(url(`?game=${encodeURIComponent(id)}&fresh=1`));
 		await page.locator("button", { hasText: "SINGLE PLAYER" }).first().click({ timeout: TIMEOUT });
@@ -363,6 +363,36 @@ try {
 			"ludo-same-device-turn.png",
 		);
 		check("ludo: …the status names whose roll it is, never \"YOUR ROLL\"", hud.length && hud.every((h) => !/YOUR ROLL/.test(h)), hud);
+	}
+
+	if (pinned("stack-up")) {
+		// People sharing a phone can only take turns: one board, swiped in turn (Lokesh, 2026-12-13).
+		console.log("\nsame device: Stack Up, you, a person and a bot: turns on one board");
+		await table(page, "lokeshmohanty/stack-up", 3, [1]);
+		const F = await start(page);
+		await F.waitForFunction(() => window.__game.handle.debug().phase === "setup", null, { timeout: TIMEOUT });
+		check("stack-up: two people on one phone, no race to pick", (await F.evaluate(() => document.querySelectorAll('.st-opt[aria-label="Mode"]').length)) === 0);
+		await F.evaluate(() => document.querySelector('.st-go [data-start="new"]').click());
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		const who = [];
+		const hud = new Set();
+		for (const end = Date.now() + 90_000; who.length < 6 && Date.now() < end; ) {
+			const v = await debug(F);
+			if (v.phase === "over") break;
+			if (v.myTurn && !v.busy) {
+				who.push(v.players.indexOf(v.you));
+				hud.add(await F.evaluate(() => document.querySelector("[role=status]")?.textContent ?? ""));
+				await F.evaluate(() => {
+					const d = window.__game.handle.debug();
+					const dir = window.stackUpRules.DIRS.find((dir) => window.stackUpRules.slide(d.board, d.size, dir).moved);
+					dispatchEvent(new KeyboardEvent("keydown", { key: { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" }[dir] }));
+				});
+				await sleep(300);
+			} else await sleep(150);
+		}
+		await page.emulateMedia({ reducedMotion: null });
+		check(`stack-up: ${who.length} turns on one phone, by you and the person beside you (seats 0, 1), the bot between`, who.length >= 6 && who.includes(0) && who.includes(1) && who.every((s) => s === 0 || s === 1), who);
+		check("stack-up: …the status names whose turn it is, never \"Your turn\"", hud.size > 0 && [...hud].every((h) => !/Your turn/.test(h)), [...hud]);
 	}
 
 	// ------------------------------------------------- the card games

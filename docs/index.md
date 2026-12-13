@@ -280,13 +280,13 @@ fixed 2026-11-19, branch `phone-shell`)**, asserted with computed sizes
   Pairs refused the next card for 4 s after a card of the last miss was
   turned again before its back was drawn (#25; checked with the
   turn-down's timer held back).
-  Bingo Night, Pixel Logic and Five Letters joined them (web-games #27,
+  Bingo Night, Pixel Logic and Guess the Word (then Five Letters) joined them (web-games #27,
   2026-12-13): each setup, play (Bingo's card and every ball called;
-  Pixel Logic's 10×10 sheet, and a 15×15 panned after PLAY AGAIN; Five
-  Letters' board and keyboard), played to the end and its "Next game: …
+  Pixel Logic's 10×10 sheet, and a 15×15 panned after PLAY AGAIN; Guess
+  the Word's board and keyboard), played to the end and its "Next game: …
   · CHANGE". Two exemptions, each with its reason: Pixel Logic's cells
   (20px and up: under 44px a tap only marks a cell and a second acts, and
-  a stroke can be cancelled) and Five Letters' on-screen keys (33px wide
+  a stroke can be cancelled) and Guess the Word's on-screen keys (33px wide
   at 354, 37px at 390: a key only types, nothing is sent until ENTER).
   Stack Up, Pairs and Tile Trail returned a "coop" result when a friend
   left during the setup, which the Worker refuses for these ffa games;
@@ -1790,6 +1790,7 @@ first, which `src/main.tsx`'s import order does):
 | `NeonArcade.replyEntry({ room, setStatus, placeholder, scanPrompt, onConnected })` | the inviter's reply box with CONNECT / PASTE / SCAN REPLY. Returns `{ nodes, row, close }` — place `nodes`, add buttons to `row`, and always call `close()` on teardown (it stops the camera) |
 | `NeonArcade.ask(question, { ok, cancel })` | a yes/no question in the page's own `<dialog class="neon-ask">` (buttons `[data-ask="yes"]` / `[data-ask="no"]`); resolves `true` for yes. Never `confirm()`: it freezes the page's JS — the host's game loop and the mesh's relaying with it. Escape and a tap outside mean no; a second question dismisses the first |
 | `NeonArcade.toast(text, kind, slot)` | a notice over whatever is on screen (`.neon-toasts`, under the portal link), `kind` `"good"` / `"warn"`; takes no taps, gone after 4.5 s, at most 3; the same notice again replaces itself, and notices sharing a `slot` show one at a time (a game frame's are one slot, `lib/sdk-host.js`) |
+| `NeonArcade.focusGame()` | lib/sdk-host.js: give the running game's frame the keyboard, unless a sheet is open, the end card or a pass cover is over it, the frame is hidden, or a text field has the focus; returns whether it did. Called when any `<dialog>` closes, on PLAY AGAIN, after a pass cover's tap and when a match's frame starts (docs/inputs.md "The keyboard after the shell's buttons"; 2026-12-13: Guess the Word's keys went to "?") |
 | `NeonArcade.presence()` | `{ sync(room), left(room, id, info) }`: feed it every roster callback and it toasts what changed — joined, left (with the reason), lost connection (after 2.5 s still lost) and back, the crown moving (after 1.2 s still moved). The first sync with a room is silent |
 | `NeonArcade.guardParty({ room, askAlone })` | register the page's party: `room()` returns the live room or null. From then on "← Games" (and any `a[data-leaves]`), back / swipe-back (a history entry pushed on the first tap) and `beforeunload` (only with another person present) all go through `leaveParty`. `askAlone` (boolean or function): ask even with nobody else here (the party shell, except a party a game's address opened) |
 | `NeonArcade.leaveParty(question)` / `leaveQuestion(room, question)` | ask (naming the heir, for a host), then `leave()` and wait for `roomSettled()`; resolves `true` once it may navigate, `false` if they stayed. Not asked, it still leaves — that is what drops the rejoin token |

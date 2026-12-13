@@ -292,7 +292,7 @@ checks a fact against the game, and nothing ranks by them.
 Bid, Neon Survival and Tic Tac Toe (JS, the platform's fields only: it is
 the conformance reference, so its result stays the same in every language)
 here; in lokeshmohanty/web-games Sudoku, Bubble Rush, Five in a Row,
-Snakes & Ladders, Ludo, Stack Up, Defuse, Pairs and Tile Trail (2026-12-12), Bingo Night, Pixel Logic and Five Letters (2026-12-13); in lokeshmohanty/card-games Guess What, 29,
+Snakes & Ladders, Ludo, Stack Up, Defuse, Pairs and Tile Trail (2026-12-12), Bingo Night, Pixel Logic and Guess the Word (2026-12-13); in lokeshmohanty/card-games Guess What, 29,
 Bridge and Rummy. Undercover and Draw & Guess cannot be played alone.
 Each game.json is the list; their results' `facts`/`seatFacts` are in each
 game's `result`.

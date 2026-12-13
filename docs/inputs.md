@@ -37,6 +37,23 @@ Each game's coverage, in the tables below:
 - **(click):** `el.click()` in the frame. This is not real input.
 - **none:** not covered. The reason follows.
 
+## The keyboard after the shell's buttons
+
+The shell's own buttons over a game ("?" and the other sheets' openers,
+PLAY AGAIN on the end card, TAP WHEN READY on a pass-the-phone cover) keep
+the focus once pressed with a mouse, and a closed sheet hands the focus back
+to its opener. Until 2026-12-13 a player at a keyboard then typed into the
+shell: Guess the Word's letters went nowhere and Enter pressed "?" again.
+Now the shell gives the game frame the focus (`NeonArcade.focusGame`,
+lib/sdk-host.js) when a sheet closes, on PLAY AGAIN, after the cover's tap,
+and when a match's frame starts. It does not when the keys belong to
+something else: a sheet still open, the end card or a cover over the frame,
+the frame hidden behind the party screen, or a text field with the focus.
+A guest's frame takes it at a rematch only if the guest's focus was on the
+end card. Checked in `test-inputs` for Guess the Word and Tile Trail (the
+rules sheet opened and closed with the mouse, then PLAY AGAIN with the
+mouse); Tile Trail takes no focus of its own, so it checks the shell alone.
+
 ## The arcade's own games
 
 ### Neon Bid
@@ -153,7 +170,8 @@ rules' slide that way, plus the one new chip.
 | | Tap near an edge (they slide toward it) | inputs |
 | | Arrows | inputs |
 | | WASD | inputs |
-| Setup | Option buttons, NEW RACE / TODAY'S RACE | inputs (NEW RACE); test-taps (click) |
+| Setup | Option buttons (mode, board, length, target), NEW GAME / NEW RACE, TODAY'S CHIPS / TODAY'S RACE | inputs (RACE, then NEW RACE); test-taps (click) |
+| Turns | Only the player on turn slides; a slide that moves nothing keeps the turn | test-taps (a full table, RESUME); same-device |
 
 ### Defuse
 
@@ -204,7 +222,7 @@ The checks play alone. They run in all engines.
 | | Escape | inputs |
 | | Let a drag go anywhere but its twin (it springs back) | inputs |
 | Change the tile held | Tap another free tile | inputs |
-| Move the cursor | Arrow keys (free tiles only) | inputs |
+| Move the cursor | Arrow keys (free tiles only) | inputs; also after the rules sheet and after PLAY AGAIN, both with the mouse (inputs) |
 | Shuffle | SHUFFLE | inputs |
 | | S | inputs (once the board rearms after the first) |
 | Setup | Layout, shuffles, TODAY'S DEAL / NEW DEAL | inputs (NEW DEAL); test-taps (click) |
@@ -249,7 +267,9 @@ holds, right clicks and the keys act at once.
 | | Ctrl + wheel | inputs (not WebKit: Playwright has no wheel in mobile WebKit) |
 | Setup | Size, mistakes, TODAY'S PUZZLE / NEW PUZZLE | inputs (10×10, NEW PUZZLE); test-taps (click) |
 
-### Five Letters
+### Guess the Word
+
+The game's id and folder are still `five-letters` (renamed 2026-12-13).
 
 The checks play alone. They run in all engines.
 
@@ -261,6 +281,7 @@ The checks play alone. They run in all engines.
 | | Backspace | inputs |
 | Send the guess | ENTER | inputs (it comes back marked, a row) |
 | | Enter | inputs; Enter on a focused key is that key's and sends nothing (inputs) |
+| Keep typing after the shell's buttons | The keyboard after "?" then GOT IT, and after PLAY AGAIN, with the mouse | inputs (Enter sends the guess; the rules stay shut) |
 | Setup | Hints, timer, bots, TODAY'S WORD / A NEW WORD | inputs (A NEW WORD); test-taps (click) |
 
 ### Bubble Rush
