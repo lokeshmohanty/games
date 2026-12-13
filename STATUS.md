@@ -16,7 +16,7 @@ separate `TODO.md`.*
 
 ## Now (2026-12-13)
 
-**Guess the Word and Stack Up Turns (web-games #28 + #29; pin a8f0fa8).**
+**Guess the Word and Stack Up Turns (web-games #28 + #29, previews #30; pin c2135af).**
 Five Letters is now **Guess the Word** to players (id and folder stay
 `five-letters`): a physical keyboard keeps typing after PLAY AGAIN and the
 rules (the game focuses its own frame), a guess that arrives just after its
