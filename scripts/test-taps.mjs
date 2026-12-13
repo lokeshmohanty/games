@@ -584,7 +584,9 @@ const GAMES = {
 			return d.phase === "play" && d.turn === d.you && !d.missOnShow;
 		}, null, 60_000);
 		await readyToClick(page);
-		await audit(page, G, "pairs", "the board on your turn", { min: 16, fit: [".pa-board", 1] });
+		// The cards still face down: a pair a bot matched before your turn has left the board.
+		const down = await G.evaluate(() => window.__game.handle.debug().cards.filter((c) => !c).length);
+		await audit(page, G, "pairs", "the board on your turn", { min: down, fit: [".pa-board", 1] });
 		await G.evaluate(async () => {
 			const seen = new Map();
 			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
