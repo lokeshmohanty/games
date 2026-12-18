@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-18", "game": null, "kind": "fixed", "text": "**florr.io** in External Games: Sign in with Discord does not work inside the arcade, so a new **Sign in ↗** button opens florr.io on its own site. Sign in there once and add a passkey, then use Sign in with Passkey in the arcade: you stay signed in, with UI: Fit and full screen." },
 	{ "date": "2026-12-13", "game": "lokeshmohanty/five-letters", "kind": "improved", "text": "**Five Letters** is now **Guess the Word**: the same game, under a name that says what you do." },
 	{ "date": "2026-12-13", "game": "lokeshmohanty/five-letters", "kind": "fixed", "text": "**Guess the Word**: typing on your own keyboard keeps working after PLAY AGAIN, after the rules, and after a tap on the letter keys. Before, the letters went nowhere and Enter opened the rules again." },
 	{ "date": "2026-12-13", "game": "lokeshmohanty/five-letters", "kind": "fixed", "text": "**Guess the Word**: a guess sent just as the timer ran out no longer disappears. The row is gone, but your word stays typed, ready for the next row, and the game says so." },

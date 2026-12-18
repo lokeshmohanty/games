@@ -149,10 +149,10 @@ try {
 		const fills = (s) => Math.abs(s.frame.w - w) <= 1 && Math.abs(s.frame.h - h) <= 1 && Math.abs(s.frame.x) <= 1 && Math.abs(s.frame.y) <= 1;
 		check("the frame fills the viewport", fills(s), s.frame);
 		check("no scroll either way, and no site nav over it", s.wide <= 0 && s.tall <= 0 && !s.nav, s);
-		check("the sandbox and permissions as decided", s.sandbox === "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock" && s.allow === "fullscreen; autoplay; gamepad; clipboard-write", s);
+		check("the sandbox and permissions as decided", s.sandbox === "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock" && s.allow === "fullscreen; autoplay; gamepad; clipboard-write; publickey-credentials-get; publickey-credentials-create", s);
 		check("every pill button is a 44px tap target, on screen", s.buttons.length >= 4 && s.buttons.every((b) => b.w >= 44 && b.h >= 44 && b.r <= w), s.buttons);
 		check("a wide-screen site on a narrow screen starts in UI: Fit — 960 px wide, scaled down", s.fit === "UI: Fit" && s.style.width === "960px" && /scale\(0\.\d+\)/.test(s.style.transform), s.style);
-		check(w < h ? "held upright: a word to turn the phone sideways" : "held sideways: no word about turning it", w < h ? /sideways/.test(s.hint ?? "") : s.hint === null, s.hint);
+		check(w < h ? "held upright: a word to turn the phone sideways" : "held sideways: no word about turning it", w < h ? /sideways/.test(s.hint ?? "") : !/sideways/.test(s.hint ?? ""), s.hint);
 		await shot(p, `player-fit-${w}x${h}`);
 		await p.locator(".ext-fit").click();
 		s = await m();
@@ -163,8 +163,20 @@ try {
 		check("…and back to Fit", s.fit === "UI: Fit" && s.style.width === "960px", s.style);
 		if (w < h) {
 			await p.locator(".ext-hint-ok").click();
-			check("OK puts the hint away", (await m()).hint === null);
-		}
+			s = await m();
+			check("OK puts the sideways word away, and the sign-in word follows", /works only on florr\.io itself/.test(s.hint ?? ""), s.hint);
+		} else check("held sideways: the word is where to sign in (florr: Discord, then a passkey)", /Discord works only on florr\.io itself.*Sign in with Passkey here/.test(s.hint ?? ""), s.hint);
+		check("…with SIGN IN ↗: the site, in a new tab", await p.locator(".ext-hint-go").evaluate((a) => !a.hidden && a.getAttribute("href") === "https://florr.io/" && a.target === "_blank" && a.rel === "noopener noreferrer"));
+		const hb = await p.locator(".ext-hint").boundingBox();
+		check("…the strip on screen", hb && hb.x >= 0 && hb.x + hb.width <= w && hb.y + hb.height <= h, hb);
+		await shot(p, `player-signin-${w}x${h}`);
+		await p.locator(".ext-hint-ok").click();
+		check("OK puts the hint away", (await m()).hint === null);
+		check("Sign in ↗ in the pill is the site, in a new tab", await p.locator(".ext-pill .ext-signin").evaluate((a) => a.getAttribute("href") === "https://florr.io/" && a.target === "_blank" && a.rel === "noopener noreferrer"));
+		await p.reload();
+		await p.waitForSelector(".ext-frame");
+		s = await m();
+		check("the sign-in word, once put away, stays away", !/works only on/.test(s.hint ?? ""), s.hint);
 		check("Open on site ↗ is the site, in a new tab", await p.locator(".ext-site").evaluate((a) => a.getAttribute("href") === "https://florr.io/" && a.target === "_blank" && a.rel === "noopener noreferrer"));
 		// The pill folds away on a touch screen after about 6 s; the handle opens it again.
 		await p.waitForFunction(() => document.querySelector(".ext-pill")?.dataset.open === "0", null, { timeout: 9000 }).catch(() => {});
@@ -188,6 +200,7 @@ try {
 		await ctx.setOffline(true);
 		await p.evaluate(() => NeonArcade.navigate("./?page=external&id=evoworld"));
 		await p.waitForSelector(".ext-offline");
+		check("a site without its own sign-in: no Sign in ↗, no passkey leave", (await p.evaluate(() => !document.querySelector(".ext-signin") && document.querySelector(".ext-frame").getAttribute("allow") === "fullscreen; autoplay; gamepad; clipboard-write")));
 		const off = await p.evaluate(() => ({ msg: document.querySelector(".ext-offline:not([hidden])")?.textContent ?? "", src: document.querySelector(".ext-frame")?.getAttribute("src") ?? null, box: document.querySelector(".ext-box").hidden }));
 		check("offline: a plain word that it needs the internet, no dead frame", /needs the internet/.test(off.msg) && off.src === null && off.box, off);
 		await shot(p, "player-offline-390x844");
