@@ -995,6 +995,11 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 		return false;
 	};
 	const update = () => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.update().catch(() => {}));
+	// A deploy publishes sw.js and version.json together (scripts/assemble.mjs).
+	const publish = (version) => {
+		writeFileSync(swFile, swText.replace(oldVersion, version));
+		writeFileSync(join(SITE, "version.json"), JSON.stringify({ version }) + "\n");
+	};
 	const before = await text("lib/games.js");
 
 	// A deploy that cannot be fetched whole (a file gone mid-deploy) must not
@@ -1007,7 +1012,7 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 	const markdown = join(SITE, chunk);
 	const markdownText = readFileSync(markdown, "utf8");
 	rmSync(markdown);
-	writeFileSync(swFile, swText.replace(oldVersion, broken));
+	publish(broken);
 	await update();
 	await settle(async () => !(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.installing)), 15_000);
 	const afterBroken = await keys();
@@ -1016,7 +1021,7 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 	// update on its own a second or so later (a fetch event's soft update):
 	// with the file back and the broken sw.js still served, that retry
 	// installed it, and swallowed the deploy below (2026-11-15, 2 runs in 4).
-	writeFileSync(swFile, swText);
+	publish(oldVersion);
 	await new Promise((r) => setTimeout(r, 2000));
 	await settle(async () => !(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.installing)), 15_000);
 	writeFileSync(markdown, markdownText);
@@ -1040,7 +1045,7 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 
 	// A real deploy changes sw.js too (scripts/assemble.mjs rehashes VERSION).
 	const newVersion = oldVersion + "-next";
-	writeFileSync(swFile, swText.replace(oldVersion, newVersion));
+	publish(newVersion);
 	await update();
 	let st = null;
 	const installed = await settle(async () => {
@@ -1072,12 +1077,176 @@ console.log("\npwa: an update reaches a player who already has the old copy");
 	// installed, so a player told to reload could meet the same refusal.
 	const thirdVersion = oldVersion + "-third";
 	writeFileSync(join(SITE, "lib", "games.js"), "// redeployed again\n");
-	writeFileSync(swFile, swText.replace(oldVersion, thirdVersion));
+	publish(thirdVersion);
 	check("(before UPDATE the page still runs the deploy it loaded)", (await text("lib/games.js")) === "// redeployed");
 	const reloaded = page.waitForEvent("load", { timeout: 60_000 }).then(() => true, () => false);
 	await page.evaluate(() => void NeonArcade.updateApp());
 	check("UPDATE reloads the page…", await reloaded);
 	check("…into the new deploy, in one go", (await text("lib/games.js")) === "// redeployed again", await text("lib/games.js"));
+}
+
+// ------------------------------------------- a refresh is always the live deploy
+//
+// Lokesh, 2026-12-13: "even refreshing doesn't update the app … I don't ever
+// want the app to be outdated". A reload used to be served the worker's own
+// snapshot until the new deploy's ~850 files had installed in the background.
+// Now each navigation asks version.json which deploy is live (sw.js "A
+// refresh is always the live deploy"): behind it, the page and everything it
+// loads later come from the network; the same, or no answer (offline, too
+// slow), the snapshot. Here the new deploy's install is held back on purpose
+// (one precached file never arrives until released), so nothing below can
+// pass by waiting for the new worker.
+
+console.log("\npwa: a refresh is always the live deploy");
+{
+	const swFile = join(SITE, "sw.js");
+	const built = readFileSync(join(SITE_DIR, "sw.js"), "utf8");
+	const baseVersion = built.match(/^const VERSION = "([^"]+)"/m)[1];
+	// Its own context, installed from the build as it is: the checks above
+	// leave the shared one several deploys deep, and a reload there was seen
+	// reinstalling the worker whole (2026-12-18), which says nothing about
+	// this.
+	for (const f of ["sw.js", "version.json", "lib/games.js"]) cpSync(join(SITE_DIR, f), join(SITE, f));
+	const current = baseVersion;
+	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+	await ctx.addInitScript(() => {
+		try {
+			localStorage.setItem("neon.sw", "snapshot");
+		} catch {}
+	});
+	const page = await ctx.newPage();
+	await page.goto(`${BASE}/index.html`);
+	const live = `${baseVersion}-live`;
+	const text = (path) => page.evaluate(async (p) => (await (await fetch(p)).text()).trim(), path);
+	const reg = () =>
+		page.evaluate(async () => {
+			const r = await navigator.serviceWorker.getRegistration();
+			return { installing: !!r?.installing, waiting: !!r?.waiting, active: r?.active?.scriptURL ?? null, keys: await caches.keys() };
+		});
+	const settle = async (ok, ms = 30_000) => {
+		for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) if (await ok()) return true;
+		return false;
+	};
+	await settle(async () => {
+		const r = await reg();
+		return !r.installing && !r.waiting && r.keys.includes(current) && (await page.evaluate(() => !!navigator.serviceWorker.controller));
+	}, 120_000);
+	const deployed = await text("lib/games.js");
+
+	// Every same-origin request that reached the network, the worker's own included.
+	let seen = [];
+	const watch = (route) => {
+		const u = new URL(route.request().url());
+		if (u.origin === BASE) seen.push(u.pathname + u.search);
+		return route.continue();
+	};
+	await ctx.route("**/*", watch);
+
+	// (b) the same VERSION live: the snapshot, nothing asked of the network
+	// but version.json (and the browser's own update check of sw.js). Preview
+	// videos are the page's own business: sw.js never handles media.
+	seen = [];
+	await page.reload({ waitUntil: "load" });
+	await page.waitForSelector(".game-card", { timeout: 15_000 }).catch(() => {});
+	const asked = seen.filter((p) => !/\/(version\.json|sw\.js(\?.*)?)$/.test(p) && !/\.(?:webm|mp4)$/.test(p));
+	check("the same deploy live: a reload is the snapshot, the network asked only version.json", seen.some((p) => p.endsWith("/version.json")) && asked.length === 0 && (await text("lib/games.js")) === deployed, `asked: ${asked.slice(0, 8).join(", ")}${seen.length ? "" : " (nothing seen)"}`);
+
+	// The next deploy, published: the page's own HTML, lib/games.js, a game
+	// frame and a file loaded on demand all change. Its install is held on
+	// one precached file, so the old worker stays in charge throughout.
+	let release;
+	const held = new Promise((r) => (release = r));
+	const hold = async (route) => {
+		await held;
+		await route.continue().catch(() => {});
+	};
+	await ctx.route("**/assets/placeholder.svg", hold);
+	const originals = {};
+	const change = (f, edit) => {
+		const file = join(SITE, f);
+		originals[f] ??= readFileSync(file, "utf8");
+		writeFileSync(file, edit(readFileSync(file, "utf8")));
+	};
+	change("index.html", (t) => t.replace("</head>", `<meta name="neon-deploy" content="live"></head>`));
+	change("lib/games.js", () => "// the live deploy\n");
+	change("lib/qr-decode.js", (t) => `${t}\n;window.__neonDeploy = "live";\n`);
+	change("frames/connect4.html", (t) => `${t}\n<!--neon-deploy live-->`);
+	writeFileSync(swFile, built.replace(baseVersion, live));
+	writeFileSync(join(SITE, "version.json"), JSON.stringify({ version: live }) + "\n");
+	const htmlMark = () => page.evaluate(() => document.querySelector('meta[name="neon-deploy"]')?.content ?? null);
+
+	// The page already open keeps its deploy, its later frames too.
+	check("(the page open before the deploy keeps its snapshot: its game frame is the old one)", !(await text("frames/connect4.html")).includes("neon-deploy"));
+
+	// (c) offline: the snapshot, as before. (Route abort: setOffline does not
+	// reach the worker's own fetches.)
+	const cut = (route) => route.abort("internetdisconnected");
+	await ctx.route("**/*", cut);
+	let ok = await page.reload({ waitUntil: "domcontentloaded" }).then(() => true, (e) => e.message.split("\n")[0]);
+	const offlineCards = ok === true && (await page.waitForSelector(".game-card", { timeout: 15_000 }).then(() => true, () => "no .game-card"));
+	check("offline with a newer deploy out: the snapshot opens, whole", offlineCards === true && (await htmlMark()) === null && (await text("lib/games.js")) === deployed, String(offlineCards === true ? await text("lib/games.js") : offlineCards));
+	await ctx.unroute("**/*", cut);
+
+	// (d) version.json too slow (a captive portal, one bar of signal): the
+	// snapshot after sw.js LIVE_CHECK_MS (3 s), not a page that never opens.
+	const slow = async (route) => {
+		await new Promise((r) => setTimeout(r, 6000));
+		await route.continue().catch(() => {});
+	};
+	await ctx.route("**/version.json", slow);
+	const t0 = Date.now();
+	ok = await page.reload({ waitUntil: "domcontentloaded" }).then(() => true, (e) => e.message.split("\n")[0]);
+	const waited = Date.now() - t0;
+	const slowCards = ok === true && (await page.waitForSelector(".game-card", { timeout: 15_000 }).then(() => true, () => "no .game-card"));
+	check(`version.json not answering: the snapshot after the check's limit (${(waited / 1000).toFixed(1)} s)`, slowCards === true && waited >= 2500 && waited < 6000 && (await htmlMark()) === null && (await text("lib/games.js")) === deployed, String(slowCards));
+	await ctx.unroute("**/version.json", slow);
+
+	// (a) the next reload, the new worker still installing: the live deploy,
+	// the page and everything it loads later.
+	const mid = await reg();
+	await page.reload({ waitUntil: "load" });
+	await page.waitForSelector(".game-card", { timeout: 15_000 }).catch(() => {});
+	const during = await reg();
+	check("(the new deploy is still installing, held back on one file)", mid.installing || during.installing, JSON.stringify(during));
+	check("a newer deploy out: the very next reload is it — the page itself…", (await htmlMark()) === "live");
+	check("…its code (lib/games.js)", (await text("lib/games.js")) === "// the live deploy", await text("lib/games.js"));
+	const frame = await text("frames/connect4.html");
+	check("…a game frame it builds later (frames/<id>.html, as lib/bridge.js fetches it)", frame.includes("<!--neon-deploy live-->") && frame.startsWith("<!doctype html><!--neon-frame "));
+	const qr = await page.evaluate(async () => {
+		try {
+			await NeonArcade.load("qr-decode");
+			return window.__neonDeploy ?? "old";
+		} catch (e) {
+			return String(e.message);
+		}
+	});
+	check("…and a library loaded on first use (qr-decode through lib/load.js)", qr === "live", qr);
+	const oldCopy = await page.evaluate(async (v) => {
+		const hit = await caches.match("lib/games.js", { cacheName: v });
+		return hit ? (await hit.text()).trim() : null;
+	}, current);
+	check("…none of it stored under the old snapshot", oldCopy === deployed, String(oldCopy));
+
+	// Released: the new worker installs, takes over, and the page it did not
+	// load reads the new snapshot (the same deploy) for what it loads next.
+	release();
+	const took = await settle(async () => {
+		const r = await reg();
+		return !r.installing && !r.waiting && r.keys.includes(live) && /sw\.js/.test(r.active ?? "");
+	}, 60_000);
+	await ctx.unroute("**/assets/placeholder.svg", hold);
+	check("once installed, the new worker takes over", took, JSON.stringify(await reg()));
+	seen = [];
+	check("…and the page it found open still reads the live deploy (from its snapshot now)", (await text("lib/games.js")) === "// the live deploy" && !seen.some((p) => p.endsWith("/lib/games.js")), seen.join(", "));
+	seen = [];
+	await page.reload({ waitUntil: "load" });
+	await page.waitForSelector(".game-card", { timeout: 15_000 }).catch(() => {});
+	const asked2 = seen.filter((p) => !/\/(version\.json|sw\.js(\?.*)?)$/.test(p) && !/\.(?:webm|mp4)$/.test(p));
+	check("…and the next reload is its snapshot again: only version.json asked", (await htmlMark()) === "live" && asked2.length === 0, asked2.slice(0, 8).join(", "));
+	await ctx.unroute("**/*", watch);
+
+	for (const [f, t] of Object.entries(originals)) writeFileSync(join(SITE, f), t);
+	await ctx.close();
 }
 
 // ------------------------------- an installed app upgrades from the release before
@@ -1127,8 +1296,9 @@ console.log("\npwa: an installed app upgrades from the release before");
 		.replace(/^const RUNTIME = "[^"]*";.*$/m, built.match(/^const RUNTIME = "[^"]*";.*$/m)[0])
 		.replace(/const SHELL = \[[\s\S]*?\];/, shellBlock);
 	// The update check above left its own deploy in the copy: back to the build.
-	for (const f of ["sw.js", "lib/games.js"]) cpSync(join(SITE_DIR, f), join(SITE, f));
+	for (const f of ["sw.js", "version.json", "index.html", "lib/games.js", "lib/qr-decode.js", "frames/connect4.html"]) cpSync(join(SITE_DIR, f), join(SITE, f));
 	writeFileSync(join(SITE, "sw.js"), previous);
+	writeFileSync(join(SITE, "version.json"), JSON.stringify({ version: prevVersion }) + "\n");
 
 	const up = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
 	await up.addInitScript(() => {
@@ -1158,6 +1328,7 @@ console.log("\npwa: an installed app upgrades from the release before");
 	// The new deploy, with one precached file slow to arrive: its install is
 	// still running when the app is opened again, as on a phone's data.
 	writeFileSync(join(SITE, "sw.js"), built);
+	cpSync(join(SITE_DIR, "version.json"), join(SITE, "version.json"));
 	await up.route("**/assets/placeholder.svg", async (route) => {
 		await new Promise((r) => setTimeout(r, 4000));
 		await route.continue().catch(() => {});

@@ -136,6 +136,34 @@ await ctx.route("**/*", disconnect);
 
 Related: [[installability-verdict]].
 
+## A refresh is always the live deploy (2026-12-18)
+
+Lokesh, 2026-12-13: "I don't ever want the app to be outdated". Seen again
+on his Android phone on 2026-12-18: several online refreshes of the
+installed app showed the old deploy until the new worker had downloaded all
+~850 files (minutes). Each navigation now asks `version.json` (written by
+assemble.mjs, never precached, `no-store`, LIVE_CHECK_MS = 3 s):
+
+- same VERSION: the snapshot;
+- another VERSION: the page is the network's, pinned `net:<live>`; its
+  later files come from the live snapshot if a newer worker has it, else
+  the network (`no-cache`, not stored), and only as a last resort the old
+  snapshot; `registration.update()` is called at once;
+- no answer: the snapshot (offline costs nothing, a dead link up to 3 s).
+
+Still one deploy per page: a page is a snapshot's or the network's, never
+both. The work was started 2026-12-13 in a worktree (`games-fresh`) and
+left uncommitted; finished 2026-12-18.
+
+**Test trap:** test-pwa's checks of this run in **their own fresh
+context**. On the shared context, after the sections before it (offline
+play, three staged deploys, UPDATE), every reload re-ran the whole install
+(854 worker requests, `importScripts` first) with no `updatefound` and the
+same VERSION. A clean context replaying the same deploys did not; the cause
+was not found. Preview videos (`.webm`/`.mp4`) always reach the network:
+sw.js never handles media, so exclude them when asserting "nothing but
+version.json was asked".
+
 ## "Reload to update" is not an update (2026-12-09)
 
 A page running an older snapshot that is told so (room-join

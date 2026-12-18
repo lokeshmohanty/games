@@ -23,7 +23,8 @@
 // every game's files and the frame runtimes — and its VERSION is a hash of
 // exactly those bytes (with community/precache.js's, when present). A file
 // can therefore not be forgotten, and a deploy is a new VERSION exactly when
-// the offline copy changed.
+// the offline copy changed. dist/version.json says the same VERSION, for the
+// worker to ask on each navigation whether its snapshot is still the live one.
 //
 //   node scripts/assemble.mjs        (pnpm build runs it after vite build)
 
@@ -133,4 +134,9 @@ const sw = template
 	.replace(/^const RUNTIME = "[^"]*";.*$/m, `const RUNTIME = "${runtime}";`)
 	.replace(/const SHELL = \[[\s\S]*?\];/, `const SHELL = [\n\t// Written by scripts/assemble.mjs from what was built and copied.\n${list}\n];`);
 writeFileSync(join(DIST, "sw.js"), sw);
+// Which deploy is live, for the worker to ask on every navigation (sw.js "A
+// refresh is always the live deploy"): an installed app behind it serves the
+// page from the network instead of its older snapshot. Not precached — a
+// cached copy could only ever agree with the worker that cached it.
+writeFileSync(join(DIST, "version.json"), JSON.stringify({ version }) + "\n");
 console.log(`assemble: dist/ ready — ${shell.length} files precached (${frames.written.length} prebuilt frames), ${communityFiles.length} community, VERSION ${version}`);

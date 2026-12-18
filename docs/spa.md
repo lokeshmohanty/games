@@ -224,6 +224,18 @@ stage.
      upgrades from the release before" installs origin/main's `sw.js` (on
      main, the commit before), deploys this build over it mid-install, and
      asserts the new snapshot is whole and opens offline.
+   - **A refresh online is always the live deploy (2026-12-18).** The
+     build writes `dist/version.json` (`{ version }`, not precached) beside
+     `dist/sw.js`. Each navigation first asks it (`no-store`, 3 s limit,
+     sw.js `LIVE_CHECK_MS`): the same VERSION opens the snapshot; another
+     one means a newer deploy is out while this worker is still behind
+     (its ~850-file successor downloading), so the page and everything it
+     loads later come from the network, pinned `net:<live>`, never stored
+     under the old snapshot, and the new worker is asked to install at
+     once. No answer (offline, too slow) opens the snapshot as before.
+     Lokesh, 2026-12-13: "I don't ever want the app to be outdated"; seen
+     again on his phone 2026-12-18 (several online refreshes of the old
+     app). test-pwa "a refresh is always the live deploy".
 
 Sizes:
 

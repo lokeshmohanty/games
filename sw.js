@@ -28,6 +28,25 @@
 // whole; a page already open stays on the snapshot it was loaded from until it
 // closes ("a page keeps its deploy", below).
 //
+// ## A refresh is always the live deploy (2026-12-13)
+//
+// Waiting for that install is what kept an installed app outdated: the new
+// snapshot is ~850 files, downloaded in the background, and until it was
+// whole every refresh was the old app ("even refreshing doesn't update the
+// app", Lokesh). So each navigation first asks the server which deploy is
+// live (version.json, written beside dist/sw.js by scripts/assemble.mjs,
+// never cached), with a LIVE_CHECK_MS limit:
+//
+//   - the same VERSION: this snapshot, as before;
+//   - another VERSION: a newer deploy is out and this worker is behind, so
+//     this page is served whole from the network, pinned `net:<live>`, and
+//     the new worker is asked to install meanwhile ("net: pages", below);
+//   - no answer in time (offline, a captive portal, a bad link): this
+//     snapshot, exactly as before.
+//
+// Still one coherent deploy per page: a page is either a snapshot's or the
+// network's, never some of each.
+//
 // Assets (icons, fonts, posters, a community game's gif) are cache-first, and are not
 // re-downloaded behind each hit: they change with a deploy, so with VERSION.
 //
@@ -84,6 +103,15 @@ SHELL.push(...(self.COMMUNITY_SHELL ?? []));
 // Development only (DEV): how long to wait for the network before falling back
 // to the cached copy.
 const NETWORK_TIMEOUT_MS = 3000;
+
+// How long a navigation waits for version.json before it opens this snapshot
+// anyway. The check is one tiny request per page load (navigations only, not
+// per file), answered in well under a second on any working link; a link that
+// cannot answer in 3 s could not have loaded the app from the network either,
+// and the snapshot is what it should get. The price: on such a link (a
+// captive portal, one bar of signal) opening the app waits up to this long
+// before the snapshot shows. Offline costs nothing: the fetch fails at once.
+const LIVE_CHECK_MS = 3000;
 
 self.addEventListener("install", (event) => {
 	event.waitUntil(
@@ -189,21 +217,26 @@ const PINS = "arcade-pins";
 const PIN_GRACE_MS = 10_000;
 const pinKey = (clientId) => `./__pin/${clientId}`;
 
-async function pin(clientId) {
+async function pin(clientId, version = VERSION) {
 	if (!clientId) return;
 	try {
-		await (await caches.open(PINS)).put(pinKey(clientId), new Response(`${VERSION} ${Date.now()}`));
+		await (await caches.open(PINS)).put(pinKey(clientId), new Response(`${version} ${Date.now()}`));
 	} catch {}
 }
 
-/** The snapshot a page was loaded from, when it is an older one still kept. */
-async function pinnedCache(clientId) {
+/** What a page was loaded from: a VERSION, `net:<VERSION>`, or null (unpinned). */
+async function pinOf(clientId) {
 	if (!clientId) return null;
-	const hit = await (await caches.open(PINS)).match(pinKey(clientId));
-	const version = hit && (await hit.text()).split(" ")[0];
-	if (!version || version === VERSION || !(await caches.has(version))) return null;
-	return caches.open(version);
+	try {
+		const hit = await (await caches.open(PINS)).match(pinKey(clientId));
+		return (hit && (await hit.text()).split(" ")[0]) || null;
+	} catch {
+		return null;
+	}
 }
+
+/** A snapshot by name, without creating it (caches.open would). */
+const inSnapshot = (name, request) => caches.match(request, { cacheName: name });
 
 /**
  * Drop every snapshot no open page was loaded from, and the pins of pages that
@@ -218,7 +251,10 @@ async function prune() {
 	for (const req of await pins.keys()) {
 		const id = new URL(req.url).pathname.split("/__pin/")[1];
 		const [version, at] = (await (await pins.match(req)).text()).split(" ");
-		if (open.has(id) || Date.now() - Number(at) < PIN_GRACE_MS) keep.add(version);
+		// A net: page keeps its live deploy's snapshot (being installed, or
+		// installed by now): what it falls back on offline. Never the
+		// snapshot this worker served before, which it does not run.
+		if (open.has(id) || Date.now() - Number(at) < PIN_GRACE_MS) keep.add(version.replace(/^net:/, ""));
 		else await pins.delete(req);
 	}
 	await Promise.all((await caches.keys()).filter((n) => !keep.has(n)).map((n) => caches.delete(n)));
@@ -269,19 +305,52 @@ async function cacheFirst(request) {
 }
 
 /**
+ * Which deploy is live: version.json's VERSION, or null when the server does
+ * not say within LIVE_CHECK_MS (offline, a captive portal's page, a bad link).
+ * `no-store`: neither the browser's HTTP cache nor this worker may answer for
+ * the server. (The worker's own fetch does not pass through its fetch event.)
+ */
+async function liveVersion() {
+	const abort = new AbortController();
+	const timer = setTimeout(() => abort.abort(), LIVE_CHECK_MS);
+	try {
+		const res = await fetch(new URL("version.json", self.registration.scope), { cache: "no-store", credentials: "same-origin", signal: abort.signal });
+		if (!res.ok) return null;
+		const { version } = await res.json();
+		return typeof version === "string" && /^arcade-/.test(version) ? version : null;
+	} catch {
+		return null;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
  * Code, from this VERSION's snapshot. Not in it (a file outside SHELL): the
  * network, kept for offline. A navigation with a query (./?game=…) is the
  * precached page — the query only steers its script.
+ *
+ * A navigation asks first whether this VERSION is still the live deploy
+ * ("A refresh is always the live deploy", above); when it is not, the page is
+ * the network's (netPage).
  */
 async function snapshot(request, event) {
 	const navigating = request.mode === "navigate";
 	if (navigating) {
+		const live = await liveVersion();
+		if (live && live !== VERSION) {
+			const res = await netPage(request, event, live);
+			if (res) return res;
+		}
 		// This page is this VERSION's from now on; older snapshots may go.
 		event.waitUntil(pin(event.resultingClientId).then(prune).catch(() => {}));
 	} else {
-		const older = await pinnedCache(event.clientId);
-		const old = older && (await older.match(request));
-		if (old) return old;
+		const pinned = await pinOf(event.clientId);
+		if (pinned?.startsWith("net:")) return netFile(request, pinned.slice(4));
+		if (pinned && pinned !== VERSION) {
+			const old = await inSnapshot(pinned, request);
+			if (old) return old;
+		}
 	}
 	const cache = await caches.open(VERSION);
 	const hit = (await cache.match(request)) ?? (navigating ? await cache.match(request, { ignoreSearch: true }) : null);
@@ -298,6 +367,67 @@ async function snapshot(request, event) {
 		if (portal) return portal;
 	}
 	return new Response("", { status: 504, statusText: "Offline" });
+}
+
+// ------------------------------------------------- net: pages
+//
+// A page opened while a newer deploy is live and this worker is still behind
+// (its successor installing in the background, ~850 files) is served from
+// the network, whole: the page itself, and everything it loads later — its
+// chunks, lib/, a game frame (lib/bridge.js fetches frames/<id>.html and the
+// runtime from the page, then inlines them into a sandboxed srcdoc frame,
+// whose own requests do not reach this worker), qr-decode.js on a first scan
+// (lib/load.js). Its pin is `net:<live VERSION>`, so the later files follow
+// the page, not this worker's snapshot. Nothing fetched for it is stored:
+// this worker's cache is the old deploy's, and the live deploy's snapshot is
+// the new worker's to fill. A newer worker that takes over meanwhile serves
+// the page's files from that very snapshot (same deploy, works offline).
+
+/**
+ * The page itself from the network, or null to open the snapshot instead
+ * (no answer, or a server error). `no-cache`: an HTTP-cached copy may be the
+ * old deploy's. A navigate-mode Request cannot be re-made with another cache
+ * mode, so it is built from the URL; `redirect: "manual"` hands a redirect
+ * back to the browser, which follows it as a new navigation (a followed one
+ * would be refused as the answer to a navigation).
+ */
+async function netPage(request, event, live) {
+	let res = null;
+	try {
+		res = await fetch(request.url, { cache: "no-cache", credentials: "same-origin", redirect: "manual" });
+	} catch {}
+	if (!res || (!res.ok && res.type !== "opaqueredirect")) return null;
+	// Before the page has the answer, so its first request already finds it.
+	await pin(event.resultingClientId, `net:${live}`);
+	// The new worker: install now, not on the browser's next check.
+	event.waitUntil(
+		self.registration
+			.update()
+			.catch(() => {})
+			.then(prune)
+			.catch(() => {}),
+	);
+	return res;
+}
+
+/**
+ * A later file of a net: page: from the live deploy's snapshot when one of
+ * its workers has it (the same deploy; offline too), else the network
+ * (`no-cache`, not stored). With neither — the network gone mid-page and the
+ * live snapshot not yet there — the file from this worker's snapshot, the
+ * older deploy's, as a last resort: for this one request, never stored, so
+ * nothing outlives the page. A 504 would fail the load for certain (a game
+ * that will not open, a scan that never starts); an older copy of a lib/
+ * file or a game frame usually still works, and a content-hashed app/ chunk
+ * of the new deploy is not in the old snapshot at all, so it fails either way.
+ */
+async function netFile(request, live) {
+	const same = await inSnapshot(live, request);
+	if (same) return same;
+	const res = await fetch(new Request(request, { cache: "no-cache" })).catch(() => null);
+	if (res) return res;
+	const old = await inSnapshot(VERSION, request);
+	return old ?? new Response("", { status: 504, statusText: "Offline" });
 }
 
 /** Development: network first, with the cache as a timeout escape and an offline copy. */
