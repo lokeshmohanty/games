@@ -122,7 +122,12 @@ What the player does for a site with `signin`:
   UI: Fit and full screen: sign in with Discord once on florr.io itself, add
   a passkey there (its account menu), then Sign in with Passkey in the
   arcade; the frame's own storage keeps the sign-in from then on.
-  `VERIFY`: not yet walked end to end with a real account and device.
+  Checked 2026-12-18 on Lokesh's Android phone (OnePlus, Chrome, the
+  installed app, the live site): Sign in with Passkey in the frame brings up
+  the phone's passkey sheet for florr.io. Served over plain http (a local
+  build) it is refused instead: "WebAuthn is not supported on sites with TLS
+  certificate errors". The rest of the walk (a real passkey, then a reload
+  still signed in) is Lokesh's own account.
 
 ## Playing one together in a party
 

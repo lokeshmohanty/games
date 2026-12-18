@@ -14,6 +14,18 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-18)
+
+**florr.io sign-in (#92).** Sign in with Discord cannot work framed
+(docs/external-games.md "Signing in to a framed site"): Sign in ↗ opens
+florr.io on its own site; with a passkey added there, Sign in with Passkey
+works in the frame (checked on Lokesh's phone). **Open: the installed app
+is still outdated on refresh.** On 2026-12-18 the phone's app kept serving
+the old snapshot over several online refreshes until the new worker had
+downloaded all ~850 files (a few minutes); sw.js `snapshot()` has no version
+check on navigation, against the 2026-12-13 rule (memory
+never-outdated-on-refresh). Not fixed yet: waiting on Lokesh.
+
 ## Now (2026-12-13)
 
 **Guess the Word and Stack Up Turns (web-games #28 + #29, previews #30; pin c2135af).**
