@@ -918,6 +918,20 @@ try {
 	});
 	check("…inside a 16px gutter on the phone", sheetFits);
 	await ana.p.keyboard.press("Escape");
+	// Opened before /api/me answers (just after a page load): it waits for
+	// the account, never "Sign in" to someone signed in (the CI race, 2026-12-18).
+	const slowMe = async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.continue().catch(() => {});
+	};
+	await ana.p.route(/\/api\/me$/, slowMe);
+	await ana.p.goto(page("?party", "&game=connect4"));
+	await ana.p.locator(".top-feedback").click({ timeout: TIMEOUT });
+	const early = await ana.p.locator("dialog.neon-sheet .fb-form").innerText({ timeout: TIMEOUT }).catch(() => "");
+	const late = await ana.p.locator("dialog.neon-sheet button", { hasText: "CONNECT GITHUB" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+	check("…opened before the account has loaded: Loading…, then CONNECT GITHUB (no SIGN IN)", /Loading/.test(early) && late && (await ana.p.locator("dialog.neon-sheet button", { hasText: /^SIGN IN$/ }).count()) === 0, early);
+	await ana.p.unroute(/\/api\/me$/, slowMe);
+	await ana.p.keyboard.press("Escape");
 
 	console.log("\nsocial: deleting the account");
 	await ana.p.goto(page("?page=profile"));

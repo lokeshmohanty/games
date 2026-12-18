@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-18", "game": null, "kind": "fixed", "text": "The 💬 feedback sheet no longer asks you to sign in when you already are: opened right after a page loads, it waits a moment for your account." },
 	{ "date": "2026-12-18", "game": null, "kind": "fixed", "text": "The installed app is never out of date when you are online: a refresh shows the newest version at once, instead of the old one until the update had downloaded in the background." },
 	{ "date": "2026-12-18", "game": null, "kind": "fixed", "text": "**florr.io** in External Games: Sign in with Discord does not work inside the arcade, so a new **Sign in ↗** button opens florr.io on its own site. Sign in there once and add a passkey, then use Sign in with Passkey in the arcade: you stay signed in, with UI: Fit and full screen." },
 	{ "date": "2026-12-13", "game": "lokeshmohanty/five-letters", "kind": "improved", "text": "**Five Letters** is now **Guess the Word**: the same game, under a name that says what you do." },
