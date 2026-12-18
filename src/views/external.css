@@ -128,6 +128,12 @@ body[data-view="external"] {
 :where(.view-external) .ext-hint p {
   margin: 0;
 }
+/* Sign in ↗ in the strip: the way out to the site's own sign-in. */
+:where(.view-external) .ext-hint-go {
+  flex: none;
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 /* Offline, and an id not on the list. */
 :where(.view-external) .ext-offline,

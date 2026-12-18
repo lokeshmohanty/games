@@ -32,7 +32,7 @@ Since 2026-12-11 (Lokesh) they can be **favourites** and they are a
 
 | File | Role |
 |---|---|
-| `src/external.json` | The list: `id`, `title`, `url`, `mode` (`"frame"` or `"tab"`), `orientation` (`"landscape"` or `"any"`), `emoji`, a one-line `blurb`, an optional `note`; a site a party can play together also has `join` and `joinUrl` (below). `NeonArcade.EXTERNAL` (src/main.tsx). |
+| `src/external.json` | The list: `id`, `title`, `url`, `mode` (`"frame"` or `"tab"`), `orientation` (`"landscape"` or `"any"`), `emoji`, a one-line `blurb`, an optional `note`; a framed site whose sign-in works only on its own site has `signin` (what it signs in with) and, if it also takes passkeys, `passkey: true` (below); a site a party can play together also has `join` and `joinUrl` (below). `NeonArcade.EXTERNAL` (src/main.tsx). |
 | `scripts/check-external.mjs` | Checks the list (`just check-external`, part of `just test-static`). |
 | `lib/portal.js` | The section (`SECTIONS`, id `external`, after All Games) and its cards (`extCard`): an emoji, the name, the domain, the blurb, the note, EXTERNAL SITE, and ☆ beside the link. No preview or poster of the site's art. Starred ones in My Games' favourites; `from:external` in the search. |
 | `lib/collections.js` | Their card on Community › Collections (`extCard`). |
@@ -49,7 +49,7 @@ short note on their card. Tested in a real browser on 2026-12-10:
 
 | Site | Mode | What was found |
 |---|---|---|
-| florr.io | frame | No `X-Frame-Options` or `frame-ancestors`; renders framed, no frame-busting. Landscape only on a phone. Its sign-in opens popups, hence `allow-popups-to-escape-sandbox`. |
+| florr.io | frame | No `X-Frame-Options` or `frame-ancestors`; renders framed, no frame-busting. Landscape only on a phone. Sign in with Discord cannot work framed (2026-12-18, below); `signin: "Discord"`, `passkey: true`. |
 | wormate.io | frame | Frames fine. Landscape only on a phone. |
 | evoworld.io | frame | Frames fine. Landscape only on a phone. |
 | deadshot.io | frame | Frames fine. A mouse-and-keyboard shooter; on a phone in landscape it shows a Google Play wall. Card note: best on a computer. |
@@ -71,7 +71,8 @@ The sites show their own ads; the arcade does nothing about that.
   nav, no BACK TO GAME pill. The viewport is not zoomable here, as on the party.
 - **Sandbox**: `allow-scripts allow-same-origin allow-popups
   allow-popups-to-escape-sandbox allow-forms allow-pointer-lock`;
-  `allow="fullscreen; autoplay; gamepad; clipboard-write"`. Not
+  `allow="fullscreen; autoplay; gamepad; clipboard-write"` (and the passkey
+  leave for a `passkey` site, below). Not
   `allow-orientation-lock` or `allow-top-navigation`: nothing needed them.
 - **The control pill** (top left): ← Arcade (All Games), ☆ (the site in
   My Games, `ext:<id>`; ★ once it is), ⛶ Full screen
@@ -90,6 +91,38 @@ The sites show their own ads; the arcade does nothing about that.
 - **Offline**: nothing of these sites is precached. Offline, the player
   says the game needs the internet (no dead frame) and loads it when the
   browser comes back online.
+
+## Signing in to a framed site
+
+*Lokesh, 2026-12-18: florr.io's Discord sign-in did not work in the
+installed app; he chose "Frame + sign-in link", and asked for the phone fit
+when signed in.* Found in florr.io's client (2026-12-18): Sign in with
+Discord is a whole-page redirect (PKCE: `cp6_oauth2_state`/`cp6_oauth2_pkce`
+in localStorage, to `discord.com/api/oauth2/authorize`, back to
+`https://florr.io/?oauth2=discord`, the token kept in localStorage). Framed,
+the redirect lands on Discord, which refuses every frame
+(`X-Frame-Options: DENY`, `frame-ancestors 'none'`); and a framed site's
+storage is partitioned by the page around it, so a sign-in finished on
+florr.io itself is never seen by the frame. This is the same in a browser
+tab and in the installed app. The arcade cannot sign anyone in to florr.io:
+its accounts are its own (no single sign-on from arcade accounts, and no
+Discord sign-in on the arcade; Lokesh agreed 2026-12-18).
+
+What the player does for a site with `signin`:
+
+- **Sign in ↗** in the pill: the site on its own, in a new tab (an installed
+  app: the browser), where its sign-in works and the site keeps it.
+- The strip at the bottom says so once (after the sideways word on a phone
+  held upright), with SIGN IN ↗ and OK; either puts it away for good on
+  this device (`neon.ext.signin`, the ids).
+- **`passkey: true`**: the frame also gets `publickey-credentials-get;
+  publickey-credentials-create` (no allowlist: the site's own origin only).
+  florr.io's page sends no Permissions-Policy (checked 2026-12-18), so its
+  Sign in with Passkey can run in the frame. The way to play signed in with
+  UI: Fit and full screen: sign in with Discord once on florr.io itself, add
+  a passkey there (its account menu), then Sign in with Passkey in the
+  arcade; the frame's own storage keeps the sign-in from then on.
+  `VERIFY`: not yet walked end to end with a real account and device.
 
 ## Playing one together in a party
 
