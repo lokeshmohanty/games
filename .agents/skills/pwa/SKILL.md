@@ -53,6 +53,10 @@ missing. Never edit `VERSION` (the repo's says `arcade-dev`). docs/spa.md.
 - **Code comes from one versioned snapshot, assets are cache-first.** Never add a
   per-file background refresh for code (stale-while-revalidate): it mixes two
   deploys — see [[caching-split]]. Loopback is network-first for development.
+- **An online refresh is always the live deploy** (Lokesh, 2026-12-13): each
+  navigation asks `version.json`; a worker behind it serves that page from
+  the network, whole. Never trade that for speed without asking him.
+  Offline or no answer in 3 s: the snapshot. [[caching-split]]
 - **Never use `page.waitForFunction` with an `async` predicate** in a test: in
   Playwright 1.62 the returned Promise is truthy, so it passes without waiting.
   Poll from Node instead (test-pwa does).
@@ -99,7 +103,7 @@ missing. Never edit `VERSION` (the repo's says `arcade-dev`). docs/spa.md.
 
 - `memory/installability-verdict.md` — why an SVG in `icons` makes the whole app
   uninstallable, and why CDP is the only honest check.
-- `memory/caching-split.md` — why code is served from one versioned snapshot
+- `memory/caching-split.md` — why code is served from one versioned snapshot, how a refresh still gets the live deploy (version.json),
   (and was network-first before 2026-11-14), and how a deploy arrives.
 - `memory/install-prompt-is-chromium-only.md` — why no button can ever appear in
   Firefox or Safari, what each browser actually does, and why offline is fine

@@ -19,12 +19,8 @@ separate `TODO.md`.*
 **florr.io sign-in (#92).** Sign in with Discord cannot work framed
 (docs/external-games.md "Signing in to a framed site"): Sign in ↗ opens
 florr.io on its own site; with a passkey added there, Sign in with Passkey
-works in the frame (checked on Lokesh's phone). **Open: the installed app
-is still outdated on refresh.** On 2026-12-18 the phone's app kept serving
-the old snapshot over several online refreshes until the new worker had
-downloaded all ~850 files (a few minutes); sw.js `snapshot()` has no version
-check on navigation, against the 2026-12-13 rule (memory
-never-outdated-on-refresh). Not fixed yet: waiting on Lokesh.
+works in the frame (checked on Lokesh's phone). **Fixed (fresh-refresh PR): an online refresh of the installed app is the
+live deploy** — version.json checked on each navigation (docs/spa.md).
 
 ## Now (2026-12-13)
 

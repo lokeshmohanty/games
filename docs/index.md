@@ -2234,7 +2234,10 @@ and is always one coherent deploy. `VERSION` is a content hash of every
 precached file, written by `scripts/assemble.mjs` into `dist/sw.js` at build
 time (with the community games; docs/spa.md), so a deploy is a new
 `sw.js`, which the browser's own update check installs beside the old snapshot
-and activates — the next page load is the new deploy, whole. The install is
+and activates — the next page load is the new deploy, whole. Until that
+install has finished, a page load online still gets the live deploy: each
+navigation asks `version.json` which deploy is live, and a worker behind it
+serves that page from the network, whole (since 2026-12-18; docs/spa.md). The install is
 all or nothing: a deploy that cannot be fetched whole leaves the old snapshot in
 place. A page already open stays on the snapshot it was loaded from until it
 closes, lazy loads and game frames included: each navigation records which
