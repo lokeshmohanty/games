@@ -77,6 +77,10 @@ token lives in the party page's localStorage only.
   deleted on disconnect or account deletion) so a comment is posted as the
   player, "via" the App. The App still opens each game's thread. No giscus,
   and the old GitHub OAuth app is retired.
+  The 💬 sheet picks its form (CONNECT GITHUB, the box, or SIGN IN) only once
+  the account is known: opened while `/api/me` is still loading, it shows
+  Loading… and waits, so a signed-in player is never told to sign in
+  (2026-12-18; it was the recurring test-social "CONNECT GITHUB" failure).
 - **D1 is the live store; GitHub holds an hourly public copy of the
   aggregates** (play counts; until 2026-11-25 also the top 100 per game).
 - **Google and GitHub OAuth, the GitHub App and D1** are the accepted outside
