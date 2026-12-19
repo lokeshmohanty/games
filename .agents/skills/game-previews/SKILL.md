@@ -119,6 +119,20 @@ if it is motion-heavy.
   `player` / `enemies` / `gems` bindings via `page.evaluate` (they are top-level
   bindings in a classic script, so they resolve in global scope) and steers to the
   safest column. Expect a short clip (~4-6s), which loops fine.
+  **Superseded 2026-12-19:** the drones come from all four sides, so "safest
+  column" died in ~2 s and both ships ended on a DRAW card (an 11 s clip had
+  been 2.2 s). `dodgeLoop` now flies the ship to the safest of a ring of
+  nearby points (2-D, drones' positions now and 15/30 frames on, a pull to
+  gems), and both peers use it, so the clip plays the full 10 s with both
+  ships alive. A stale scenario still records and exits 0: look at the last
+  frame (`ffmpeg -sseof -0.2`), not the exit code.
+- **Recording needs Playwright's own ffmpeg**, which `just install` does not
+  fetch on NixOS ("Video rendering requires ffmpeg binary"): make a dir
+  `$PLAYWRIGHT_BROWSERS_PATH/ffmpeg-1011/` holding `ffmpeg-linux` (a symlink
+  to nix's ffmpeg) and an empty `INSTALLATION_COMPLETE`, and run with
+  `nix shell nixpkgs#ffmpeg -c` (the revision is in playwright-core's
+  browsers.json). The site must be built first (`just build`), or the
+  recorder times out on the quick start.
 - **Death is detected by `gameActive`, not `player.alive`.** Only the multiplayer game
   has `player.alive`; single-player Neon Survival's `player` is `{x,y,size,color}` and
   it ends the round by setting `gameActive = false`. Checking `player.alive` alone made

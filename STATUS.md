@@ -149,9 +149,6 @@ key. Web Push end to end is verified (tested by Lokesh, 2026-12-19). Still
   (Lokesh adds `CLOUDFLARE_API_TOKEN`); join-failure counting.
 - **Settings** (sound/vibration) and an accessibility pass.
 
-**Known leftovers:** the Neon Survival preview ends early; Neon Fission is
-untested at 8 seats in a browser.
-
 ## Archive
 
 Finished work is in `STATUS-archive.md`. Durable gaps (untested 8-player

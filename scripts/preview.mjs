@@ -98,13 +98,17 @@ async function dropPiece(page, scope, col, cols = 7) {
 }
 
 /**
- * Play Neon Survival properly: read the live game state and steer toward the
- * safest column, with a mild pull toward gems. A blind sine sweep walks into
- * hazards and the clip ends up showing "You're down! Spectating…", which is a
- * poor portal card. The game publishes `player`/`enemies`/`gems` on its
- * frame's window (framed since 2026-11-14 Phase 1, an SDK v2 managed game
- * since Phase 3), so they are read in the game's scope; the mouse is the
- * page's, which reaches into the frame.
+ * Play Neon Survival properly: read the live game state and fly the ship out
+ * of the way of the drones, with a pull toward gems. A blind sine sweep walks
+ * into hazards and the clip ends on "You're down! Spectating…" or a DRAW card,
+ * which is a poor portal card. Drones come from all four sides and home on a
+ * ship (once, at spawn), and the mouse is the ship (it goes where the pointer
+ * points), so each step picks the safest of a ring of nearby points: far from
+ * where every drone is now and a half-second on. (This was a "safest column"
+ * search, from when drones fell from the top only: both ships died within two
+ * seconds of the clip, 2026-12-19.) The game publishes `player`/`enemies`/
+ * `gems` on its frame's window, so they are read in the game's scope; the
+ * mouse is the page's, which reaches into the frame.
  */
 async function dodgeLoop(page, seconds, canvasSel = "#gameCanvas") {
 	const scope = await gameScope(page, 20_000).catch(() => page);
@@ -112,47 +116,49 @@ async function dodgeLoop(page, seconds, canvasSel = "#gameCanvas") {
 	if (!box) return;
 	const end = Date.now() + seconds * 1000;
 	// `gameActive` is also false *before* the game starts, so only treat it as
-	// death once we have seen it true — otherwise the loop exits immediately.
+	// the end once we have seen it true.
 	let started = false;
 	while (Date.now() < end) {
 		const aim = await scope
-			.evaluate((sel) => {
-				const c = document.querySelector(sel);
-				if (!c || typeof player === "undefined") return null;
-				const live =
-					(typeof gameActive === "undefined" || gameActive === true) && player.alive !== false;
-				if (!live) return "idle";
-				// World units are CSS pixels (the backing store is DPR-scaled).
-				const W = parseFloat(c.style.width) || c.width;
-				const threats = (typeof enemies !== "undefined" ? enemies : []).filter(
-					(e) => e.y < player.y && player.y - e.y < (parseFloat(c.style.height) || c.height) * 0.7,
-				);
+			.evaluate(() => {
+				if (typeof player === "undefined" || typeof W === "undefined" || !W) return null;
+				if (!player.alive || (typeof gameActive !== "undefined" && gameActive !== true)) return "idle";
+				const drones = typeof enemies !== "undefined" ? enemies : [];
 				const prizes = typeof gems !== "undefined" ? gems : [];
 				let best = null;
-				for (let i = 0; i <= 24; i++) {
-					const x = (i / 24) * W;
-					let score = 0;
-					for (const e of threats) score += Math.min(Math.abs(e.x - x), 180);
-					for (const g of prizes) score += Math.max(0, 140 - Math.abs(g.x - x)) * 1.2;
-					score -= Math.abs(x - player.x) * 0.2; // avoid twitchy teleporting
-					if (!best || score > best.score) best = { x, score };
+				for (let r = 0; r <= 70; r += 35) {
+					for (let i = 0; i < (r ? 24 : 1); i++) {
+						const a = (i / 24) * Math.PI * 2;
+						const x = Math.min(W - 15, Math.max(15, player.x + Math.cos(a) * r));
+						const y = Math.min(H - 15, Math.max(15, player.y + Math.sin(a) * r));
+						let score = 0;
+						for (const e of drones) {
+							for (const t of [0, 15, 30]) {
+								const d = Math.hypot(x - (e.x + e.vx * t), y - (e.y + e.vy * t));
+								if (d < 90) score -= (90 - d) ** 2 / (1 + t / 15);
+							}
+						}
+						for (const g of prizes) score += Math.max(0, 260 - Math.hypot(g.x - x, g.y - y)) * 1.6;
+						score -= Math.hypot(x - W / 2, y - H / 2) * 0.15; // stay off the walls
+						score -= r * 0.5; // and do not twitch
+						if (!best || score > best.score) best = { x, y, score };
+					}
 				}
-				return best ? best.x / W : null;
-			}, canvasSel)
+				return best && { fx: best.x / W, fy: best.y / H };
+			})
 			.catch(() => null);
-		// Stop the moment we die: a preview card should show play, not a GAME OVER
-		// screen, and the recording ends right after this returns. Before the game
-		// has started, "idle" just means we are still waiting for it.
+		// Stop when every ship is down: a preview card should show play, not an
+		// end card. Before the game has started, "idle" just means we are waiting.
 		if (aim === "idle") {
 			if (started) return;
 			await sleep(60);
 			continue;
 		}
-		if (aim != null) {
+		if (aim) {
 			started = true;
-			await page.mouse.move(box.x + aim * box.width, box.y + box.height * 0.85);
+			await page.mouse.move(box.x + aim.fx * box.width, box.y + aim.fy * box.height);
 		}
-		await sleep(60);
+		await sleep(50);
 	}
 }
 
@@ -176,19 +182,6 @@ async function fissionStep(page, G) {
 		await sleep(250);
 	}
 	return v.moves;
-}
-
-/** Sweep the pointer along a sine path — both Neon Survival games follow the mouse. */
-async function sweepMouse(page, seconds, phase = 0) {
-	const box = await page.locator("canvas").first().boundingBox();
-	if (!box) return;
-	const steps = seconds * 20;
-	for (let i = 0; i < steps; i++) {
-		const t = i / 20;
-		const x = box.x + box.width * (0.5 + 0.42 * Math.sin(t * 1.6 + phase));
-		await page.mouse.move(x, box.y + box.height * 0.8);
-		await sleep(50);
-	}
 }
 
 /**
@@ -1369,11 +1362,10 @@ const GAMES = {
 		peers: 2,
 		seconds: 10,
 		async play([a, b], seconds) {
-			// Both peers play at once so the gif shows two live players; the second
-			// one only has to stay alive, so a sweep is enough for it.
-			// Peer B keeps moving in the background so the gif shows two live
-			// players; we only await peer A, so the clip ends when A dies.
-			const bMoving = sweepMouse(b, seconds, Math.PI).catch(() => {});
+			// Both peers dodge at once, so the clip shows two live players and
+			// does not end on a DRAW card when the second ship is hit; we only
+			// await peer A, so the clip ends if A is the last one down.
+			const bMoving = dodgeLoop(b, seconds).catch(() => {});
 			await Promise.race([dodgeLoop(a, seconds), sleep(seconds * 1000)]);
 			void bMoving;
 		},
