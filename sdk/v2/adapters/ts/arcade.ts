@@ -105,6 +105,17 @@ export interface GameResult {
 	/** Places: ranking[0] won; several ids in one slot are a tie or a team. */
 	ranking: MemberId[][];
 	scores?: Record<MemberId, number>;
+	/** The end card's title, at most 40 characters (docs/sdk-v2.md "The end card"). */
+	title?: string;
+	/** The game's own rows on the end card: at most 8, label ≤ 32 characters, value ≤ 40. */
+	details?: { label: string; value: string | number }[];
+	/** Names for bot seats on the end card (≤ 24 characters), e.g. people sharing the host's phone. */
+	names?: Record<MemberId, string>;
+	/** The match's facts, which achievements and records read (docs/platform.md "Achievements and records"). */
+	facts?: Record<string, string | number | boolean | null>;
+	/** Each player's own facts, by id. */
+	seatFacts?: Record<MemberId, Record<string, string | number | boolean | null>>;
+	// `match` and `ms` are not here: the host fills them in.
 }
 
 type KeysOf<T> = T extends unknown ? keyof T : never;

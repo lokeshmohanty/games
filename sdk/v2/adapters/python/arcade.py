@@ -13,10 +13,19 @@ protocol:
         def view(self, seat): ...           # what this seat may see; seat None = a spectator
         def turn(self): ...                 # [ids] whose move it is
         def bot(self, seat): ...            # a bot's action, or None
-        def result(self): ...               # None while playing, else {"kind", "ranking", ...}
+        def result(self): ...               # None while playing, else {"kind", "ranking", ...} (below)
         # optional: skip(self, seat), tick(self, inputs, dt), snapshot(self), restore(cls, snapshot)
 
     arcade.run(TicTacToe)
+
+A result is {"kind": "duel"|"ffa"|"teams"|"coop"|"local", "ranking": [[ids]...]}
+(docs/platform.md "Results"; ranking[0] won, several ids in a place tie), and
+may also carry: "scores" ({id: number}); for the end card (docs/sdk-v2.md "The
+end card") "title" (at most 40 characters), "details" ([{"label", "value"}],
+at most 8 rows) and "names" ({id: name} for bot seats, at most 24 characters);
+and for achievements and records (docs/platform.md "Achievements and records")
+"facts" ({key: value}) and "seatFacts" ({id: {key: value}}). The host fills in
+the match number and how long it took.
 
 Every value going out must be JSON: dicts, lists, str, int, float, bool,
 None (dataclasses are turned into dicts). Dicts keep the order they were

@@ -50,6 +50,11 @@ S.record("connect4", { kind: "duel", ranking: [["p2"], ["me"]] }, { me: "me", ke
 let c4 = S.read().connect4;
 check("played / won / lost", c4.played === 3 && c4.won === 2 && c4.lost === 1, JSON.stringify(c4));
 check("against bots / against people", c4.vsBots === 2 && c4.vsPeople === 1, JSON.stringify(c4));
+S.record("fission", { kind: "ffa", ranking: [["me"], ["bot_1"], ["bot_2"]], names: { bot_1: "Player 2", bot_2: "Player 3" } }, { me: "me", key: "f|1", isBot });
+S.record("fission", { kind: "ffa", ranking: [["me"], ["bot_1"], ["bot_2"]], names: { bot_2: "Player 3" } }, { me: "me", key: "f|2", isBot });
+S.record("fission", { kind: "ffa", ranking: [["me"], ["bot_1"], ["bot_2"]] }, { me: "me", key: "f|3", isBot });
+const fi = S.read().fission;
+check("people on this phone are not bots: only the all-bot match counts against bots", fi.played === 3 && fi.vsBots === 1 && fi.vsPeople === 2 && JSON.stringify(fi.byBots) === '{"2":[1,1]}', JSON.stringify(fi));
 check("a loss ends the streak, the best is kept", c4.streak === 0 && c4.best === 2, JSON.stringify(c4));
 S.record("neon-survival-mp", { kind: "coop", ranking: [["me"]], scores: { me: 40 } }, { me: "me", key: "s|1" });
 S.record("neon-survival-mp", { kind: "coop", ranking: [["me"]], scores: { me: 25 } }, { me: "me", key: "s|2" });

@@ -1676,6 +1676,49 @@ try {
 		await ctx2.close();
 	}
 
+	console.log("\nbots: neon fission at its most, eight seats (you and seven bots), phone-size, until every seat has had a turn");
+	{
+		// One person plus seven bots is the cheapest full table the harness
+		// seats; the bots' turns are played by the host's browser exactly as
+		// when friends fill the seats (multi-peer eight is not exercised).
+		const ctx8 = await newContext();
+		const p8 = await ctx8.newPage();
+		const errs8 = [];
+		p8.on("pageerror", (err) => errs8.push(err.message));
+		const { F, table } = await openFission(p8, 8);
+		let v = await fission(F);
+		const size = await p8.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+		check("the phone is 390 × 844", size.w === 390 && size.h === 844, JSON.stringify(size));
+		check("eight seats at the table: you and seven bots", table.length === 8 && v.players.length === 8 && v.players.filter((p) => p.kind === "bot").length === 7, JSON.stringify(v.players.map((p) => p.kind)));
+		const fit = await F.evaluate(() => {
+			const b = document.getElementById("board").getBoundingClientRect();
+			return { left: b.left, right: b.right, bottom: b.bottom, cell: window.__game.handle.debug().cell, doc: document.documentElement.scrollWidth };
+		});
+		check("eight players: an 8 × 12 grid, every cell of at least 44px, on screen, nothing scrolls sideways", v.cols === 8 && v.rows === 12 && fit.cell >= 44 && fit.left >= 0 && fit.right <= 390 && fit.bottom <= 844 && fit.doc <= 390, JSON.stringify({ cols: v.cols, rows: v.rows, ...fit }));
+		check("eight distinct seat colours and eight distinct shapes (colour is never the only cue)", new Set(v.colors).size === 8 && new Set(v.shapes).size === 8, JSON.stringify({ colors: v.colors, shapes: v.shapes }));
+		const order = [];
+		let lastSeen = 0;
+		let acted = -1;
+		for (const end = Date.now() + 150_000; Date.now() < end; v = await fission(F)) {
+			if (v.last && v.last.n !== lastSeen) {
+				lastSeen = v.last.n;
+				order.push(v.last.seat);
+			}
+			if (v.winner !== null || order.length >= 16) break;
+			if (v.canPlay && !v.animating && v.moves !== acted) {
+				acted = v.moves;
+				await tapCell(p8, F, v, legalPick(v));
+			}
+			await sleep(100);
+		}
+		const first = order.slice(0, 8).join();
+		check("turns advance through all eight seats, in order, twice round", first === "0,1,2,3,4,5,6,7" && order.slice(8, 16).join() === first, `${order.join()} after ${v.moves} moves`);
+		const owners = new Set(v.owner.filter((o) => o >= 0));
+		check("the board shows cells of all eight seats", owners.size === 8, JSON.stringify([...owners]));
+		check("no page errors through all eight seats' turns", errs8.length === 0, errs8.join(" | "));
+		await ctx8.close();
+	}
+
 	// ------------------------------------------------------- quick table
 	//
 	// Lokesh, 2026-11-17: "I don't see option to add more players/bots in

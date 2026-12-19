@@ -116,8 +116,7 @@ docs/accounts.md "Favourites and shortcuts", docs/external-games.md.
 ## Now (2026-12-10)
 
 **Shared pre-game page, rules on it, Neon Bid masked gems and readers'
-hold; host options; turn timer (branch `pregame`, worktree
-../games-pregame, not pushed).** Lokesh, 2026-12-09/10. Every member sees
+hold; host options; turn timer (branch `pregame`, merged: PR #62).** Lokesh, 2026-12-09/10. Every member sees
 the host's pre-game page live, read-only ("<host> is setting up the
 game"); a pick from the party's game list now opens it too (it used to
 start the game at once); the rules are on it instead of popping up at
@@ -141,22 +140,14 @@ deploy steps, checked 2026-12-05 against Cloudflare: every D1 migration is
 applied remotely (through 0009); the Worker was last deployed 2026-12-01
 08:37 UTC, after the last change to `worker/` (live `/api/lb/…` answers 410);
 `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` are set and `GET /api/push` serves the
-key. Still **VERIFY**, and they need Lokesh:
-- Web Push end to end: a real FCM/autopush/Apple delivery and a tap on the
-  notification (`.agents/skills/pwa/memory/push-testing.md`).
+key. Web Push end to end is verified (tested by Lokesh, 2026-12-19). Still
+**VERIFY**, and it needs Lokesh:
 - `sdk/propose-pin.yml` against real GitHub with a classic PAT.
 
 **Queued (approved by Lokesh, not started):**
 - **Worker** — free-plan usage limits; D1 backups; worker deploy from CI
   (Lokesh adds `CLOUDFLARE_API_TOKEN`); join-failure counting.
 - **Settings** (sound/vibration) and an accessibility pass.
-
-**Known leftovers:** the local clones are still ../arcade-games and
-../arcade-games-v2 (the Sudoku cross-check in test-accounts skips until they
-are ../web-games-v2); adapters' result types lack title/details/names; the
-Neon Survival preview ends early; Neon Fission is untested at 8 seats in a
-browser; a pass-the-phone game counts as a game against bots in the owner's
-stats.
 
 ## Archive
 

@@ -33,11 +33,29 @@ type Setup struct {
 	First string
 }
 
-// Result is how a match ended (docs/platform.md "Results").
+// Detail is one row of the end card's own table (Result.Details).
+type Detail struct {
+	Label string `json:"label"` // at most 32 characters
+	Value any    `json:"value"` // a short string or a number (a string at most 40 characters)
+}
+
+// Result is how a match ended (docs/platform.md "Results"). The host fills in
+// the match number and how long it took; they are not here.
 type Result struct {
 	Kind    string             `json:"kind"`    // "duel", "ffa", "teams", "coop" or "local"
 	Ranking [][]string         `json:"ranking"` // places: Ranking[0] won; several ids in a place tie
 	Scores  map[string]float64 `json:"scores,omitempty"`
+	// The end card (docs/sdk-v2.md "The end card"): a title of at most 40
+	// characters, up to 8 rows of the game's own, and names for bot seats
+	// (at most 24 characters; for people sharing the host's phone).
+	Title   string            `json:"title,omitempty"`
+	Details []Detail          `json:"details,omitempty"`
+	Names   map[string]string `json:"names,omitempty"`
+	// What achievements and records read (docs/platform.md "Achievements and
+	// records"): the match's facts, and each player's own by id. Values are
+	// short text, a number, a bool or nil.
+	Facts     map[string]any            `json:"facts,omitempty"`
+	SeatFacts map[string]map[string]any `json:"seatFacts,omitempty"`
 }
 
 // Game is one match's state and its rules. Every method runs on the host.

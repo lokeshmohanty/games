@@ -73,20 +73,48 @@ pub enum Kind {
     Local,
 }
 
+/// One row of the end card's own table ([`Outcome::details`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Detail {
+    /// At most 32 characters.
+    pub label: String,
+    /// A short string (at most 40 characters) or a number.
+    pub value: serde_json::Value,
+}
+
 /// How a match ended (docs/platform.md "Results"). `ranking[0]` won; a
 /// slot of several is a tie or a team, so a draw is everyone in one slot.
+/// The host fills in the match number and how long it took.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Outcome {
     pub kind: Kind,
     pub ranking: Vec<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scores: Option<BTreeMap<String, f64>>,
+    /// The end card's title, at most 40 characters (docs/sdk-v2.md "The end card").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The game's own rows on the end card: at most 8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Vec<Detail>>,
+    /// Names for bot seats on the end card (at most 24 characters), e.g. people
+    /// sharing the host's phone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<BTreeMap<String, String>>,
+    /// The match's facts, which achievements and records read
+    /// (docs/platform.md "Achievements and records"): short text, a number, a
+    /// bool or null.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<BTreeMap<String, serde_json::Value>>,
+    /// Each player's own facts, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "seatFacts")]
+    pub seat_facts: Option<BTreeMap<String, BTreeMap<String, serde_json::Value>>>,
 }
 
 impl Outcome {
-    /// An outcome without scores.
+    /// An outcome with nothing but the ranking; set the optional fields on it.
     pub fn new(kind: Kind, ranking: Vec<Vec<String>>) -> Self {
-        Outcome { kind, ranking, scores: None }
+        Outcome { kind, ranking, scores: None, title: None, details: None, names: None, facts: None, seat_facts: None }
     }
 }
 
