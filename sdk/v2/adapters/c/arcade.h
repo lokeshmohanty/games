@@ -621,7 +621,10 @@ typedef struct {
 	void (*turn)(arcade_out *out);
 	/** A bot's move, an action as apply takes it; nothing written is null (none). */
 	void (*bot)(arcade_out *out, const char *seat);
-	/** Nothing (null) while the game runs; then {kind, ranking, scores?}. */
+	/** Nothing (null) while the game runs; then {kind, ranking, scores?} and, as
+	 *  docs/platform.md "Results" and docs/sdk-v2.md "The end card" say, any of
+	 *  title, details, names, facts and seatFacts. The host fills in the match
+	 *  number and how long it took. */
 	void (*result)(arcade_out *out);
 	/** Everything the heir needs to carry on; restore gets it back. */
 	void (*snapshot)(arcade_out *out);
