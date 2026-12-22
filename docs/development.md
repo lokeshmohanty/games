@@ -205,6 +205,10 @@ pin leaves `worker/api/games.js` stale for a few minutes, until
 `.github/workflows/games-table.yml` commits the regenerated table to main
 (2026-12-01); the Worker still waits for `just deploy-worker`
 (docs/accounts.md). Neither must hold up the site's deploy.
+The same workflow regenerates README.md's Contributors section from the
+registry cards (`scripts/build-readme-contributors.mjs`,
+`just readme-contributors`). Its `--check` is in no test, because a
+registry PR can't edit README.md.
 The groups are the `_shard-<n>` recipes in the Justfile, so a shard runs the
 same way locally. Locally, `just test-shard <n>` vendors Pyodide, fetches the
 community games and builds first; `NEON_BUILT=1` skips that. A suite added to

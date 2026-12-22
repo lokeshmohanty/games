@@ -289,6 +289,10 @@ catalog *args: (_not-recipes "catalog" args)
 games-table *args: (_not-recipes "games-table" args)
     node scripts/build-games-table.mjs {{args}}
 
+# Rewrite README.md's Contributors section from registry/<login>/main.json.
+readme-contributors *args: (_not-recipes "readme-contributors" args)
+    node scripts/build-readme-contributors.mjs {{args}}
+
 # Fail if worker/api/games.js does not match the catalogs (needs community/).
 check-games:
     node scripts/build-games-table.mjs --check
