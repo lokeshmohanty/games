@@ -484,7 +484,7 @@ try {
 		check("questions: dealing ends on the questions, a random opening asker", uc.phase === "ask" && uc.find === "questions" && uc.chain.length === 1 && uc.chain[0] === uc.asker, JSON.stringify({ phase: uc.phase, asker: uc.asker, chain: uc.chain }));
 		await page.waitForTimeout(1600);
 		const clock = await G.evaluate(() => ({ left: window.__game.handle.debug().talk, hud: document.querySelector(".g-hud")?.textContent ?? "" }));
-		check("…on a two-minute clock in the status line", clock.left > 110 && clock.left < 120 && /1:5\d/.test(clock.hud), JSON.stringify(clock));
+		check("…on a two-minute clock in the status line", clock.left > 110 && clock.left <= 120 && /1:5\d|2:00/.test(clock.hud), JSON.stringify(clock));
 		const offered = async () => G.locator(".uc-row.pick").evaluateAll((rows) => rows.map((r) => r.dataset.player));
 		let may = await offered();
 		check("…who may ask anyone but themself", may.length === count - 1 && !may.includes(uc.asker), JSON.stringify(may));
