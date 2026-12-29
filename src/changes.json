@@ -1,4 +1,5 @@
 [
+	{ "date": "2026-12-30", "game": "undercover", "kind": "new", "text": "**FIND BY: QUESTIONS**: a new way to play. One player asks another a question about their word; whoever answers asks the next, anyone but the one who just asked them, for 1, 2, 3 or 5 minutes. Then vote." },
 	{ "date": "2026-12-19", "game": null, "kind": "fixed", "text": "Passing one phone around no longer counts as playing **against bots** in your record: the people sharing the phone are people." },
 	{ "date": "2026-12-18", "game": null, "kind": "fixed", "text": "The 💬 feedback sheet no longer asks you to sign in when you already are: opened right after a page loads, it waits a moment for your account." },
 	{ "date": "2026-12-18", "game": null, "kind": "fixed", "text": "The installed app is never out of date when you are online: a refresh shows the newest version at once, instead of the old one until the update had downloaded in the background." },

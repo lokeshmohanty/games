@@ -439,6 +439,81 @@ try {
 		reloaded.phase === uc.phase && reloaded.alive === 5 && reloaded.order.join() === uc.order.join(),
 		`${reloaded.phase}/${reloaded.alive}`);
 
+	// QUESTIONS (Lokesh, 2026-12-30): one player asks another; whoever
+	// answers asks the next, anyone but the one who just asked them, until
+	// the clock (1/2/3/5 minutes) runs out. The phone tracks who holds it.
+	{
+		// A new hand from the setup: drop this tab's hand in progress (the
+		// names, kept on the phone, stay).
+		await page.evaluate(() => sessionStorage.removeItem("neon.gs.undercover"));
+		await page.goto(url("?game=undercover&fresh=1"));
+		await page.waitForFunction(() => window.__game?.handle, null, { timeout: TIMEOUT });
+		G = await gameScope(page, TIMEOUT);
+		await readyToClick(page);
+		check("questions: a fresh tab opens on the setup", (await debug(page)).phase === "setup", (await debug(page)).phase);
+		check("questions: the setup offers FIND BY: CLUES", (await G.locator("button", { hasText: "FIND BY: CLUES" }).count()) === 1);
+		await G.locator("button", { hasText: "FIND BY: CLUES" }).click();
+		check("…a tap makes it QUESTIONS, two minutes, and the TIMER gives way to TIME",
+			(await G.locator("button", { hasText: "FIND BY: QUESTIONS" }).count()) === 1
+				&& (await G.locator("button", { hasText: "TIME: 2 MIN" }).count()) === 1
+				&& !(await G.locator("button", { hasText: "TIMER:" }).count()));
+		await G.locator("button", { hasText: "TIME: 2 MIN" }).click();
+		check("…TIME steps to 3 MIN", (await G.locator("button", { hasText: "TIME: 3 MIN" }).count()) === 1);
+		for (const _ of [5, 1, 2]) await G.locator("button", { hasText: /^TIME:/ }).click();
+		check("…and round through 5 and 1 back to 2", (await G.locator("button", { hasText: "TIME: 2 MIN" }).count()) === 1);
+		const qs = await G.evaluate(() => {
+			const fields = [...document.querySelectorAll(".uc-name input, .uc-toggle, .uc-step button, .uc-actions button")];
+			return {
+				docWidth: document.documentElement.scrollWidth,
+				winWidth: window.innerWidth,
+				minTap: Math.min(...fields.map((f) => Math.round(f.getBoundingClientRect().height))),
+				bottom: Math.round(Math.max(...fields.map((f) => f.getBoundingClientRect().bottom))),
+			};
+		});
+		check("questions setup: no sideways scroll, 44px taps, fits the phone",
+			qs.docWidth <= qs.winWidth && qs.minTap >= 44 && qs.bottom <= 844, JSON.stringify(qs));
+		await phoneSizes(page, G, "undercover's setup with questions");
+		await G.locator("button", { hasText: "DEAL" }).click();
+		await G.waitForFunction(() => window.__game.handle.debug().phase === "pass", null, { timeout: TIMEOUT });
+		const count = (await debug(page)).players.length;
+		for (let i = 0; i < count; i++) {
+			await G.locator("button", { hasText: "TAP TO SEE" }).click();
+			await G.locator("button", { hasText: "HIDE &" }).click();
+		}
+		uc = await debug(page);
+		check("questions: dealing ends on the questions, a random opening asker", uc.phase === "ask" && uc.find === "questions" && uc.chain.length === 1 && uc.chain[0] === uc.asker, JSON.stringify({ phase: uc.phase, asker: uc.asker, chain: uc.chain }));
+		await page.waitForTimeout(1600);
+		const clock = await G.evaluate(() => ({ left: window.__game.handle.debug().talk, hud: document.querySelector(".g-hud")?.textContent ?? "" }));
+		check("…on a two-minute clock in the status line", clock.left > 110 && clock.left <= 120 && /1:5\d|2:00/.test(clock.hud), JSON.stringify(clock));
+		const offered = async () => G.locator(".uc-row.pick").evaluateAll((rows) => rows.map((r) => r.dataset.player));
+		let may = await offered();
+		check("…who may ask anyone but themself", may.length === count - 1 && !may.includes(uc.asker), JSON.stringify(may));
+		const first = uc.asker;
+		await G.locator(".uc-row.pick").first().click();
+		uc = await debug(page);
+		may = await offered();
+		check("a tap passes the question on: the one asked holds it now", uc.askedBy === first && uc.chain.length === 2 && uc.chain[1] === uc.asker, JSON.stringify(uc.chain));
+		check("…and may ask anyone but themself and whoever just asked them",
+			may.length === count - 2 && !may.includes(uc.asker) && !may.includes(first), JSON.stringify(may));
+		for (let k = 0; k < 4; k++) await G.locator(".uc-row.pick").nth(k % 2).click();
+		uc = await debug(page);
+		check("…six names along, never straight back", uc.chain.length === 6 && uc.chain.every((n, i) => i < 2 || n !== uc.chain[i - 2]), JSON.stringify(uc.chain));
+		check("the chain is shown, so the table sees who has been left out", /5 asked/.test(await G.locator(".uc-chain").textContent()));
+		const askFit = await G.evaluate(() => {
+			const els = [...document.querySelectorAll(".uc-row, .uc-actions button")];
+			return { docWidth: document.documentElement.scrollWidth, winWidth: window.innerWidth, bottom: Math.round(Math.max(...els.map((e) => e.getBoundingClientRect().bottom))) };
+		});
+		check("the questions screen fits the phone", askFit.docWidth <= askFit.winWidth && askFit.bottom <= 844, JSON.stringify(askFit));
+		await phoneSizes(page, G, "undercover's questions");
+		const before = await debug(page);
+		const back = await reloadGame();
+		check("a reload mid-questions keeps the asker, the chain and the clock",
+			back.phase === "ask" && back.asker === before.asker && back.askedBy === before.askedBy && back.chain.join() === before.chain.join()
+				&& back.talk !== null && back.talk <= before.talk && back.talk > 100, JSON.stringify({ asker: back.asker, talk: back.talk }));
+		await G.locator("button", { hasText: "GO TO VOTE" }).click();
+		check("GO TO VOTE goes to the vote before time is up", (await debug(page)).phase === "vote");
+	}
+
 	// ------------------------------------------------------------- neon bid
 	//
 	// A full table — you and seven bots, the most a phone has to hold — played

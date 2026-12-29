@@ -14,6 +14,17 @@ separate `TODO.md`.*
 (empty — the Tug of War item was processed 2026-11-15; its block is in
 `STATUS-archive.md`)
 
+## Now (2026-12-30)
+
+**Undercover: FIND BY: QUESTIONS.** A second way to find the undercover,
+set on the setup: one player asks another; whoever answers asks the next
+(anyone still in but the one who just asked them), for 1/2/3/5 minutes
+(2 by default), then GO TO VOTE (it lights up and buzzes at time; never
+automatic). The phone tracks who holds the question and the chain; the clock
+now survives a reload in both modes. Local test-taps and test-inputs fail
+on main as well (other games; Undercover's input run times out at its
+first wait), while CI is green — not looked into.
+
 ## Now (2026-12-18)
 
 **florr.io sign-in (#92).** Sign in with Discord cannot work framed
