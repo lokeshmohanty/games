@@ -28,6 +28,7 @@ const R = globalThis.undercoverRules;
 const {
 	PAIRS, CATEGORIES, SIMPLE, LEVELS, MIN_PLAYERS, MAX_PLAYERS, POINTS, defaultSpies, maxOthers, maxSpies, blankAllowed,
 	pairPool, pairKey, drawPair, dealRoles, winner, handPoints, wordChoice, playerChoice, MEANINGS, meaningOf, reword,
+	FIND_MODES, ASK_MINUTES, findChoice, askable,
 } = R;
 
 let failures = 0;
@@ -345,6 +346,46 @@ function playRandom(n, spyCount, blank, rng = Math.random) {
 	const civWins = (outcomes.get("civilians") ?? 0) / 600;
 	console.log(`  ·    voting at random, civilians win ${(civWins * 100).toFixed(0)}% of hands`);
 	check("random voting is not a winning strategy", civWins < 0.4, `${(civWins * 100).toFixed(0)}%`);
+}
+
+// ---------------------------------------------------------------------------
+console.log("\nfinding the undercover: clues or questions");
+
+{
+	// Lokesh, 2026-12-30: CLUES round the table, or QUESTIONS passed on from
+	// player to player against a 1/2/3/5-minute clock.
+	check("two ways to play", FIND_MODES.join() === "clues,questions");
+	check("question time is 1, 2, 3 or 5 minutes", ASK_MINUTES.join() === "1,2,3,5");
+	const fresh = findChoice(undefined);
+	check("a new phone plays clues, with two minutes ready for questions", fresh.mode === "clues" && fresh.minutes === 2, JSON.stringify(fresh));
+	const kept = findChoice({ mode: "questions", minutes: 5 });
+	check("a saved choice is kept", kept.mode === "questions" && kept.minutes === 5, JSON.stringify(kept));
+	const odd = findChoice({ mode: "shouting", minutes: 7 });
+	check("a choice this version does not know falls back", odd.mode === "clues" && odd.minutes === 2, JSON.stringify(odd));
+
+	const at = ["Ana", "Bo", "Cy", "Di"];
+	check("the opening asker may ask anyone but themself", askable(at, "Ana").join() === "Bo,Cy,Di");
+	check("whoever answered may ask anyone but themself and their asker", askable(at, "Bo", "Ana").join() === "Cy,Di");
+	check("at three still in, there is always somebody to ask", askable(["Ana", "Bo", "Cy"], "Bo", "Ana").join() === "Cy");
+	check("and the asker is never offered their own name, at any size",
+		[...Array(MAX_PLAYERS + 1).keys()].slice(3).every((n) => {
+			const t = names(n);
+			return t.every((a, i) => {
+				const may = askable(t, a, t[(i + 1) % n]);
+				return may.length >= 1 && !may.includes(a) && !may.includes(t[(i + 1) % n]);
+			});
+		}));
+	// A long chain at random: never stuck, never a straight bounce back.
+	let bounce = 0;
+	let asker = "Ana";
+	let by = null;
+	for (let i = 0; i < 500; i++) {
+		const may = askable(at, asker, by);
+		const next = may[Math.floor(Math.random() * may.length)];
+		if (next === by) bounce++;
+		[by, asker] = [asker, next];
+	}
+	check("a question never goes straight back to whoever asked it", bounce === 0, `${bounce} bounces`);
 }
 
 console.log(failures ? `\n${failures} failing\n` : "\nall passing\n");

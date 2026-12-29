@@ -6,10 +6,12 @@ Everyone gets a secret word, but the undercovers get one that is nearly the same
 - Play on one phone, passed round the table, with 3 to 12 players. There are no bots.
 - Type in the names, choose how many undercovers, and pick topics and difficulty.
 - With six or more players you can turn on **BLANK**: one player gets no word and must bluff.
+- **FIND BY** picks how the table hunts for the undercover: **CLUES** (below) or **QUESTIONS**.
 - **TIMER** (off, 60 or 90 seconds) times each round's clues and argument. The time counts down at the top from the first clue; when it runs out it says "Time's up — vote now". It never votes for you.
 - Pass the phone round. Each player looks at their word, then hides it. Everyone else looks away.
 - Everyone sees the topic. Nobody is told if they are a civilian or an undercover; only the blank knows.
 - Each round, in a random order, every player still in says one word out loud about theirs. Never the word itself.
+- Or, with **QUESTIONS**: a random player asks anyone a question about their word. Whoever answers then asks the next question, to anyone still in except the person who just asked them. This goes on until the time runs out: **TIME** is 1, 2, 3 or 5 minutes (2 to start). Answer about your word, never say it.
 - Argue, agree on one player, and vote them out. The phone shows who they were.
 - A blank who is voted out gets one guess at the civilians' word.
 
@@ -35,5 +37,6 @@ Had they voted out civilians instead, two wrong votes leave two against Bo. A th
 - Don't know your word? Tap it (or **WHAT'S THIS?**) for what it means.
 - Still lost? **I DON'T KNOW MY WORD**, before anyone gives a clue: everyone gets new words and looks again. Nobody is told who asked.
 - **NEXT** for the next speaker, then **GO TO VOTE**.
+- With questions: tap whoever was asked; they now hold the question. The last few questions are shown, so you can see who has been left out. When time runs out the phone buzzes and says "Time's up — vote now"; tap **GO TO VOTE** (you can tap it sooner).
 - Drag the **OUT** token onto a name, or tap a name, then confirm with **VOTE OUT**.
 - After a hand: **PLAY AGAIN**, **CHANGE PLAYERS** or **RESET SCORES**.

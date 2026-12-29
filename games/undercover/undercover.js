@@ -85,6 +85,34 @@
 		};
 	}
 
+	// How the table hunts for the undercover (Lokesh, 2026-12-30). CLUES: one
+	// word each, round the table, as it always was. QUESTIONS: one player asks
+	// another a question about their word; whoever answered asks the next
+	// person, anyone still in but the one who just asked them, until the time
+	// runs out (1, 2, 3 or 5 minutes; 2 to start).
+	const FIND_MODES = ["clues", "questions"];
+	const ASK_MINUTES = [1, 2, 3, 5];
+
+	/** The saved FIND choice, or clues for two minutes of questions. */
+	function findChoice(saved) {
+		return {
+			mode: FIND_MODES.includes(saved?.mode) ? saved.mode : "clues",
+			minutes: ASK_MINUTES.includes(saved?.minutes) ? saved.minutes : 2,
+		};
+	}
+
+	/**
+	 * Who the asker may question: anyone still in but themself and whoever
+	 * just asked them, so two players cannot keep a question bouncing between
+	 * them. If that leaves nobody (never at three or more still in), the one
+	 * who asked them is allowed after all.
+	 */
+	function askable(aliveNames, asker, askedBy = null) {
+		const others = aliveNames.filter((n) => n !== asker);
+		const fresh = others.filter((n) => n !== askedBy);
+		return fresh.length ? fresh : others;
+	}
+
 	/**
 	 * Draw a pair this phone has not dealt yet.
 	 *
@@ -248,6 +276,7 @@
 	window.undercoverRules = {
 		PAIRS, CATEGORIES, SIMPLE, LEVELS, MIN_PLAYERS, MAX_PLAYERS, POINTS, defaultSpies, maxOthers, maxSpies, blankAllowed,
 		shuffle, pairPool, pairKey, drawPair, dealRoles, winner, handPoints, wordChoice, playerChoice, MEANINGS, meaningOf, reword,
+		FIND_MODES, ASK_MINUTES, findChoice, askable,
 	};
 })();
 
@@ -262,7 +291,7 @@ if (window.arcade) arcade.init.then(mountUndercover);
 function mountUndercover(init) {
 	const {
 		CATEGORIES, SIMPLE, LEVELS, MIN_PLAYERS, MAX_PLAYERS, maxSpies, blankAllowed, shuffle, pairPool, pairKey, drawPair,
-		dealRoles, winner, handPoints, wordChoice, playerChoice, meaningOf, reword,
+		dealRoles, winner, handPoints, wordChoice, playerChoice, meaningOf, reword, ASK_MINUTES, findChoice, askable,
 	} = window.undercoverRules;
 
 	const el = (tag, className, text) => {
@@ -344,6 +373,10 @@ function mountUndercover(init) {
 		.uc-row.now { border-color: var(--accent); color: var(--accent); }
 		.uc-row.gone { opacity: 0.4; text-decoration: line-through; }
 		.uc-row small { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.08em; }
+		.uc-row.held { opacity: 0.55; }
+		.uc-chain { font-size: 0.8rem; color: var(--muted); text-align: center; max-width: 34ch;
+			line-height: 1.45; overflow-wrap: anywhere; }
+		.uc-chain b { color: var(--ink); font-weight: normal; }
 		.uc-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 		.uc-actions .neon-btn { min-height: 46px; }
 		.uc-cats { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
@@ -420,6 +453,9 @@ function mountUndercover(init) {
 	// choice, the pairs dealt and the scores. The values arrive in `init`.
 	const saved = { ...(init.storage ?? {}) };
 	let talkSecs = [60, 90].includes(Number(saved.talk)) ? Number(saved.talk) : 0;
+	// CLUES round the table, or QUESTIONS passed from player to player for
+	// `askMinutes` (findChoice). Kept on this phone with the rest of the setup.
+	let { mode: findMode, minutes: askMinutes } = findChoice(saved.find);
 	const storage = {
 		get: (key) => saved[key],
 		set(key, value) {
@@ -448,6 +484,11 @@ function mountUndercover(init) {
 	let peeked = false; // this hand's player has peeked, so may pass on
 	let showMeaning = false; // the word's meaning is open on the word screen
 	let renewed = false; // NEW WORDS was asked for this deal: everyone looks again
+	// QUESTIONS: who holds the question now, who asked them, and the names in
+	// the order they were asked this round (the first is the opening asker).
+	let asker = null;
+	let askedBy = null;
+	let chain = [];
 
 	// What to deal from, and which pairs this phone has dealt already. Both
 	// are kept on the device, so a group that plays every week keeps getting
@@ -548,22 +589,50 @@ function mountUndercover(init) {
 			: categories.length === SIMPLE.length && SIMPLE.every((id) => categories.includes(id)) ? "EVERYDAY"
 			: categories.length === 1 ? CATEGORIES.find((c) => c.id === categories[0]).label.toUpperCase()
 			: `${categories.length} TOPICS`;
-		// The discussion timer (Lokesh, 2026-12-10): off, 60 s or 90 s a round.
-		const nextTalk = { 0: 60, 60: 90, 90: 0 }[talkSecs] ?? 0;
-		const talk = button(`TIMER: ${talkSecs ? `${talkSecs} S` : "OFF"}`, () => {
-			talkSecs = nextTalk;
-			storage.set("talk", talkSecs);
+		// How the table finds the undercover (Lokesh, 2026-12-30): CLUES round
+		// the table, or QUESTIONS passed on from player to player.
+		const asking = findMode === "questions";
+		const find = button(`FIND BY: ${asking ? "QUESTIONS" : "CLUES"}`, () => {
+			findMode = asking ? "clues" : "questions";
+			storage.set("find", { mode: findMode, minutes: askMinutes });
 			renderSetup();
-		}, { className: "uc-toggle" + (talkSecs ? " on" : "") });
-		talk.dataset.talk = String(talkSecs);
-		talk.setAttribute("aria-label", `Discussion timer: ${talkSecs ? `${talkSecs} seconds` : "off"}. Tap for ${nextTalk ? `${nextTalk} seconds` : "off"}.`);
-		opts.append(talk);
+		}, { className: "uc-toggle" + (asking ? " on" : "") });
+		find.dataset.find = findMode;
+		find.setAttribute("aria-label", `Find the undercover by ${asking ? "questions" : "clues"}. Tap for ${asking ? "clues" : "questions"}.`);
+		opts.append(find);
+		if (asking) {
+			// QUESTIONS always runs against the clock: 1, 2, 3 or 5 minutes a round.
+			const nextMin = ASK_MINUTES[(ASK_MINUTES.indexOf(askMinutes) + 1) % ASK_MINUTES.length];
+			const time = button(`TIME: ${askMinutes} MIN`, () => {
+				askMinutes = nextMin;
+				storage.set("find", { mode: findMode, minutes: askMinutes });
+				renderSetup();
+			}, { className: "uc-toggle on" });
+			time.dataset.minutes = String(askMinutes);
+			time.setAttribute("aria-label", `Questions last ${askMinutes} minute${askMinutes === 1 ? "" : "s"} a round. Tap for ${nextMin}.`);
+			opts.append(time);
+		} else {
+			// The discussion timer (Lokesh, 2026-12-10): off, 60 s or 90 s a round.
+			const nextTalk = { 0: 60, 60: 90, 90: 0 }[talkSecs] ?? 0;
+			const talk = button(`TIMER: ${talkSecs ? `${talkSecs} S` : "OFF"}`, () => {
+				talkSecs = nextTalk;
+				storage.set("talk", talkSecs);
+				renderSetup();
+			}, { className: "uc-toggle" + (talkSecs ? " on" : "") });
+			talk.dataset.talk = String(talkSecs);
+			talk.setAttribute("aria-label", `Discussion timer: ${talkSecs ? `${talkSecs} seconds` : "off"}. Tap for ${nextTalk ? `${nextTalk} seconds` : "off"}.`);
+			opts.append(talk);
+		}
 		opts.append(button(`WORDS: ${which} · ${level.toUpperCase()}`, () => {
 			phase = "words";
 			render();
 		}, { className: "uc-toggle" }));
 		wrap.append(opts);
 
+		if (asking) {
+			wrap.append(el("div", "uc-hint",
+				`One player asks another a question about their word. Whoever answers asks the next — anyone but the one who just asked them — for ${askMinutes} minute${askMinutes === 1 ? "" : "s"}. Then vote.`));
+		}
 		if (withBlank && canBlank) {
 			wrap.append(el("div", "uc-hint",
 				"The blank gets no word. If they are voted out they may guess the civilians' word — and win outright if they get it."));
@@ -823,10 +892,7 @@ function mountUndercover(init) {
 			renewed = false;
 			// A fresh speaking order each hand, so the same person is not
 			// always first to give something away.
-			order = shuffle(deal.players.filter((p) => !p.out).map((p) => p.name));
-			speaker = 0;
-			phase = "describe";
-			startTalk();
+			startRound();
 		} else {
 			handIndex++;
 		}
@@ -870,6 +936,26 @@ function mountUndercover(init) {
 		if (player.word) wrap.append(button("I DON'T KNOW MY WORD", newWords, { className: "uc-what uc-new" }));
 	}
 
+	/**
+	 * A round's talking starts: a fresh speaking order for CLUES (so the same
+	 * person is not always first to give something away), or a random first
+	 * asker for QUESTIONS; and the clock, if there is one.
+	 */
+	function startRound() {
+		const still = alive().map((p) => p.name);
+		if (findMode === "questions") {
+			asker = shuffle(still)[0];
+			askedBy = null;
+			chain = [asker];
+			phase = "ask";
+		} else {
+			order = shuffle(still);
+			speaker = 0;
+			phase = "describe";
+		}
+		startTalk();
+	}
+
 	// ----------------------------------------------------------- describe
 
 	function renderDescribe() {
@@ -892,6 +978,69 @@ function mountUndercover(init) {
 			else speaker++;
 			render();
 		}, { accent: true }));
+		wrap.append(actions);
+	}
+
+	// ---------------------------------------------------------------- ask
+	//
+	// QUESTIONS (findMode): the phone only keeps track. It says who holds the
+	// question; they ask someone out loud, the table taps who, and that person
+	// answers and holds the next question. Anyone still in but themself and
+	// whoever just asked them (askable). The clock is in the status line;
+	// when it runs out the phone buzzes and GO TO VOTE lights up, but nobody
+	// is moved to the vote until the table taps it.
+
+	function renderAsk() {
+		wrap.replaceChildren();
+		wrap.append(el("div", "uc-hint", `Round ${round} · ${deal.category}. Ask about their word, answer about yours. Never say the word itself.`));
+		wrap.append(el("div", "uc-big", `${asker} asks`));
+		wrap.append(el("div", "uc-hint", "Tap who they ask. That player answers, then asks the next."));
+		const may = new Set(askable(alive().map((p) => p.name), asker, askedBy));
+		const list = el("div", "uc-list");
+		for (const player of alive()) {
+			const name = player.name;
+			if (may.has(name)) {
+				const row = el("button", "uc-row pick");
+				row.type = "button";
+				row.dataset.player = name;
+				row.append(el("span", null, name));
+				row.addEventListener("click", () => {
+					askedBy = asker;
+					asker = name;
+					chain.push(name);
+					arcade.haptic?.(15);
+					render();
+				});
+				list.append(row);
+			} else {
+				const row = el("div", "uc-row held" + (name === asker ? " now" : ""));
+				row.dataset.player = name;
+				row.append(el("span", null, name));
+				row.append(el("small", null, name === asker ? "ASKING" : "JUST ASKED"));
+				list.append(row);
+			}
+		}
+		wrap.append(list);
+		if (chain.length > 1) {
+			// The last few questions, so the table can see who has been left out.
+			const shown = chain.slice(-6);
+			const line = el("div", "uc-chain");
+			if (chain.length > shown.length) line.append("… → ");
+			shown.forEach((name, i) => {
+				if (i) line.append(" → ");
+				line.append(el("b", null, name));
+			});
+			line.append(` · ${chain.length - 1} asked`);
+			wrap.append(line);
+		}
+		const actions = el("div", "uc-actions");
+		const up = talking() && !talkLeft();
+		const vote = button("GO TO VOTE", () => {
+			phase = "vote";
+			render();
+		}, { accent: up });
+		vote.id = "uc-tovote";
+		actions.append(vote);
 		wrap.append(actions);
 	}
 
@@ -1048,10 +1197,7 @@ function mountUndercover(init) {
 		} else {
 			actions.append(button("NEXT ROUND", () => {
 				round++;
-				order = shuffle(alive().map((p) => p.name));
-				speaker = 0;
-				phase = "describe";
-				startTalk();
+				startRound();
 				render();
 			}, { accent: true }));
 		}
@@ -1107,18 +1253,23 @@ function mountUndercover(init) {
 	// phone, so its setup is the pre-game page: the shell's options are not.)
 	let talkEnds = 0;
 	let talkBuzzed = false;
+	// QUESTIONS always has a clock: `askMinutes` a round.
+	const roundSecs = () => (findMode === "questions" ? askMinutes * 60 : talkSecs);
 	function startTalk() {
-		if (!talkSecs) return;
-		talkEnds = Date.now() + talkSecs * 1000;
+		talkEnds = 0;
+		if (!roundSecs()) return;
+		talkEnds = Date.now() + roundSecs() * 1000;
 		talkBuzzed = false;
 	}
 	const talkLeft = () => Math.max(0, Math.ceil((talkEnds - Date.now()) / 1000));
-	const talking = () => !!talkSecs && !!talkEnds && (phase === "describe" || phase === "vote");
+	const talking = () => !!talkEnds && (phase === "describe" || phase === "ask" || phase === "vote");
 	setInterval(() => {
 		if (!talking()) return;
 		if (!talkLeft() && !talkBuzzed) {
 			talkBuzzed = true;
 			arcade.haptic?.([60, 40, 60]);
+			// GO TO VOTE lights up on the questions screen.
+			if (phase === "ask") wrap.querySelector("#uc-tovote")?.classList.add("neon-btn--accent");
 		}
 		renderHud();
 	}, 1000);
@@ -1129,6 +1280,7 @@ function mountUndercover(init) {
 		else if (phase === "words") parts.push({ key: "s", text: "Words", className: "g-muted" });
 		else if (phase === "pass") parts.push({ key: "s", text: "Dealing", className: "g-muted" });
 		else if (phase === "describe") parts.push({ key: "s", text: `Round ${round}` });
+		else if (phase === "ask") parts.push({ key: "s", text: `Round ${round} · Questions` });
 		else if (phase === "vote") parts.push({ key: "s", text: "Vote" });
 		else if (phase === "over") parts.push({ key: "s", text: "Result" });
 		if (deal && phase !== "setup" && phase !== "over") {
@@ -1146,6 +1298,7 @@ function mountUndercover(init) {
 		else if (phase === "words") renderWords();
 		else if (phase === "pass") (revealed ? renderReveal : renderPass)();
 		else if (phase === "describe") renderDescribe();
+		else if (phase === "ask") renderAsk();
 		else if (phase === "vote") renderVote();
 		else if (phase === "guess") renderGuess();
 		else if (phase === "reveal") renderRevealVote();
@@ -1164,13 +1317,13 @@ function mountUndercover(init) {
 
 	function saveHand() {
 		const hand = { phase, deals };
-		if (deal) Object.assign(hand, { deal, handIndex, order, speaker, round, done, gained, renewed, lastOut: deal.players.indexOf(lastOut) });
+		if (deal) Object.assign(hand, { deal, handIndex, order, speaker, round, done, gained, renewed, lastOut: deal.players.indexOf(lastOut), asker, askedBy, chain, talkEnds });
 		arcade.send("session.set", { key: "hand", value: JSON.stringify(hand) });
 	}
 
 	const ROLES = ["civilian", "spy", "blank"];
 	const DONE = [null, "civilians", "spies", "blank"];
-	const PHASES = ["setup", "words", "pass", "describe", "vote", "guess", "reveal", "over"];
+	const PHASES = ["setup", "words", "pass", "describe", "ask", "vote", "guess", "reveal", "over"];
 	/** Restore the saved hand, if there is one that makes sense; else stay on setup. */
 	function restoreHand(text) {
 		let h;
@@ -1195,7 +1348,10 @@ function mountUndercover(init) {
 			&& Number.isInteger(h.round) && h.round >= 1 && DONE.includes(h.done ?? null)
 			&& Number.isInteger(h.lastOut) && h.lastOut < n
 			&& (h.lastOut >= 0 || !["guess", "reveal"].includes(h.phase))
-			&& (h.done || h.phase !== "over");
+			&& (h.done || h.phase !== "over")
+			&& (h.phase !== "ask" || (d.players.some((p) => p.name === h.asker && !p.out)
+				&& (h.askedBy === null || typeof h.askedBy === "string")
+				&& Array.isArray(h.chain) && h.chain.length >= 1 && h.chain.every((x) => typeof x === "string")));
 		if (!ok) return;
 		deal = d;
 		({ handIndex, order, speaker, round } = h);
@@ -1203,6 +1359,12 @@ function mountUndercover(init) {
 		lastOut = h.lastOut >= 0 ? deal.players[h.lastOut] : null;
 		gained = h.gained && typeof h.gained === "object" ? h.gained : {};
 		renewed = h.renewed === true && h.phase === "pass";
+		if (h.phase === "ask") ({ asker, askedBy, chain } = h);
+		// The round's clock carries on over a reload, from when it started.
+		if (Number.isFinite(h.talkEnds) && h.talkEnds > 0) {
+			talkEnds = h.talkEnds;
+			talkBuzzed = talkLeft() === 0;
+		}
 		phase = h.phase;
 	}
 
@@ -1244,5 +1406,10 @@ function mountUndercover(init) {
 		meaningShown: showMeaning && (revealed || false),
 		renewed,
 		talk: talking() ? talkLeft() : null,
+		find: findMode,
+		askMinutes,
+		asker,
+		askedBy,
+		chain: [...chain],
 	});
 }
