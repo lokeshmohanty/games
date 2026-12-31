@@ -1105,6 +1105,26 @@ canvas {
 .managed-over p.managed-rating[data-state="left"] {
   color: var(--warn);
 }
+/* What this device remembers (lib/retention.js): a line each, wrapping,
+   never widening the card. */
+.managed-notes {
+  display: grid;
+  gap: 2px;
+}
+.managed-over .managed-notes p {
+  font-size: 0.86rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.managed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.managed-row .neon-btn {
+  min-height: 44px;
+}
 .managed-rating[hidden] {
   display: none;
 }

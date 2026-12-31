@@ -78,10 +78,10 @@ serve-lan: install
 # community games, so it runs after them, not in test-static.
 
 # Every suite, in the order they get slower.
-test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-bot-level test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device
+test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-bot-level test-endcard test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
-test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
+test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-retention test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
 
 # CI runs the slow suites in parallel shards (.github/workflows/test.yml),
 # grouped by time so they take about as long as each other: these are the
@@ -99,7 +99,7 @@ test-shard n:
     @[ "${NEON_BUILT:-}" = 1 ] || {{just}} pyodide community check-games build
     {{just}} _shard-{{n}}
 
-_shard-1: test-bots test-bot-level
+_shard-1: test-bots test-bot-level test-endcard
 _shard-2: test-room test-party test-scan test-theme test-same-device test-external
 _shard-3: test-pwa test-devkit test-managed test-portal test-protocol test-webapp test-rules-screen test-conformance
 _shard-4: test-wrangler
@@ -234,6 +234,10 @@ test-bots:
 test-bot-level:
     node scripts/test-bot-level.mjs
 
+# The end card's memory: rival, nearest achievement, SHARE, the level offer (phone, 390x844).
+test-endcard:
+    node scripts/test-endcard.mjs
+
 # People beside you on your phone (PERSON seats): every game that takes them, both people playing, Neon Bid's pass cover.
 test-same-device:
     node scripts/test-same-device.mjs
@@ -356,6 +360,10 @@ validate-game *args: (_not-recipes "validate-game" args "paths")
 # lib/stats.js with no browser: outcomes per kind, counting once, rematches.
 test-stats:
     node scripts/test-stats.mjs
+
+# lib/history.js and lib/retention.js: history lines, rivals, the level offer, share text.
+test-retention:
+    node scripts/test-retention.mjs
 
 # Achievements and records with no browser: every condition operator, malformed declarations refused, unlocking, records, merging, sync.
 test-records:

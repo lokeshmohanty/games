@@ -212,6 +212,54 @@ false or null; anything else is dropped. A result may also say how long the
 match took in `ms`; a managed game's comes from the host's clock without
 asking.
 
+### The end card's extras
+
+Retention items on a managed game's end card (lib/sdk-managed.js `retain`,
+`shareResult`; lib/history.js, lib/retention.js). All of it is this device's
+own memory, nothing is sent anywhere, and nothing ranks you against other
+people (casual, not competitive).
+
+- **SHARE.** `navigator.share` when the browser has it, else the text is
+  copied with a "Copied" toast. The text is spoiler-free: the game's title,
+  how it went ("Solved in 1:23", "Won", "Lost"), a streak line ("🔥 4 in a
+  row", else "📅 3 days in a row" when there is one), the game's own
+  optional `share` block (result field `share: string`, sdk-v2.md), and the
+  link `<arcade>?game=<id>`. No tracking parameters. `share` is cleaned
+  (`cleanShare`): control and bidi characters and links removed, at most 8
+  lines and 400 characters.
+- **Against your history.** After a solo or puzzle result (solved, failed or
+  played, not a one-phone game), up to two lines from the last 50 results in
+  the game (`neon.history`, `{ game: [[ms, solved 1/0/null, score]…] }`):
+  "Your best time", "Faster than your last 10", "3rd best of 41" (times
+  compare among solves only), "Your best score". A first result says nothing.
+  The guess histogram is the game's to show, later.
+- **Closest achievement.** The one unearned achievement of the game that is
+  at least half done: "2 more to go for Sharp Eye", "1 more in a row for Hat
+  Trick". From the game's declared rules and its records state; nothing when
+  none is close. (The platform's cross-game achievements are not offered.)
+- **Rival bots.** Bots-only tables only, never with people (a person on the
+  host's phone counts as a person). Bot seats on the card are named by level,
+  in seat order: Easy Pip, Dot, Bean, Moss; Medium Nova, Vega, Echo, Juno; Hard
+  Rex, Titan, Blaze, Orion (a game without `botLevels` is Medium). The
+  record against each persona is kept per game in `neon.rivals`
+  (`{ game: { persona: [you, them] } }`, wins and losses; a draw or a shared
+  slot counts for neither). After a competitive match the card shows the
+  persona at the table you have played most: "Nova leads 7–5", "You lead Rex
+  3–1". The names are the card's: the game's own board still shows what the
+  party named its bots.
+- **Try another level.** In a bots-only match of a game with `"botLevels":
+  true`: after 3 wins in a row at Easy or Medium the card offers the next
+  level up ("TRY HARD?", from Easy "TRY MEDIUM?"); after 3 losses in a row at
+  Medium or Hard, one step down ("TRY EASY?"). Streaks are kept per game in
+  `neon.adapt`; a draw, or a level changed on the pre-game page, ends it, and
+  an offer is made once for a streak. Tapping sets `botLevel` in
+  `neon.options` (as the pre-game page would) and starts the rematch at once
+  at that level: the one rematch that follows a choice. Only the host sees
+  it (a bots-only table has no one else).
+
+Unmanaged games draw their own end screen (the platform has no card for
+them), so none of this appears there.
+
 ## Achievements and records
 
 *Built 2026-11-24 (branch `records`). Lokesh, 2026-11-21: "a personal record
