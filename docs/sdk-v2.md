@@ -375,8 +375,9 @@ How it runs:
   - **Your own share block:** an optional `share`, a string, the game's
     spoiler-free picture of the result for the card's SHARE button (Guess
     the Word's coloured squares, never the word). It goes inside the shared
-    text, between the streak line and the link, after the platform cleans it:
-    control characters and links removed, at most 8 lines and 400 characters.
+    text, between the streak line and the link, after the platform cleans it by
+    an allowlist (letters, numbers, punctuation, symbols, emoji; links and
+    addresses removed; at most 8 lines and 400 characters).
     Without one, SHARE sends the title, the result, the time and the streak.
     docs/platform.md "The end card's extras".
   - **Names for bot seats:** an optional `names`, `{ id: name }`, renames

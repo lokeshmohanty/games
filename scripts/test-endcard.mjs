@@ -89,6 +89,16 @@ try {
 	await page.goto(SITE.url("?game=connect4&mode=bots"));
 	await page.locator(".quick-table button", { hasText: "START GAME" }).click({ timeout: TIMEOUT });
 
+	// The board, the roster and the end card say one name for the bot.
+	const botNames = async () => {
+		const F = await gameScope(page, TIMEOUT);
+		return {
+			board: await F.evaluate(() => (window.arcade.party?.members ?? []).filter((m) => String(m.id).startsWith("bot_")).map((m) => m.name)),
+			roster: await page.evaluate(() => window.__party.room.getMembers().filter((m) => String(m.id).startsWith("bot_")).map((m) => m.name)),
+		};
+	};
+	const first = await botNames();
+	check("Medium table: the roster and the board (the frame's party) both name the bot NOVA", JSON.stringify(first.roster) === '["NOVA"]' && JSON.stringify(first.board) === '["NOVA"]', first);
 	await winNow();
 	let k = await card();
 	check("win 1: YOU WIN, the bot is a persona (NOVA at Medium), not a seat number", k.title === "YOU WIN" && k.names.includes("NOVA"), k.names);
@@ -129,6 +139,22 @@ try {
 	k = await card();
 	check("win 3: 'TRY HARD?' is offered, 44px", k.buttons.some((b) => b.t === "TRY HARD?" && b.h >= 44), k.buttons);
 	check("…the card still fits 390x844", !taps(k).length && k.doc <= 390 && k.box.top >= 0 && k.box.bottom <= 844, k);
+	// The smallest phone with everything on the card: notes, the offer, every button.
+	await page.setViewportSize({ width: 354, height: 696 });
+	await page.waitForTimeout(200);
+	const small = await page.evaluate(() => {
+		const c = document.querySelector(".managed-over");
+		const box = c.firstElementChild.getBoundingClientRect();
+		const body = c.querySelector(".managed-body");
+		const btns = [...c.querySelectorAll(".managed-actions button")].map((b) => {
+			const r = b.getBoundingClientRect();
+			return { t: b.textContent.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height) };
+		});
+		return { box: { top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right) }, notes: c.querySelectorAll(".managed-notes p").length, btns, doc: document.documentElement.scrollWidth, bodyScrolls: body.scrollHeight > body.clientHeight + 1, boxScrolls: c.firstElementChild.scrollHeight > c.firstElementChild.clientHeight + 1 };
+	});
+	check("354x696 with every extra: the rival line, the nearest achievement, the offer all there", small.notes >= 2 && small.btns.some((b) => b.t === "TRY HARD?"), small);
+	check("…every main button is on the screen, 44px, inside the card, and the card does not scroll its footer", small.btns.every((b) => b.top >= small.box.top && b.bottom <= small.box.bottom && b.bottom <= 696 && b.h >= 44 && b.left >= 0 && b.right <= 354) && !small.boxScrolls && small.doc <= 354, small);
+	await page.setViewportSize({ width: 390, height: 844 });
 	await page.locator(".managed-over button", { hasText: "SEE THE BOARD" }).click();
 	await page.locator(".managed-over button", { hasText: "SHOW RESULT" }).click();
 	await page.locator(".managed-over button", { hasText: "TRY HARD?" }).click();
@@ -139,12 +165,14 @@ try {
 	const hard = await F.waitForFunction(() => window.arcade.view?.started && window.arcade.view.level === "hard" && window.arcade.view.moves <= 1, null, { timeout: TIMEOUT }).then(() => true, () => false);
 	check("…and the rematch is at Hard, straight in (the game's own state says so)", hard);
 
+	const second = await botNames();
+	check("Hard table: roster and board both say REX, not the party's old name", JSON.stringify(second.roster) === '["REX"]' && JSON.stringify(second.board) === '["REX"]', second);
 	await winNow();
 	k = await card();
 	check("the next win is against Rex, a fresh record", k.names.includes("REX") && k.notes.includes("You lead Rex 1–0"), [k.names, k.notes]);
 	check("…and no second offer for a streak already offered", !k.buttons.some((b) => /^TRY /.test(b.t)), k.buttons);
 	const rivals = await page.evaluate(() => JSON.parse(localStorage.getItem("neon.rivals") ?? "{}"));
-	check("neon.rivals holds both personas, per game", rivals.connect4?.Nova?.[0] === 3 && rivals.connect4?.Rex?.[0] === 1, rivals);
+	check("neon.rivals holds both personas, per game", rivals.connect4?.NOVA?.[0] === 3 && rivals.connect4?.REX?.[0] === 1, rivals);
 } finally {
 	await browser.close();
 	SITE.stop();
