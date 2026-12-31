@@ -598,7 +598,8 @@ page: `lib/push.js`; the notification: `sw.js`; migration 0006.*
 **Scope: opt-in, per device, party invites and group invitations only**
 (group invitations added 2026-12-11, Lokesh: "push group invitations to
 closed phones too"; above, "Group invitations"). No friend requests, no
-reminders, no marketing; widening it further needs asking Lokesh again. The only
+marketing, and one reminder only: the optional streak reminder (2026-12-31,
+"Streak reminders" below); widening it further needs asking Lokesh again. The only
 outside contact it adds is the browser vendors' push services (Google FCM
 for Chrome, Edge on Android, Samsung Internet, Opera and Brave; Mozilla
 autopush for Firefox; Apple for Safari, on iOS only from the Home Screen;
@@ -767,6 +768,65 @@ the Worker stops sending to rows of the old key and deletes them, and the
 page deletes its old row, unsubscribes and subscribes with the new key.
 Nothing to clean up by hand.
 
+## Streak reminders (Lokesh, 2026-12-31)
+
+*Optional, off by default, per device: Settings → "Remind me before my streak
+ends". One notification in the player's local evening, only if their
+arcade-wide day streak is alive and they have not played today. Nothing
+else. Contract: `worker/api/push.js` (`setReminder`, `sendStreakReminders`);
+page: `lib/push.js` (`remind`, `remindSync`, `reminderRow`); the
+notification: `sw.js` (`t: "streak"`); migration 0010.*
+
+It rides on the party-invite subscription above, so it needs what that needs:
+a signed-in account, the browser's permission and the server's VAPID key.
+Turning it on asks for the permission if notifications are not on yet
+(`push.enable()`); turning notifications off turns it off.
+
+**What the page tells the server** (`PUT /api/push/reminder { endpoint, on,
+tz, day, streak }`, signed in as the device's account): the IANA time zone,
+the local **day last played** (`neon.daily.last`, a day number: days since
+1970-01-01 of the local date, `stats.dayOf`) and the streak it ended on.
+Sent when it is turned on, after each counted result (`stats` change), when
+the page becomes visible and when the account signs in; only when changed
+(`neon.remind.sent` remembers the last). `on: false` clears all of it. Stored
+as four columns on `push_subs` (`remind_tz`, `remind_day`, `remind_streak`,
+`remind_sent`); 404 if the device has no subscription row, 400 for a zone the
+runtime does not know. `GET`s and the export do not return it.
+
+**The cron.** `wrangler.toml` already has `crons = ["7 * * * *"]` (hourly,
+the snapshot): `scheduledSnapshot` now also calls `sendStreakReminders`. For
+each reminder row it takes the device's local time (`Intl`, `remind_tz`) and
+sends when it is 18:00-21:59 there, `remind_day` is yesterday (the streak is
+alive; a streak held by a freeze, last played two days ago, is not
+reminded: the freeze is the safety net), and `remind_sent` is not today. The
+message is `{ t: "streak", streak }`, TTL 6 h, urgency low, topic `streak`
+(a newer one replaces an undelivered one); `remind_sent` is set once a push
+service accepted it. At most `REMIND_PER_RUN` (12) sends per run (a Worker
+invocation's CPU, as `PUSH_DEVICES_MAX`): the rest are caught by the next
+hourly run of the 4-hour window, so a crowd in one time zone beyond ~48
+devices would lose some: raise the cap or move the work to a Queue then.
+
+**Limits, said plainly.** The day streak is per device (`neon.daily` is never
+synced; a merge of an account's records does not touch it, nor its freezes),
+so the reminder is about *this device's* streak: playing on another device
+does not stop it. A device that is never opened again keeps the last `day`
+it told, so it is reminded once, the evening after its last play, and then
+the streak lapses (`remind_day` is two days old: never due again). It sends
+the time zone and a day number to the room server: nothing else, and the
+account owner can turn it off in Settings.
+
+**Deploy.** Migration first, then the Worker (a Worker without 0010 fails
+the reminder `UPDATE`s and the cron's `SELECT`, both caught and logged, but
+`PUT /api/push/reminder` answers 500). `wrangler d1 migrations apply arcade
+--remote`, then `just deploy-worker`. No new secret or cron. The shell
+(`sw.js`, `lib/push.js`) ships with the normal deploy: a phone whose service
+worker predates it shows the generic notification text until it updates.
+
+Tests: `scripts/test-push.mjs` (the pure rules; the API; the cron through
+wrangler's `--test-scheduled`, on a zone where it is 19:xx now: sent once,
+not again, not once today is played; off clears it) and
+`scripts/test-home-screen.mjs` (the Settings row at 390x844).
+
 ## Records and achievements
 
 *Built 2026-11-24 (branch `records`; Lokesh, 2026-11-21). The author's side —
@@ -787,7 +847,9 @@ Streaks (Lokesh, 2026-12-31): a competitive game keeps won / lost / drawn and
 a win streak; a solo puzzle or co-op game keeps solved / failed and a "solved
 in a row" streak (a result's `solved`, platform.md "Results"); both keep a day
 streak, and every game together has one (`neon.daily`). A run of days reads 0
-once a day is missed. Leaving a live match is a loss or a fail, on the device
+once a day is missed. The arcade-wide one also earns streak freezes
+(platform.md "The home screen's retention"); `neon.daily`, freezes included, is per device
+and is not part of what an account syncs or merges. Leaving a live match is a loss or a fail, on the device
 only (platform.md "Results"); the server already counts leaving. The panels
 show win rows only for a game with wins, and Solved / Solved in a row / Failed
 only for one with solves.
@@ -1141,6 +1203,11 @@ runs are refused as "a ranked match needs two signed-in players" until it
 updates, and it never sends `left` or a start (no departures from it).
 
 ## Migrations
+
+`worker/migrations/0010_streak_reminder.sql` (2026-12-31) adds four nullable
+columns to `push_subs` for the streak reminder ("Streak reminders" above).
+Additive; apply it before deploying the Worker that has `PUT
+/api/push/reminder` and the cron's reminders.
 
 `worker/migrations/0002_identities.sql` adds `identities` (copying each
 account's first sign-in) and the token columns: `wrangler d1 migrations

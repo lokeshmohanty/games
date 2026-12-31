@@ -29,6 +29,12 @@
 // (pushGroupInvite). A 404 or 410 from the push
 // service deletes the device's row; so does an endpoint no longer allowed.
 //
+// Streak reminders (2026-12-31, migration 0010; docs/accounts.md "Streak
+// reminders"): PUT /api/push/reminder { endpoint, on, tz, day, streak } sets
+// the device's time zone and the day it last played; the hourly cron
+// (sendStreakReminders) sends one notification a local day, in the evening,
+// to a device whose streak is alive and that has not played today.
+//
 // Table push_subs (0006). The export lists a player's devices by push
 // service and dates, not their endpoints or keys (me.js exportMe).
 
@@ -176,6 +182,86 @@ export async function pushGroupInvite(env, accounts, msg, { ttlMs, loopback = fa
 		return sent.reduce((x, y) => x + y, 0);
 	} catch (err) {
 		console.error("push", err);
+		return 0;
+	}
+}
+
+// ------------------------------------------------------- streak reminders
+
+export const REMIND_FROM_HOUR = 18; // local evening: 18:00 …
+export const REMIND_TO_HOUR = 21; // … to 21:59
+export const REMIND_PER_RUN = 12; // sends in one cron run: a Worker invocation's CPU (above)
+
+/** { day, hour } of `ms` on the wall clock of IANA zone `tz` (day: days since 1970-01-01 of that local date, as lib/stats.js dayOf), or null for a zone this runtime does not know. */
+export function localParts(tz, ms) {
+	try {
+		const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23" });
+		const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, Number(x.value)]));
+		return { day: Math.floor(Date.UTC(p.year, p.month - 1, p.day) / 86_400_000), hour: p.hour % 24 };
+	} catch {
+		return null;
+	}
+}
+
+/** Is a reminder due for this device row at `ms`? Pure. */
+export function reminderDue(row, ms) {
+	if (!row.remind_tz || !(row.remind_streak >= 1)) return false;
+	const t = localParts(row.remind_tz, ms);
+	if (!t || t.hour < REMIND_FROM_HOUR || t.hour > REMIND_TO_HOUR) return false;
+	// Alive (played yesterday), not played today, not already sent today.
+	return row.remind_day === t.day - 1 && row.remind_sent !== t.day;
+}
+
+/** Set (or clear) this device's reminder. The row is the account's own: a page that is not signed in as its owner changes nothing. */
+export async function setReminder(env, me, request) {
+	const b = await body(request);
+	const endpoint = canonicalEndpoint(b.endpoint);
+	if (!endpoint) throw new HttpError(400, "which endpoint?");
+	if (b.on !== true) {
+		await env.DB.prepare("UPDATE push_subs SET remind_tz = NULL, remind_day = NULL, remind_streak = NULL, remind_sent = NULL WHERE endpoint = ? AND account = ?").bind(endpoint, me.id).run();
+		return { on: false };
+	}
+	const tz = typeof b.tz === "string" && b.tz.length <= 64 ? b.tz : "";
+	if (!tz || !localParts(tz, now())) throw new HttpError(400, "tz is an IANA time zone, e.g. Europe/London");
+	const day = Number.isInteger(b.day) && b.day >= 0 && b.day < 1_000_000 ? b.day : 0;
+	const streak = Number.isInteger(b.streak) && b.streak >= 0 && b.streak <= 100_000 ? b.streak : 0;
+	const r = await env.DB.prepare(
+		// A new day played clears "sent", so tomorrow's reminder is not blocked.
+		`UPDATE push_subs SET remind_tz = ?, remind_day = ?, remind_streak = ?,
+		   remind_sent = CASE WHEN remind_day IS NOT ? THEN NULL ELSE remind_sent END
+		 WHERE endpoint = ? AND account = ?`,
+	)
+		.bind(tz, day, streak, day, endpoint, me.id)
+		.run();
+	if (!r.meta?.changes) throw new HttpError(404, "this device is not subscribed to notifications");
+	return { on: true };
+}
+
+/** The cron's job: remind each due device once. Never throws. */
+export async function sendStreakReminders(env, ms = now(), { loopback = env.AUTH_TEST === "1" } = {}) {
+	if (!env.DB || !vapidReady(env)) return 0;
+	try {
+		const fp = await vapidFingerprint(env);
+		const rows = (
+			await env.DB.prepare("SELECT endpoint, account, p256dh, auth, vapid, remind_tz, remind_day, remind_streak, remind_sent FROM push_subs WHERE remind_tz IS NOT NULL AND remind_streak >= 1 AND vapid = ?").bind(fp).all()
+		).results ?? [];
+		let sent = 0;
+		for (const row of rows) {
+			if (sent >= Number(env.REMIND_PER_RUN ?? REMIND_PER_RUN) || !reminderDue(row, ms)) continue;
+			const day = localParts(row.remind_tz, ms).day;
+			const msg = JSON.stringify({ t: "streak", streak: row.remind_streak });
+			// Until the local day ends: a reminder that arrives after midnight is no use.
+			const ttl = 6 * 3600;
+			const n = await sendAll(env, row.account, [row], msg, { ttl, topic: "streak", urgency: "low", loopback });
+			// Marked once a push service has the message, or the device is gone.
+			if (n) {
+				sent++;
+				await env.DB.prepare("UPDATE push_subs SET remind_sent = ? WHERE endpoint = ?").bind(day, row.endpoint).run();
+			}
+		}
+		return sent;
+	} catch (err) {
+		console.error("streak reminders", err);
 		return 0;
 	}
 }
