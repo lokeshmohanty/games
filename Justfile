@@ -81,7 +81,7 @@ serve-lan: install
 test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-bot-level test-endcard test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device test-boards-ui
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
-test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-retention test-records test-boards test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
+test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-home test-retention test-records test-boards test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
 
 # CI runs the slow suites in parallel shards (.github/workflows/test.yml),
 # grouped by time so they take about as long as each other: these are the
@@ -365,6 +365,9 @@ test-stats:
 test-retention:
     node scripts/test-retention.mjs
 
+test-home:
+    node scripts/test-home.mjs
+
 # Achievements and records with no browser: every condition operator, malformed declarations refused, unlocking, records, merging, sync.
 test-records:
     node scripts/test-records.mjs
@@ -415,6 +418,7 @@ test-theme:
 # add-your-game guide (CONTRIBUTING.md rendered), at 390x844.
 test-portal:
     node scripts/test-portal.mjs
+    node scripts/test-home-screen.mjs
 
 # External Games: their cards on All Games and the framed player at 390x844 and 844x390 (the sites stubbed, never loaded).
 test-external:

@@ -17,6 +17,12 @@
 // seen, as when Recent Changes is opened, so it does not come back. SEE ALL
 // opens Recent Changes, which marks them seen itself (and marks them "New
 // to you" for that visit).
+//
+// The welcome-back sheet (Lokesh, 2026-12-31; lib/home.js welcomeDue: 7 or
+// more days since the last visit) is this same sheet, never a second one:
+// "Welcome back!", the daily puzzles waiting, your best day streak, and the
+// top 3 changes since the last visit (the unseen ones, else those dated since
+// it). When both would show, this is the one sheet.
 import { For, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { currentView, navigate, PLAIN_VIEWS } from "./router";
@@ -24,6 +30,15 @@ import { ChangeEntry, type Change } from "./views/ChangeEntry";
 
 const A = (window as any).NeonArcade;
 const SHOW = 6;
+const WELCOME_SHOW = 3;
+/** The games with a daily puzzle (their ids), in the order they are listed. */
+export const DAILY_GAMES = ["lokeshmohanty/sudoku", "lokeshmohanty/five-letters", "lokeshmohanty/pixel-logic", "lokeshmohanty/tile-trail", "lokeshmohanty/defuse"];
+
+/** A local date as the changes' ISO day. */
+const isoDay = (ms: number) => {
+	const d = new Date(ms);
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 /**
  * Open the sheet, unless the page moved on, or another sheet or dialog, or
@@ -31,14 +46,21 @@ const SHOW = 6;
  * .neon-invite: a tapped group-invite notification opens ./?page=profile),
  * is up meanwhile.
  */
-export function openWhatsNew() {
+export function openWhatsNew({ welcome = false, last = null as number | null } = {}) {
 	if (!PLAIN_VIEWS.includes(currentView()) || document.querySelector("dialog[open], .neon-invite")) return;
-	const all: Change[] = A.changes.unseen();
-	if (!all.length) return;
-	const shown = all.slice(0, SHOW);
+	let all: Change[] = A.changes.unseen();
+	// A welcome-back sheet with nothing unseen still tells what changed since the last visit.
+	if (welcome && !all.length && last != null) all = (A.changes.list() as Change[]).filter((c) => c.date >= isoDay(last));
+	if (!all.length && !welcome) return;
+	const shown = all.slice(0, welcome ? WELCOME_SHOW : SHOW);
 	const more = all.length - shown.length;
+	const daily = welcome
+		? DAILY_GAMES.map((id) => A.getGame?.(id) ?? (A.CATALOG ?? []).find((g: any) => g.id === id)).filter(Boolean)
+		: [];
+	const best: number = welcome ? (A.stats?.daily?.().best ?? 0) : 0;
 
-	const { dialog, body } = A.accountUi.sheet("What's new");
+	const { dialog, body } = A.accountUi.sheet(welcome ? "Welcome back!" : "What's new");
+	if (welcome) dialog.classList.add("welcome-sheet");
 	dialog.classList.add("whatsnew-sheet");
 	const title = dialog.querySelector(".neon-sheet-head h2");
 	title.id = "whatsnew-title";
@@ -52,19 +74,40 @@ export function openWhatsNew() {
 	const disposeBody = render(
 		() => (
 			<>
-				<p class="neon-sheet-text whatsnew-lead">Since you were last here:</p>
-				{/* A game's link goes to its table: the sheet goes with it. */}
-				<ul class="whatsnew-list" onClick={(e) => (e.target as Element).closest("a") && dialog.close()}>
-					<For each={shown}>
-						{(c) => (
-							<li class="changes-item" data-game={c.game ?? ""} data-kind={c.kind ?? ""}>
-								<ChangeEntry c={c} catalogs={() => 1} />
-							</li>
-						)}
-					</For>
-				</ul>
-				<Show when={more > 0}>
-					<p class="whatsnew-more">+{more} more</p>
+				<Show when={welcome}>
+					<Show when={daily.length}>
+						<p class="neon-sheet-text whatsnew-lead">Today's daily puzzles are waiting:</p>
+						<div class="welcome-dailies" onClick={() => dialog.close()}>
+							<For each={daily}>
+								{(g: any) => (
+									<a class="welcome-daily" data-daily={g.id} href={A.portal.tapLink(g)}>
+										{g.title}
+									</a>
+								)}
+							</For>
+						</div>
+					</Show>
+					<Show when={best > 0}>
+						<p class="neon-sheet-text welcome-best" data-welcome="best">
+							Your best streak: 🔥 {best} {best === 1 ? "day" : "days"}
+						</p>
+					</Show>
+				</Show>
+				<Show when={shown.length}>
+					<p class="neon-sheet-text whatsnew-lead">Since you were last here:</p>
+					{/* A game's link goes to its table: the sheet goes with it. */}
+					<ul class="whatsnew-list" onClick={(e) => (e.target as Element).closest("a") && dialog.close()}>
+						<For each={shown}>
+							{(c) => (
+								<li class="changes-item" data-game={c.game ?? ""} data-kind={c.kind ?? ""}>
+									<ChangeEntry c={c} catalogs={() => 1} />
+								</li>
+							)}
+						</For>
+					</ul>
+					<Show when={more > 0}>
+						<p class="whatsnew-more">+{more} more</p>
+					</Show>
 				</Show>
 			</>
 		),
@@ -73,18 +116,20 @@ export function openWhatsNew() {
 	const disposeFoot = render(
 		() => (
 			<>
-				<button
-					type="button"
-					class="neon-btn neon-btn--accent"
-					data-whatsnew="all"
-					onClick={() => {
-						leaving = true;
-						dialog.close();
-						navigate("./?page=changes");
-					}}
-				>
-					SEE ALL
-				</button>
+				<Show when={shown.length}>
+					<button
+						type="button"
+						class="neon-btn neon-btn--accent"
+						data-whatsnew="all"
+						onClick={() => {
+							leaving = true;
+							dialog.close();
+							navigate("./?page=changes");
+						}}
+					>
+						SEE ALL
+					</button>
+				</Show>
 				<button ref={gotIt} type="button" class="neon-btn" data-whatsnew="ok" onClick={() => dialog.close()}>
 					GOT IT
 				</button>

@@ -14,7 +14,7 @@ import { HttpError, fail, json, preflight } from "./http.js";
 import { matchesOf, played, report, rivalsOf, startMatch, summary, sweep, withdrawStart } from "./match.js";
 import { deleteMe, exportMe, getFavs, getMe, getShortcuts, link, patchMe, putFavs, putShortcuts, signOut, unlink } from "./me.js";
 import { publicProfile } from "./people.js";
-import { pushKey, subscribe, unsubscribe } from "./push.js";
+import { pushKey, sendStreakReminders, setReminder, subscribe, unsubscribe } from "./push.js";
 import { getRecords, putRecords } from "./records.js";
 import { runSnapshot } from "./snapshot.js";
 import {
@@ -141,6 +141,7 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			if (method === "POST") return send(await subscribe(env, await me(), request));
 			if (method === "DELETE") return send(await unsubscribe(env, request));
 		}
+		if (a === "push" && b === "reminder" && !c && method === "PUT") return send(await setReminder(env, me, request));
 		if (a === "invites") {
 			if (!b && method === "GET") return send(await listInvites(env, await me()));
 			if (b && method === "DELETE") return send(await dismissInvite(env, await me(), b));
@@ -236,6 +237,11 @@ export async function scheduledSnapshot(env) {
 		await sweepErrors(env);
 	} catch (err) {
 		console.error("error reports' sweep failed", err);
+	}
+	try {
+		console.log("streak reminders", await sendStreakReminders(env));
+	} catch (err) {
+		console.error("streak reminders failed", err);
 	}
 	try {
 		console.log("snapshot", JSON.stringify(await runSnapshot(env)));

@@ -200,7 +200,7 @@ phone that slept and rejoined its match ends with a win, not a win and a
 loss). A swept abandon fires no achievements. The same run going live again (a
 reload resuming it, an heir) takes the old page's marker over: not an abandon.
 A game that runs its own matches marks only its first match (the platform
-cannot see the next begin). `neon.daily` is this device's only; a clock moved
+cannot see the next begin). `neon.daily` is this device's only (it also holds the streak freezes, below); a clock moved
 back never moves a day streak's `last` backwards.
 
 Two optional fields carry what the game's achievements and records read
@@ -273,6 +273,67 @@ people (casual, not competitive).
 
 Unmanaged games draw their own end screen (the platform has no card for
 them), so none of this appears there.
+
+## The home screen's retention (Lokesh, 2026-12-31)
+
+Casual, local, no service. All of it is the device's localStorage, read when
+the home screen draws (`src/views/HomeTop.tsx`, `lib/portal.js`).
+
+**Day streak.** The arcade-wide run (`NeonArcade.stats.daily()`) shows under
+the title as "🔥 6 days", and each game's card shows its own ("🔥 3 days" in
+its "You:" line). Nothing is shown at 0; a run reads 0 on read once it has
+lapsed.
+
+**Streak freezes** (arcade-wide streak only; a game's own stays strict).
+`neon.daily` = `{ cur, best, last, freezes, froze?, ack? }`. One freeze is
+earned each time the run reaches a multiple of 7 (7, 14, 21...), at most 2
+held (`FREEZE_EVERY`, `FREEZE_MAX`). A freeze is spent **by the first counted
+result after exactly one missed day** (`last` = today - 2): the run goes on
+(+1 for today; the missed day adds nothing) and `froze` is set. Two missed
+days reset to 1, the freezes kept. **Decay on read agrees with the write**
+(`dailyNow`): with a freeze held, a run last played two days ago still reads
+alive (`saving: true`), at three days it reads 0. The home screen shows
+"❄ 1" beside the flame while one is held, and says "A freeze kept your
+streak" once (`froze`, then `ackFreeze()` sets `ack`; a later use clears
+`ack`). `neon.daily` is **this device's only**: never synced, never merged
+with an account's records (`mergeIn` leaves it be), so freezes are per device
+too. Pure: `nextDaily`, `dailyNow`; tests in `scripts/test-stats.mjs`.
+
+**Reminder.** Optional, in Settings; the client and Worker are in
+docs/accounts.md "Streak reminders".
+
+**CONTINUE tile.** Above the party banner, "Continue Sudoku · 3 min ago",
+✕ to dismiss (until that game is saved again). Only where resuming really
+works (`lib/home.js` `RESUMABLE`): a sandboxed game's state is only its own
+store (`neon.g.<id>`), so the shell offers a game only if it keeps a
+resumable save there and shows its own CONTINUE / RESUME for it:
+`lokeshmohanty/sudoku` (`store.current`, one-player table) and
+`lokeshmohanty/stack-up` (`store.resume`, alone). The tile opens the game's
+usual solo table; the game's own CONTINUE / RESUME is one tap more (a frame
+cannot be told to resume from outside), and the tile says so ("Then tap
+CONTINUE in the game"). It goes when the store shows the game finished (a
+Sudoku `current` whose `entries` equal its `solution`, or null; Stack Up's
+`resume` null or not in play), also when another tab changes it. The time is `neon.home.saved`, which
+`lib/sdk-host.js` stamps on each `store.set` of a resumable key (Stack Up's
+own `at` is used). Not offered: a managed game's match in progress (the
+snapshot is in memory, for the heir's handover only: a reload deals a fresh
+bots game), and a `neon.pending` marker (it exists to count a left match as a
+loss, not to resume it). To make another game eligible, add it to
+`RESUMABLE` once its pre-game page offers a resume of that save.
+
+**Welcome back.** `neon.visit` holds the last visit. It is stamped (on load,
+and when the page is hidden) only by a **plain home visit**: a deep link
+(an invite, a game's address) after a long absence does not use it up. After 7 or more days away (`welcomeDue`; a first
+visit is not away) a plain visit opens **one** sheet (`src/WhatsNew.tsx`,
+`sheetPlan`): "Welcome back!", the games with a daily (sudoku, five-letters,
+pixel-logic, tile-trail, defuse) as links, your best day streak, and the top
+3 changes (the unseen ones, else those dated since the visit). It is the
+What's new sheet with that heading, so the two never stack; What's new alone
+is as before. Same dismissal: everything is marked seen.
+
+Tests: `scripts/test-home.mjs` (continue eligibility, welcome trigger, one
+sheet), `scripts/test-home-screen.mjs` (390x844 layout: the flame and freeze,
+the tile, the sheet, the Settings row; taps >= 44px, no sideways scroll).
 
 ## Achievements and records
 

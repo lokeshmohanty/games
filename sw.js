@@ -505,6 +505,20 @@ self.addEventListener("push", (event) => {
 	try {
 		msg = event.data?.json() ?? {};
 	} catch {}
+	if (msg.t === "streak") {
+		// "Remind me before my streak ends" (lib/push.js reminder): no friend, no
+		// party. Tapping it opens the arcade (openInvite, with no sender).
+		const n = Number.isInteger(msg.streak) && msg.streak > 0 ? Math.min(msg.streak, 100_000) : 0;
+		event.waitUntil(
+			self.registration.showNotification(n > 1 ? `Your ${n}-day streak ends tonight` : "Your streak ends tonight", {
+				body: "Play any game today to keep it going.",
+				tag: "streak",
+				icon: "./assets/icon-192.png",
+				data: { t: "streak" },
+			}),
+		);
+		return;
+	}
 	const from = typeof msg.from?.id === "string" ? msg.from.id : null;
 	const name = said(msg.from?.name, 40) || "A friend";
 	const group = msg.t === "group" && typeof msg.group?.id === "string" ? msg.group.id : null;

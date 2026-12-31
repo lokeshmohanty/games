@@ -242,6 +242,21 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 		S.abandonLive();
 		const nn = S.read().noplay;
 		check("leaving a non-puzzle co-op match counts abandoned only: no played, no day, last unmoved", nn.played === 1 && nn.abandoned === 1 && nn.lastDay === S.dayOf(clock - 3 * 86_400_000) && store.get("neon.daily") === dailyN && nn.last === lastN, JSON.stringify(nn));
+		// "A freeze kept your streak" said (ack) is not a play: the sweep's restore still takes the daily back
+		clock = day(80);
+		S.record("ackgame", { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: "a0", isBot, run: "A0" });
+		store.set("neon.daily", JSON.stringify({ cur: 5, best: 5, last: S.dayOf(clock) - 2, freezes: 1 }));
+		const preAck = store.get("neon.daily");
+		store.set("neon.pending", JSON.stringify({ gone: { gameId: "ackgame", run: "AR", match: 0, kind: "duel", bots: 1, people: 0, me: "me", at: clock } }));
+		clock += 4 * 3_600_000;
+		S.sweepPending(clock);
+		check("(setup) the sweep spent the freeze", JSON.parse(store.get("neon.daily")).froze != null && JSON.parse(store.get("neon.daily")).freezes === 0, store.get("neon.daily"));
+		S.ackFreeze();
+		S.record("ackgame", { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: "a1", isBot, run: "AR" });
+		const afterAck = JSON.parse(store.get("neon.daily"));
+		check("the home screen's ack does not stop a swept abandon being taken back: the result counts afresh, spending the freeze again and saying so again", S.read().ackgame.abandoned === 0 && afterAck.cur === 6 && afterAck.freezes === 0 && S.daily(clock).froze === true, JSON.stringify(afterAck));
+		void preAck;
+
 		// a clock gone back (travelling west) never moves the day streak backwards
 		const west = S.apply(S.apply({}, "w", { kind: "local", ranking: [["me"]] }, "me", isBot, day(5)), "w", { kind: "local", ranking: [["me"]] }, "me", isBot, day(4)).w;
 		check("a clock gone back leaves lastDay and the streak where they were", west.lastDay === S.dayOf(day(5)) && west.dayStreak === 1);
@@ -293,6 +308,55 @@ console.log("\nstats: shortcuts");
 	localStorage.setItem("neon.shortcuts", JSON.stringify([{ name: "x", url: "javascript:alert(1)" }, "junk", { name: "ok", url: "https://ok.example/" }]));
 	check("a tampered store reads as only its good ones", S.shortcuts().map((x) => x.url).join() === "https://ok.example/");
 	S.setShortcuts([]);
+}
+console.log("\nstats: the streak freeze (arcade-wide day streak only)");
+{
+	const D = (cur, last, freezes = 0, extra = {}) => ({ cur, best: cur, last, freezes, ...extra });
+	const play = (d, days) => days.reduce((x, n) => S.nextDaily(x, n), d);
+	const run = (n, from = 100) => Array.from({ length: n }, (_, i) => from + i);
+	check("no freeze before the 7th day", play({}, run(6)).freezes === 0 && play({}, run(6)).cur === 6);
+	check("the 7th consecutive day earns one", play({}, run(7)).freezes === 1);
+	check("the 14th earns a second", play({}, run(14)).freezes === 2);
+	check("at most 2 are held (21st day)", play({}, run(21)).freezes === 2 && play({}, run(28)).freezes === 2);
+	check("playing twice on the 7th day earns once", S.nextDaily(play({}, run(7)), 106).freezes === 1);
+	const held = D(5, 100, 1);
+	const bridged = S.nextDaily(held, 102);
+	check("a single missed day is bridged: the run goes on, the freeze is spent", bridged.cur === 6 && bridged.freezes === 0 && bridged.froze === 102, JSON.stringify(bridged));
+	check("two missed days still reset, the freeze is kept", S.nextDaily(held, 103).cur === 1 && S.nextDaily(held, 103).freezes === 1);
+	check("with no freeze one missed day resets", S.nextDaily(D(5, 100, 0), 102).cur === 1);
+	check("a bridge that reaches a 7th day earns the next one at once", S.nextDaily(D(6, 100, 1), 102).cur === 7 && S.nextDaily(D(6, 100, 1), 102).freezes === 1);
+	check("the best run survives a reset", S.nextDaily(D(9, 100, 0), 105).best === 9);
+	const t = (n) => new Date(2026, 5, 1 + n, 12).getTime();
+	const dn = (d, n) => S.dailyNow(d, t(n));
+	const base = D(5, S.dayOf(t(0)), 1);
+	check("read: alive the same day and the next", dn(base, 0).cur === 5 && dn(base, 1).cur === 5);
+	check("read: one missed day with a freeze held still reads alive (saving)", dn(base, 2).cur === 5 && dn(base, 2).saving === true);
+	check("read: two missed days is 0, as writing would", dn(base, 3).cur === 0 && S.nextDaily(base, S.dayOf(t(3))).cur === 1);
+	check("read: one missed day without a freeze is 0", dn(D(5, S.dayOf(t(0)), 0), 2).cur === 0);
+	check("read agrees with write for every gap and freeze count", [0, 1, 2].every((f) => [0, 1, 2, 3, 4].every((g) => (dn(D(4, S.dayOf(t(0)), f), g).cur > 0) === (S.nextDaily(D(4, S.dayOf(t(0)), f), S.dayOf(t(g))).cur > 1 || g === 0))));
+	check("read: a reset run keeps its best and its freezes", dn(D(5, S.dayOf(t(0)), 2), 9).best === 5 && dn(D(5, S.dayOf(t(0)), 2), 9).freezes === 2);
+	check("the per-game streak stays strict", S.runNow(5, S.dayOf(t(0)), t(2)) === 0);
+
+	// live storage: the message once
+	const realNow = Date.now;
+	store.set("neon.daily", JSON.stringify(D(5, S.dayOf(t(0)), 1)));
+	Date.now = () => t(2);
+	try {
+		S.record("fz", { kind: "coop", ranking: [["me"]], solved: true }, { me: "me", key: "fz|1" });
+		check("a result after one missed day spends it", S.daily(t(2)).cur === 6 && S.daily(t(2)).freezes === 0 && S.daily(t(2)).froze === true, JSON.stringify(S.daily(t(2))));
+		S.ackFreeze();
+		check("…and the message is said once", S.daily(t(2)).froze === false);
+		Date.now = () => t(3);
+		S.record("fz", { kind: "coop", ranking: [["me"]], solved: true }, { me: "me", key: "fz|2" });
+		check("…a later day does not bring it back", S.daily(t(3)).froze === false && S.daily(t(3)).cur === 7 && S.daily(t(3)).freezes === 1);
+	} finally {
+		Date.now = realNow;
+	}
+	// merge: neon.daily is this device's alone (never synced); an account merge leaves it be
+	const before = store.get("neon.daily");
+	S.mergeIn("fz", { played: 9, dayStreak: 40, bestDays: 40, lastDay: 99999 });
+	check("merging an account's record never touches neon.daily (freezes are per device)", store.get("neon.daily") === before);
+	store.delete("neon.daily");
 }
 S.toggleFav("collection:ada/minis");
 let heard = 0;

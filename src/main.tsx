@@ -34,6 +34,7 @@ import "../lib/sdk-managed.js";
 import "../lib/sdk-host.js";
 import "../lib/catalog.js";
 import "../lib/changes.js";
+import "../lib/home.js";
 import "../lib/nav.js";
 import { render } from "solid-js/web";
 import App from "./App";
@@ -90,11 +91,17 @@ NA.catalogs = catalogs;
 // What's new (src/WhatsNew.tsx): after the first paint and the catalogs,
 // and its chunk only when this page load landed on a plain visit with the
 // setting on and something unseen.
+// The welcome-back sheet (lib/home.js: 7+ days since the last visit) is the
+// same sheet with What's new's entries in it, so the two never stack.
+const visit = NA.home.visit();
+const plain = plainVisit(new URL(NA.landing ?? location.href));
+if (plain) NA.home.stamp(); // only a plain home visit counts as a visit (a deep link does not use up the welcome)
 catalogs.then(() => {
 	const C = NA.changes;
-	if (!C?.popup() || !plainVisit(new URL(NA.landing ?? location.href)) || !C.unseen().length) return;
+	const plan = NA.home.sheetPlan({ plain, away: visit.away, popup: C?.popup(), unseen: C?.unseen().length ?? 0 });
+	if (!plan.open) return;
 	import("./WhatsNew")
-		.then((m) => m.openWhatsNew())
+		.then((m) => m.openWhatsNew({ welcome: plan.welcome, last: visit.last }))
 		.catch((err) => NA.reportError?.("chunk", err)); // a chunk gone since a deploy: next time
 });
 const app = document.getElementById("app")!;
