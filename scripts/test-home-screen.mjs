@@ -27,7 +27,7 @@ const SU = "lokeshmohanty/sudoku";
 const sudokuSave = { puzzle: "1".repeat(81), solution: "2".repeat(81), level: "easy", entries: "0".repeat(81), elapsed: 1000 };
 
 /** A fresh context with `seed` (localStorage) put in once, before the page's own code. */
-async function open(seed, path = "index.html?page=games&tab=mine") {
+async function open(seed, path = "index.html?page=games&tab=mine", ready = ".view-portal") {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 	await ctx.addInitScript((seed) => {
 		if (sessionStorage.getItem("seeded")) return;
@@ -37,7 +37,7 @@ async function open(seed, path = "index.html?page=games&tab=mine") {
 	const p = await ctx.newPage();
 	p.on("pageerror", (e) => check(`no page error (${e.message})`, false));
 	await p.goto(site.url(path));
-	await p.waitForSelector(".view-portal");
+	await p.waitForSelector(ready, { state: "attached" });
 	await p.evaluate(() => NeonArcade.catalogs);
 	return { ctx, p };
 }
@@ -96,8 +96,9 @@ try {
 			"neon.home.saved": { [SU]: Date.now() - 3 * 60_000 },
 		});
 		await p.waitForSelector("[data-continue]");
-		const text = (await p.locator("[data-continue] .continue-open").innerText()).replace(/\s+/g, " ").trim();
+		const text = (await p.locator("[data-continue] .continue-line").innerText()).replace(/\s+/g, " ").trim();
 		check("reads \"Continue Sudoku · 3 min ago\"", text === "Continue Sudoku · 3 min ago", text);
+		check("…and is honest that the game's own screen needs one more tap", (await p.locator("[data-then]").innerText()) === "Then tap CONTINUE in the game");
 		const tile = await box(p, "[data-continue]");
 		const open_ = await box(p, ".continue-open");
 		const x = await box(p, ".continue-x");
@@ -119,6 +120,9 @@ try {
 		const none = await open({ ...base, [`neon.g.${SU}`]: { current: null }, "neon.home.saved": { [SU]: Date.now() } });
 		check("a finished game offers nothing", (await none.p.locator("[data-continue]").count()) === 0);
 		await none.ctx.close();
+		const solved = await open({ ...base, [`neon.g.${SU}`]: { current: { ...sudokuSave, entries: sudokuSave.solution } }, "neon.home.saved": { [SU]: Date.now() } });
+		check("a Sudoku whose grid is filled in right (its real store shape) offers nothing", (await solved.p.locator("[data-continue]").count()) === 0);
+		await solved.ctx.close();
 	}
 	{
 		console.log("\nhome screen: the welcome-back sheet (7+ days away) and What's new, as one sheet");
@@ -146,6 +150,47 @@ try {
 		await p.waitForSelector(".view-portal");
 		await p.waitForTimeout(800);
 		check("…dismissed, and not again on the next visit", (await p.locator("dialog[open]").count()) === 0);
+		await ctx.close();
+	}
+	{
+		console.log("\nhome screen: a deep link after a long absence does not use up the welcome");
+		const old = String(Date.now() - 9 * DAY);
+		const { ctx, p } = await open({ "neon.visit": old, "neon.changes.seen": "2020-01-01" }, `index.html?game=${SU}&fresh=1&mode=bots`, "body[data-view=party]");
+		await p.waitForTimeout(800);
+		check("the visit is not stamped by a game's address", (await p.evaluate(() => localStorage.getItem("neon.visit"))) === old);
+		await p.goto(site.url("index.html?page=games&tab=mine"));
+		await p.waitForSelector("dialog[open]", { timeout: TIMEOUT });
+		check("…so the next plain visit still gets the welcome", (await p.locator("dialog[open] .neon-sheet-head h2").innerText()) === "Welcome back!");
+		await ctx.close();
+	}
+	{
+		console.log("\nhome screen: an OFF the server has not heard is retried, with no sign-in");
+		let seen = [];
+		let status = 500;
+		const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		await ctx.addInitScript(() => {
+			localStorage.setItem("neon.visit", String(Date.now() - 86_400_000));
+			localStorage.setItem("neon.changes.seen", "2099-01-01");
+			if (!sessionStorage.getItem("seeded")) {
+				sessionStorage.setItem("seeded", "1");
+				localStorage.setItem("neon.remind.off", "https://fcm.googleapis.com/fcm/send/abc");
+			}
+		});
+		await ctx.route("**/api/push/reminder", (route) => {
+			seen.push({ method: route.request().method(), auth: route.request().headers().authorization ?? null, body: route.request().postDataJSON() });
+			route.fulfill({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: status === 200 ? '{"on":false}' : '{"error":"x"}' });
+		});
+		const p = await ctx.newPage();
+		await p.goto(site.url("index.html?page=games&tab=mine"));
+		await p.waitForSelector(".view-portal");
+		await p.waitForTimeout(1500);
+		check("on opening the page the off is sent: endpoint only, no sign-in", seen.length >= 1 && seen[0].method === "PUT" && seen[0].auth === null && seen[0].body.on === false && seen[0].body.endpoint.endsWith("/abc"), seen);
+		check("…a failure keeps it pending", (await p.evaluate(() => localStorage.getItem("neon.remind.off"))) !== null);
+		status = 200;
+		await p.reload();
+		await p.waitForSelector(".view-portal");
+		await p.waitForTimeout(1500);
+		check("…the next open tries again, and once the server answers it is done", (await p.evaluate(() => localStorage.getItem("neon.remind.off"))) === null && seen.length >= 2);
 		await ctx.close();
 	}
 	{

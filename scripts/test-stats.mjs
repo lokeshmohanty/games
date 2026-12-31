@@ -242,6 +242,21 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 		S.abandonLive();
 		const nn = S.read().noplay;
 		check("leaving a non-puzzle co-op match counts abandoned only: no played, no day, last unmoved", nn.played === 1 && nn.abandoned === 1 && nn.lastDay === S.dayOf(clock - 3 * 86_400_000) && store.get("neon.daily") === dailyN && nn.last === lastN, JSON.stringify(nn));
+		// "A freeze kept your streak" said (ack) is not a play: the sweep's restore still takes the daily back
+		clock = day(80);
+		S.record("ackgame", { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: "a0", isBot, run: "A0" });
+		store.set("neon.daily", JSON.stringify({ cur: 5, best: 5, last: S.dayOf(clock) - 2, freezes: 1 }));
+		const preAck = store.get("neon.daily");
+		store.set("neon.pending", JSON.stringify({ gone: { gameId: "ackgame", run: "AR", match: 0, kind: "duel", bots: 1, people: 0, me: "me", at: clock } }));
+		clock += 4 * 3_600_000;
+		S.sweepPending(clock);
+		check("(setup) the sweep spent the freeze", JSON.parse(store.get("neon.daily")).froze != null && JSON.parse(store.get("neon.daily")).freezes === 0, store.get("neon.daily"));
+		S.ackFreeze();
+		S.record("ackgame", { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: "a1", isBot, run: "AR" });
+		const afterAck = JSON.parse(store.get("neon.daily"));
+		check("the home screen's ack does not stop a swept abandon being taken back: the result counts afresh, spending the freeze again and saying so again", S.read().ackgame.abandoned === 0 && afterAck.cur === 6 && afterAck.freezes === 0 && S.daily(clock).froze === true, JSON.stringify(afterAck));
+		void preAck;
+
 		// a clock gone back (travelling west) never moves the day streak backwards
 		const west = S.apply(S.apply({}, "w", { kind: "local", ranking: [["me"]] }, "me", isBot, day(5)), "w", { kind: "local", ranking: [["me"]] }, "me", isBot, day(4)).w;
 		check("a clock gone back leaves lastDay and the streak where they were", west.lastDay === S.dayOf(day(5)) && west.dayStreak === 1);

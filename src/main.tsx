@@ -91,9 +91,11 @@ NA.catalogs = catalogs;
 // The welcome-back sheet (lib/home.js: 7+ days since the last visit) is the
 // same sheet with What's new's entries in it, so the two never stack.
 const visit = NA.home.visit();
+const plain = plainVisit(new URL(NA.landing ?? location.href));
+if (plain) NA.home.stamp(); // only a plain home visit counts as a visit (a deep link does not use up the welcome)
 catalogs.then(() => {
 	const C = NA.changes;
-	const plan = NA.home.sheetPlan({ plain: plainVisit(new URL(NA.landing ?? location.href)), away: visit.away, popup: C?.popup(), unseen: C?.unseen().length ?? 0 });
+	const plan = NA.home.sheetPlan({ plain, away: visit.away, popup: C?.popup(), unseen: C?.unseen().length ?? 0 });
 	if (!plan.open) return;
 	import("./WhatsNew")
 		.then((m) => m.openWhatsNew({ welcome: plan.welcome, last: visit.last }))

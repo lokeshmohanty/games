@@ -16,7 +16,10 @@ export default function HomeTop() {
 	onMount(() => {
 		const off = A.stats?.onChange?.(() => setTick((n) => n + 1));
 		A.catalogs?.then(() => setTick((n) => n + 1)); // the catalogs name the game
-		onCleanup(() => off?.());
+		// Another tab finished or saved a game: the tile follows its store.
+		const onStorage = () => setTick((n) => n + 1);
+		addEventListener("storage", onStorage);
+		onCleanup(() => (off?.(), removeEventListener("storage", onStorage)));
 	});
 	const daily = createMemo(() => (tick(), A.stats?.daily?.() ?? { cur: 0, freezes: 0, froze: false }));
 	// The freeze message is said once: kept for this view, and acknowledged now.
@@ -58,6 +61,9 @@ export default function HomeTop() {
 							<span class="continue-line">
 								<span class="continue-title">Continue {o().game.title}</span>
 								<span class="continue-ago"> · {A.home.ago(o().at)}</span>
+							</span>
+							<span class="continue-then" data-then>
+								Then tap {o().then} in the game
 							</span>
 						</a>
 						<button

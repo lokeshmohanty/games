@@ -34,6 +34,11 @@ console.log("\nhome: the CONTINUE tile");
 	check("a Sudoku in progress, saved 3 minutes ago, is offered", offer({ stores: { [SU]: sudoku }, at: { [SU]: now - 3 * 60_000 } })?.id === SU);
 	check("…a save with no time is not (the 'ago' would be a guess)", offer({ stores: { [SU]: sudoku } }) === null);
 	check("…a finished game (store.current null) is not", offer({ stores: { [SU]: { current: null } }, at: { [SU]: now - 1000 } }) === null);
+	// Sudoku's real store (web-games sudoku.js save()): texts, solved when entries equal the solution
+	const real = { mode: "race", puzzle: "1".repeat(81), solution: "2".repeat(81), level: "easy", daily: null, entries: "0".repeat(81), notes: [], mistakes: 0, notesUsed: 0, elapsed: 5 };
+	check("Sudoku's real store shape is offered while unfinished", offer({ stores: { [SU]: { current: real } }, at: { [SU]: now - 1000 } })?.id === SU);
+	check("…and not once the grid is filled in right (entries equal the solution), whatever is still stored", offer({ stores: { [SU]: { current: { ...real, entries: real.solution } } }, at: { [SU]: now - 1000 } }) === null);
+	check("the offer says what the game shows next (CONTINUE / RESUME)", offer({ stores: { [SU]: sudoku }, at: { [SU]: now - 1 } })?.then === "CONTINUE" && offer({ stores: { [ST]: stack(now - 1) } })?.then === "RESUME");
 	check("…a store without the puzzle is not", offer({ stores: { [SU]: { current: { level: "easy" } } }, at: { [SU]: now - 1000 } }) === null);
 	check("Stack Up's RESUME is offered, timed by its own `at`", offer({ stores: { [ST]: stack(now - 60_000) } })?.id === ST);
 	check("…not once its game is over (phase over)", offer({ stores: { [ST]: { resume: { at: now - 1000, snap: { phase: "over" } } } } }) === null);
@@ -79,7 +84,9 @@ console.log("\nhome: the welcome-back trigger");
 	// visit(): read once, then stored now
 	store.set("neon.visit", String(now - 9 * DAY));
 	const v = H.visit();
-	check("visit() reports the previous visit and stores this one", v.away === true && v.last === now - 9 * DAY && Number(store.get("neon.visit")) > now - DAY * 8 - 1);
+	check("visit() reports the previous visit and stores nothing (a deep link must not use up the welcome)", v.away === true && v.last === now - 9 * DAY && store.get("neon.visit") === String(now - 9 * DAY));
+	H.stamp();
+	check("stamp(), a plain home visit, stores this one", Number(store.get("neon.visit")) > now - DAY * 8 - 1);
 	check("…and a second call in the same load is the same answer", H.visit() === v);
 }
 

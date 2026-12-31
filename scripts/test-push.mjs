@@ -89,6 +89,9 @@ console.log("\npush: streak reminders, the pure part (worker/api/push.js reminde
 	check("not once today is played", !reminderDue(row({ remind_day: day("2026-12-31T12:00:00Z", "Europe/London") }), at("2026-12-31T19:07:00Z")));
 	check("not when the streak has already lapsed (the last day was before yesterday)", !reminderDue(row({ remind_day: day("2026-12-29T12:00:00Z", "Europe/London") }), at("2026-12-31T19:07:00Z")));
 	check("not when it was sent today, but again tomorrow", !reminderDue(row({ remind_sent: day("2026-12-31T12:00:00Z", "Europe/London") }), at("2026-12-31T20:07:00Z")) && reminderDue(row({ remind_day: day("2026-12-31T12:00:00Z", "Europe/London"), remind_sent: day("2026-12-31T12:00:00Z", "Europe/London") }), at("2027-01-01T19:07:00Z")));
+	const fz = (iso, tz) => localParts(tz, at(iso)).day;
+	check("the freeze day: last played two days ago with a freeze held is due (today is the last chance)", reminderDue(row({ remind_day: fz("2026-12-29T12:00:00Z", "Europe/London"), remind_freezes: 1 }), at("2026-12-31T19:07:00Z")) === true);
+	check("…but not without a freeze, and never three days on", !reminderDue(row({ remind_day: fz("2026-12-29T12:00:00Z", "Europe/London"), remind_freezes: 0 }), at("2026-12-31T19:07:00Z")) && !reminderDue(row({ remind_day: fz("2026-12-28T12:00:00Z", "Europe/London"), remind_freezes: 2 }), at("2026-12-31T19:07:00Z")));
 	check("not with no streak, or no reminder on", !reminderDue(row({ remind_streak: 0 }), at("2026-12-31T19:07:00Z")) && !reminderDue(row({ remind_tz: null }), at("2026-12-31T19:07:00Z")));
 	check("the evening is the player's: 19:07 in New York is not 19:07 in London", !reminderDue(row({ remind_tz: "America/New_York", remind_day: day("2026-12-30T12:00:00Z", "America/New_York") }), at("2026-12-31T19:07:00Z")) && reminderDue(row({ remind_tz: "America/New_York", remind_day: day("2026-12-30T12:00:00Z", "America/New_York") }), at("2027-01-01T00:07:00Z")));
 }
@@ -110,6 +113,7 @@ const w = await startWrangler({
 	INVITE_AGAIN_MS: "1000",
 	INVITE_NOTIFY_AGAIN_MS: "8000",
 	ATTENTIVE_MS: "2500",
+	REMIND_PER_RUN: "1", // the cron's cap, so its fairness can be seen
 });
 if (!w) {
 	fake.stop();
@@ -442,7 +446,7 @@ try {
 		if (off > 14) off -= 24;
 		const tz = off === 0 ? "UTC" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
 		const today = localParts(tz, Date.now()).day;
-		const on = await put({ endpoint: dev.endpoint, on: true, tz, day: today - 1, streak: 6 });
+		const on = await put({ endpoint: dev.endpoint, on: true, tz, day: today - 1, streak: 6, freezes: 0 });
 		const row = (await rows(`endpoint LIKE '%/push/kay1'`))[0];
 		check("on: the device's zone, the day last played and the streak are kept", on.status === 200 && on.body.on === true, on.body);
 		const cron = () => fetch(`${B}/__scheduled?cron=7+*+*+*+*`);
@@ -459,10 +463,34 @@ try {
 		await cron();
 		await sleep(1500);
 		check("played today: nothing", fake.to("kay1").length === 1);
-		const off1 = await put({ endpoint: dev.endpoint, on: false });
-		const after = (await w.sql(`SELECT remind_tz, remind_day, remind_streak, remind_sent FROM push_subs WHERE endpoint LIKE '%/push/kay1'`))[0][0];
-		check("off: the server forgets the zone, the day and the streak", off1.body.on === false && Object.values(after).every((v) => v === null), after);
+		// Off needs no sign-in: the endpoint is the proof (a session that ended must still be able to say off).
+		const off1 = await call("PUT", "/api/push/reminder", { body: { endpoint: dev.endpoint, on: false } });
+		const after = (await w.sql(`SELECT remind_tz, remind_day, remind_streak, remind_freezes, remind_sent FROM push_subs WHERE endpoint LIKE '%/push/kay1'`))[0][0];
+		check("off, signed out: the server forgets the zone, the day, the streak and the freezes", off1.status === 200 && off1.body.on === false && Object.values(after).every((v) => v === null), { s: off1.status, after });
 		void row;
+
+		// Another account signing in on this browser does not inherit the reminder.
+		await put({ endpoint: dev.endpoint, on: true, tz, day: today - 1, streak: 4, freezes: 1 });
+		const lou = await login("Lou2");
+		await subscribeAs(lou, dev);
+		const moved = (await w.sql(`SELECT account, remind_tz, remind_day, remind_streak, remind_freezes, remind_sent FROM push_subs WHERE endpoint LIKE '%/push/kay1'`))[0][0];
+		check("the device moved to another account starts with no reminder", moved.account === lou.id && Object.entries(moved).every(([k, v]) => k === "account" || v === null), moved);
+		await call("DELETE", "/api/push", { body: { endpoint: dev.endpoint } });
+
+		// A cap of one per run (here): each run reminds the device reminded longest ago, so none is passed over for ever.
+		const [ra, rb] = [await login("Rae"), await login("Rob")];
+		const [da, db] = [await fake.subscription("fair-a"), await fake.subscription("fair-b")];
+		await subscribeAs(ra, da);
+		await subscribeAs(rb, db);
+		for (const [who, d] of [[ra, da], [rb, db]]) await put({ endpoint: d.endpoint, on: true, tz, day: today - 1, streak: 3, freezes: 0 }, who.token);
+		await cron();
+		await fake.waitFor(() => fake.to("fair-a").length + fake.to("fair-b").length >= 1).catch(() => {});
+		await sleep(1000);
+		const first = fake.to("fair-a").length + fake.to("fair-b").length;
+		await cron();
+		await fake.waitFor(() => fake.to("fair-a").length + fake.to("fair-b").length >= 2).catch(() => {});
+		await sleep(500);
+		check("the cap sends one a run, and the next run reaches the other (least recently reminded first)", first === 1 && fake.to("fair-a").length === 1 && fake.to("fair-b").length === 1, { a: fake.to("fair-a").length, b: fake.to("fair-b").length });
 	}
 
 	console.log("\npush: export and account deletion");

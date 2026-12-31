@@ -248,7 +248,10 @@ resumable save there and shows its own CONTINUE / RESUME for it:
 `lokeshmohanty/sudoku` (`store.current`, one-player table) and
 `lokeshmohanty/stack-up` (`store.resume`, alone). The tile opens the game's
 usual solo table; the game's own CONTINUE / RESUME is one tap more (a frame
-cannot be told to resume from outside). The time is `neon.home.saved`, which
+cannot be told to resume from outside), and the tile says so ("Then tap
+CONTINUE in the game"). It goes when the store shows the game finished (a
+Sudoku `current` whose `entries` equal its `solution`, or null; Stack Up's
+`resume` null or not in play), also when another tab changes it. The time is `neon.home.saved`, which
 `lib/sdk-host.js` stamps on each `store.set` of a resumable key (Stack Up's
 own `at` is used). Not offered: a managed game's match in progress (the
 snapshot is in memory, for the heir's handover only: a reload deals a fresh
@@ -256,8 +259,9 @@ bots game), and a `neon.pending` marker (it exists to count a left match as a
 loss, not to resume it). To make another game eligible, add it to
 `RESUMABLE` once its pre-game page offers a resume of that save.
 
-**Welcome back.** `neon.visit` holds the last visit (stamped on load, and
-when the page is hidden). After 7 or more days away (`welcomeDue`; a first
+**Welcome back.** `neon.visit` holds the last visit. It is stamped (on load,
+and when the page is hidden) only by a **plain home visit**: a deep link
+(an invite, a game's address) after a long absence does not use it up. After 7 or more days away (`welcomeDue`; a first
 visit is not away) a plain visit opens **one** sheet (`src/WhatsNew.tsx`,
 `sheetPlan`): "Welcome back!", the games with a daily (sudoku, five-letters,
 pixel-logic, tile-trail, defuse) as links, your best day streak, and the top

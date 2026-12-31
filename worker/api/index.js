@@ -134,7 +134,7 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			if (method === "POST") return send(await subscribe(env, await me(), request));
 			if (method === "DELETE") return send(await unsubscribe(env, request));
 		}
-		if (a === "push" && b === "reminder" && !c && method === "PUT") return send(await setReminder(env, await me(), request));
+		if (a === "push" && b === "reminder" && !c && method === "PUT") return send(await setReminder(env, me, request));
 		if (a === "invites") {
 			if (!b && method === "GET") return send(await listInvites(env, await me()));
 			if (b && method === "DELETE") return send(await dismissInvite(env, await me(), b));

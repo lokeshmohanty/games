@@ -12,8 +12,9 @@
 -- streak that day ended on. The cron (hourly, worker/api/push.js
 -- sendStreakReminders) sends one notification, at most once a local day, in
 -- the local evening (18:00-21:59), to a device whose streak is alive (it
--- last played yesterday) and that has not played today. NULL tz: off.
+-- last played yesterday, or the day before with a freeze held) and that has not played today. NULL tz: off.
 ALTER TABLE push_subs ADD COLUMN remind_tz TEXT;
 ALTER TABLE push_subs ADD COLUMN remind_day INTEGER;    -- the local day last played
 ALTER TABLE push_subs ADD COLUMN remind_streak INTEGER; -- the streak it ended on
+ALTER TABLE push_subs ADD COLUMN remind_freezes INTEGER; -- streak freezes held: with one, a streak last played two days ago is still worth a reminder
 ALTER TABLE push_subs ADD COLUMN remind_sent INTEGER;   -- the local day a reminder was last sent for

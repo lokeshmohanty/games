@@ -788,7 +788,14 @@ the local **day last played** (`neon.daily.last`, a day number: days since
 1970-01-01 of the local date, `stats.dayOf`) and the streak it ended on.
 Sent when it is turned on, after each counted result (`stats` change), when
 the page becomes visible and when the account signs in; only when changed
-(`neon.remind.sent` remembers the last). `on: false` clears all of it. Stored
+(`neon.remind.sent` remembers the last). `on: false` clears all of it, **keyed by the endpoint alone, with no
+sign-in** (as `DELETE /api/push`: the endpoint is the proof), so an off works
+for a page whose session ended. The page keeps `neon.remind.off` (the
+endpoint) until the server answers and retries it on every page open and when
+the page becomes visible (`remindFlush`), so an off the server never heard is
+not forgotten. Another account signing in on the same browser (`POST
+/api/push` moving the row) starts with no reminder: the `remind_*` columns are
+reset when the account changes. Stored
 as four columns on `push_subs` (`remind_tz`, `remind_day`, `remind_streak`,
 `remind_sent`); 404 if the device has no subscription row, 400 for a zone the
 runtime does not know. `GET`s and the export do not return it.
@@ -796,14 +803,17 @@ runtime does not know. `GET`s and the export do not return it.
 **The cron.** `wrangler.toml` already has `crons = ["7 * * * *"]` (hourly,
 the snapshot): `scheduledSnapshot` now also calls `sendStreakReminders`. For
 each reminder row it takes the device's local time (`Intl`, `remind_tz`) and
-sends when it is 18:00-21:59 there, `remind_day` is yesterday (the streak is
-alive; a streak held by a freeze, last played two days ago, is not
-reminded: the freeze is the safety net), and `remind_sent` is not today. The
+sends when it is 18:00-21:59 there, `remind_day` is yesterday (the streak is alive), or
+the day before with a freeze held (`remind_freezes`, sent with the reminder:
+today is then the last chance to keep it), and `remind_sent` is not today. The
 message is `{ t: "streak", streak }`, TTL 6 h, urgency low, topic `streak`
 (a newer one replaces an undelivered one); `remind_sent` is set once a push
 service accepted it. At most `REMIND_PER_RUN` (12) sends per run (a Worker
-invocation's CPU, as `PUSH_DEVICES_MAX`): the rest are caught by the next
-hourly run of the 4-hour window, so a crowd in one time zone beyond ~48
+invocation's CPU, as `PUSH_DEVICES_MAX`), the devices reminded longest ago
+first (`ORDER BY remind_sent`), in parallel batches of 4, each row in its own
+try/catch, and every push fetch times out after 8 s (`sendPush`), so one
+failing or hung push service costs the others nothing and cannot hold up the
+snapshot. The rest are caught by the next hourly run of the 4-hour window, so a crowd in one time zone beyond ~48
 devices would lose some: raise the cap or move the work to a Queue then.
 
 **Limits, said plainly.** The day streak is per device (`neon.daily` is never

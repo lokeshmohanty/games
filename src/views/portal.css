@@ -1340,7 +1340,8 @@
   box-sizing: border-box;
   padding: 8px 14px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   color: var(--ink);
   text-decoration: none;
 }
@@ -1351,6 +1352,11 @@
 :where(.view-portal) .continue-title {
   font-weight: 700;
   color: var(--accent);
+}
+:where(.view-portal) .continue-then {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 2px;
 }
 :where(.view-portal) .continue-ago {
   font-size: 0.9rem;
