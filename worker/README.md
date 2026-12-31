@@ -132,3 +132,24 @@ the room server works as before. Locally: `just test-accounts`,
 `just test-social` (scripts/wrangler.mjs applies the migrations to a
 throwaway local D1). Backup: D1 Time Travel, or
 `wrangler d1 export arcade --remote --output arcade.sql`.
+
+## The solo boards (2026-12-31)
+
+`worker/api/boards.js`, migration `0010_solo_boards.sql` (docs/accounts.md
+"Solo boards"): public daily and all-time boards for the single-player
+puzzles, `GET /api/boards[/<game>/{daily,best}]` (anyone) and
+`POST /api/boards/submit` (signed in). Ranking is solved, then fewer
+mistakes/guesses/slips/hits/shuffles, then time; only a player's first
+attempt of a daily counts. The Worker takes the device's word and refuses
+only impossible values; a player is limited to 40 results a 10 minutes
+(`BOARD_RATE_MAX`). Everything it adds to a deploy:
+
+- **Migration 0010** (additive): `wrangler d1 migrations apply arcade --remote`
+  from `worker/`, *then* `just deploy-worker`. A manual step for the owner;
+  the deploy refuses while it is pending.
+- **Secret `BOARDS_ADMIN_KEY`** (optional): `openssl rand -base64 32 |
+  wrangler secret put BOARDS_ADMIN_KEY`. It guards
+  `POST /api/admin/boards/hide` (hide or show one entry; `Authorization:
+  Bearer <key>`); without it that route is a 404.
+- Tests: `just test-boards` (the router over real SQLite, no wrangler) and a
+  section of `just test-accounts` under wrangler dev.

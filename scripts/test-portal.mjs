@@ -1331,7 +1331,7 @@ try {
 
 	console.log("\nportal: Leaderboards signed out, and Feedback & Suggestions");
 	{
-		await p.goto(site.url("./?page=leaderboards"));
+		await p.goto(site.url("./?page=leaderboards&tab=groups"));
 		const why = p.locator('.view-leaderboards [data-section="signin"]');
 		await why.waitFor({ timeout: TIMEOUT });
 		await why.locator("button", { hasText: "SIGN IN" }).click();

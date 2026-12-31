@@ -20,6 +20,7 @@ import "../lib/game-filter.js";
 import "../lib/lobby.js";
 import "../lib/stats.js";
 import "../lib/account.js";
+import "../lib/solo-boards.js";
 import "../lib/records.js";
 import "../lib/account-ui.js";
 import "../lib/push.js";

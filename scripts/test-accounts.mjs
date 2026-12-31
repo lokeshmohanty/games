@@ -1517,6 +1517,29 @@ try {
 		check("delete: the records go with the account", left === 0, left);
 	}
 
+	console.log("\naccounts: the public solo boards (0010) — under real D1; the rules are scripts/test-boards.mjs");
+	{
+		const day = new Date().toISOString().slice(0, 10);
+		const ada = await testLogin("Ada");
+		const sub = (token, mistakes, ms) => call("POST", "/api/boards/submit", { token, body: { game: "lokeshmohanty/sudoku", dailyDate: day, variant: "easy", board: { solved: true, ms, mistakes } } });
+		check("signed out, a result is refused", (await call("POST", "/api/boards/submit", { body: { game: "sudoku" } })).status === 401);
+		const first = await sub(ada, 1, 90_000);
+		check("a result is taken", first.status === 200 && first.body.daily && first.body.best && first.body.listed, first.body);
+		check("an impossible time is refused", (await sub(ada, 1, 1000)).status === 400);
+		const pub = await call("GET", `/api/boards/sudoku/daily?date=${day}&variant=easy`, { origin: "https://anyone.example" });
+		check("anyone can read the board, from any origin, with no sign-in", pub.status === 200 && pub.body.rows.length === 1 && pub.body.rows[0].name === "Ada" && pub.headers.get("access-control-allow-origin") !== "null", pub.body);
+		check("the profile has the opt-out, off", (await call("GET", "/api/me", { token: ada })).body.hideBoards === false);
+		await call("PATCH", "/api/me", { token: ada, body: { hideBoards: true } });
+		check("opted out, she is off the board", (await call("GET", `/api/boards/sudoku/daily?date=${day}&variant=easy`)).body.rows.length === 0);
+		await call("PATCH", "/api/me", { token: ada, body: { hideBoards: false } });
+		const id = (await call("GET", "/api/me", { token: ada })).body.id;
+		check("the owner's route is not there without BOARDS_ADMIN_KEY", (await call("POST", "/api/admin/boards/hide", { token: "x", body: { game: "sudoku", account: id } })).status === 404);
+		check("the old /api/lb/ is still 410", (await call("GET", "/api/lb/global")).status === 410);
+		await call("DELETE", "/api/me", { token: ada });
+		const left = (await w.sql(`SELECT (SELECT COUNT(*) FROM solo_daily WHERE account = '${id}') + (SELECT COUNT(*) FROM solo_best WHERE account = '${id}') AS n`))[0][0].n;
+		check("deleting the account deletes its board rows", left === 0, left);
+	}
+
 	console.log("\naccounts: a write limit per address");
 	{
 		const ip = "10.99.0.1";

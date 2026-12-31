@@ -208,7 +208,11 @@ Two optional fields carry what the game's achievements and records read
 `seatFacts`, each player's own (`{ "<id>": { mistakes: 0, notes: 3 } }`).
 Each is at most 16 keys of `a-z A-Z 0-9 _` (starting with a lower-case
 letter), each value text of at most 40 characters, a finite number, true,
-false or null; anything else is dropped. A result may also say how long the
+false or null; anything else is dropped. (The shell's solo boards read two
+more facts, raw, that conditions never see: a solo daily's `facts.dailyDate`
+("YYYY-MM-DD", local) and `facts.board`, the player's own fields — `solved`
+or `cleared`, `ms` and the game's count — docs/accounts.md "Solo boards".)
+A result may also say how long the
 match took in `ms`; a managed game's comes from the host's clock without
 asking.
 
