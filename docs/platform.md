@@ -175,18 +175,32 @@ next write (`NeonArcade.stats.dayStreak`, `.daily`). The per-bot win rate
 
 **Leaving a match** (2026-12-31). A match going live (a managed game's
 `start`, an unmanaged game's start; not the pre-game page, not the gap after a
-result) writes `neon.pending` `{ gameId, run, match, solo, kind, me, at }`,
-renewed every 30 s. Its result clears it. LEAVE PARTY (`leaveParty`) or the
-host ending or switching the game counts it left, locally only (never
+result) writes this page's marker in `neon.pending`, `{ [page]: { gameId, run,
+match, kind, bots, people, solo, me, at } }` (`page`: a random token per page
+load; renewed every 30 s). Only a game that has **reported a result before**
+(its record's `played` beyond `abandoned`) is marked: a game that never sends
+one would cost a phantom loss on every leave; a new game's first match is not
+tracked. A result for that run and match clears it (a late result for match N
+leaves N+1's). LEAVE PARTY (`leaveParty`) or the host ending or switching the
+game counts it left at once, this page's marker only, locally only (never
 `onResult`, so the server's own leave count is not doubled), with the same
-`seen` guard as a result. A guest whose host ended the game, a closed party
-or a lost connection is not counted. A closed tab or a crash is found next
-time: a marker not renewed for 10 minutes at app start, or one of another game
-or run when a match goes live, is counted left. The same run going live again
-(a reload resuming it, an heir) is not. A game that runs its own matches marks
-only its first match (the platform cannot see the next begin). A
-managed game's result may also carry `title`, `details` and `names` for the
-end card (sdk-v2.md).
+`seen` guard as a result. What it counts follows `outcome()`: a game whose
+results carry a boolean `solved` (its record's `puzzle`), played alone, with
+co-op seats or against bots only, **fails** (`failed`, ends the solved-in-a-row);
+the same without `solved` only **plays** and **abandons**; anything with
+people, or a competitive game, is a **loss** (counted against its bots or
+people as a played loss would be). A guest whose host ended the game, a closed
+party or a lost connection is not counted. A closed tab or a crash is found
+later: another page's marker not renewed for 3 hours is counted left by the
+sweep, which waits for the party to rejoin (`sweepLater`, or at once when the
+party closes) and is **reversible**: `neon.swept` keeps what it changed, and a
+real result for that run and match takes it back before it counts itself (a
+phone that slept and rejoined its match ends with a win, not a win and a
+loss). A swept abandon fires no achievements. The same run going live again (a
+reload resuming it, an heir) takes the old page's marker over: not an abandon.
+A game that runs its own matches marks only its first match (the platform
+cannot see the next begin). `neon.daily` is this device's only; a clock moved
+back never moves a day streak's `last` backwards.
 
 Two optional fields carry what the game's achievements and records read
 (below): `facts`, the match's (`{ level: "hard", daily: true }`), and

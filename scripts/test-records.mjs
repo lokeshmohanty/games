@@ -637,14 +637,20 @@ console.log("\nrecords.js: an abandon is counted, but unlocks no win or solve");
 {
 	const g = "leavegame";
 	NeonArcade.CATALOG.push({ id: g, title: "Leave", kind: "ffa", bots: true, seats: { min: 1, max: 4 }, categories: ["puzzle"], achievements: [{ id: "any", title: "Any", glyph: "x" }, { id: "win", title: "Win", when: { won: true } }, { id: "solve", title: "Solve", when: { "facts.solved": true } }, { id: "row", title: "Row", when: { won: true }, streak: 2 }], records: [] });
+	S.record(g, { kind: "ffa", match: 0, ranking: [["bot_1"], ["me"]] }, { me: "me", key: "L0|0", run: "L0" }); // a game with a result to lose
 	const before = R.read()["*"]?.n ?? 0;
-	S.matchLive({ gameId: g, run: "L1", match: 0, solo: false, kind: "duel", me: "me" });
+	S.matchLive({ gameId: g, run: "L1", match: 0, kind: "ffa", bots: 2, people: 0, me: "me" });
 	const how = S.abandonLive();
 	const got = R.read()[g];
-	check("a left match is counted as a loss through records", how === "lost" && (R.read()["*"].n === before + 1) && S.read()[g].lost === 1);
+	check("a left match is counted as a loss through records, against its two bots", how === "lost" && R.read()["*"].n === before + 1 && S.read()[g].lost === 2 && S.read()[g].vsBots === 2 && S.read()[g].byBots[2].join() === "1,0", JSON.stringify(S.read()[g]));
 	check("…a result with no facts: no win, no solve, no streak progress", !got.a.win && !got.a.solve && !got.p?.row && !!got.a.any, JSON.stringify(got));
-	S.matchLive({ gameId: g, run: "L2", match: 0, solo: true, kind: "coop", me: "me" });
-	check("a solo abandon is a fail that unlocks nothing it must not", S.abandonLive() === "failed" && !R.read()[g].a.solve && !R.read()[g].a.win);
+	S.record(g, { kind: "coop", match: 0, ranking: [["me"]], solved: true }, { me: "me", key: "L1|0", run: "L1b" });
+	S.matchLive({ gameId: g, run: "L2", match: 0, kind: "coop", bots: 0, people: 0, me: "me" });
+	check("a puzzle abandon is a fail that unlocks nothing it must not", S.abandonLive() === "failed" && !R.read()[g].a.solve && !R.read()[g].a.win);
+	const swept0 = R.read()["*"].n;
+	store.set("neon.pending", JSON.stringify({ gone: { gameId: g, run: "L9", match: 0, kind: "coop", bots: 0, people: 0, me: "me", at: Date.now() - 5 * 3_600_000 } }));
+	S.sweepPending();
+	check("a swept abandon is reversible, so it fires no achievement and no platform count", R.read()["*"].n === swept0 && S.read()[g].failed === 2);
 }
 
 console.log(failures ? `\n${failures} records check(s) failed` : "\nall records checks passed");
