@@ -783,6 +783,15 @@ Decisions (Lokesh, 2026-11-21):
 - **Definitions:** in each game's game.json, as conditions on its result;
   the platform checks, stores and shows them.
 
+Streaks (Lokesh, 2026-12-31): a competitive game keeps won / lost / drawn and
+a win streak; a solo puzzle or co-op game keeps solved / failed and a "solved
+in a row" streak (a result's `solved`, platform.md "Results"); both keep a day
+streak, and every game together has one (`neon.daily`). A run of days reads 0
+once a day is missed. Leaving a live match is a loss or a fail, on the device
+only (platform.md "Results"); the server already counts leaving. The panels
+show win rows only for a game with wins, and Solved / Solved in a row / Failed
+only for one with solves.
+
 How it runs:
 - **The device first.** lib/records.js counts each result lib/stats.js
   counted (once per run, match and ranking), in localStorage
@@ -812,7 +821,11 @@ How it runs:
   an achievement unlocked on either side, at the earlier time; progress the
   larger (a run of days: the later run, the longer best; Every Level's
   values: both); a record the better (min/max) or the larger (sum, count);
-  stats each the larger, the win streak from the side played last. Counts
+  stats each the larger, the current streaks (win, solved in a row) from
+  the side played last and the day streak from the side with the later day
+  (2026-12-31: `solved`, `failed`, `bestSolve`, `abandoned`, `bestDays`,
+  `lastDay` are counts or bests, the larger; the Worker's `clean` keeps them,
+  so it needs a deploy to carry them). Counts
   from two devices are not added — each device's count is a lower bound,
   and adding would count a synced game twice. A device with less can never
   lower anything. A record whose kind changed (an author edited `best`)

@@ -143,11 +143,48 @@ arcade.result({
   match: 3,                // which match of this run: count up on a rematch
   ranking: [["a"], ["b"]], // places; ranking[0] won; a slot of several = tie/team
   scores: { a: 12, b: 7 }, // optional
+  solved: true,            // optional, co-op / solo: did the player(s) solve it?
 });
 ```
 
-A draw is everyone in one slot; co-op is one slot (played, with scores);
-`local` (one phone) counts as played. Leave out seats that emptied. A
+A draw is everyone in one slot; co-op is one slot (with scores);
+`local` (one phone) counts as played. Leave out seats that emptied.
+
+**`solved`** (optional boolean, 2026-12-31) says whether a puzzle or co-op
+match was solved. It is read for a `coop` result, and for a result where the
+player is alone (nobody else, or only bot seats) whatever its `kind`; a
+competitive result ignores it. `true` is **solved**, `false` is **failed**;
+absent, the result is only **played** (older games), which touches neither
+streak. The platform passes it through unchanged (sdk/v2/runtime.js,
+lib/sdk-host.js, lib/sdk-managed.js `decided`) and lib/stats.js reads it.
+
+What a result becomes on the player's device (lib/stats.js):
+
+| Result | Counted as | Streak |
+|---|---|---|
+| duel, ffa, teams | won / lost / drawn | win streak (best kept) |
+| coop, or alone with `solved` | solved / failed | solved in a row (`solveStreak`, best `bestSolve`) |
+| coop with no `solved`, local | played | neither |
+| a live match left | lost (competitive) or failed (solo / co-op), `abandoned` too | ends the win or solved streak |
+
+Every counted result, abandons included, also counts the day: per game
+(`dayStreak`, `bestDays`) and across games (`neon.daily`), consecutive local
+days. A run of days **reads 0 once a day is missed**, on read, not only on the
+next write (`NeonArcade.stats.dayStreak`, `.daily`). The per-bot win rate
+(`byBots`) counts competitive results only.
+
+**Leaving a match** (2026-12-31). A match going live (a managed game's
+`start`, an unmanaged game's start; not the pre-game page, not the gap after a
+result) writes `neon.pending` `{ gameId, run, match, solo, kind, me, at }`,
+renewed every 30 s. Its result clears it. LEAVE PARTY (`leaveParty`) or the
+host ending or switching the game counts it left, locally only (never
+`onResult`, so the server's own leave count is not doubled), with the same
+`seen` guard as a result. A guest whose host ended the game, a closed party
+or a lost connection is not counted. A closed tab or a crash is found next
+time: a marker not renewed for 10 minutes at app start, or one of another game
+or run when a match goes live, is counted left. The same run going live again
+(a reload resuming it, an heir) is not. A game that runs its own matches marks
+only its first match (the platform cannot see the next begin). A
 managed game's result may also carry `title`, `details` and `names` for the
 end card (sdk-v2.md).
 
@@ -196,7 +233,7 @@ build, `validate-game`, the PR check) and the Worker all run.
 
 | Field | |
 |---|---|
-| `outcome` | `"won"`, `"lost"`, `"drawn"` or `"played"` (co-op, one phone), as lib/stats.js reads it |
+| `outcome` | `"won"`, `"lost"`, `"drawn"`, `"solved"`, `"failed"` or `"played"` (co-op without `solved`, one phone), as lib/stats.js reads it |
 | `won` | true when `outcome` is `"won"`. A game alone with one seat in an `ffa` result counts as won (Bubble Rush alone): require `"seats": { ">=": 2 }` for a win over someone |
 | `place` | 1 for first; null for a one-phone game |
 | `kind` | the result's kind |
@@ -205,6 +242,7 @@ build, `validate-game`, the PR check) and the Worker all run.
 | `ms` | how long the match took: the host's clock for a managed game, else the result's `ms`, else this device's time from the game's start or last result (at most 90 minutes) |
 | `match` | which match of the run, from 0 |
 | `streak` | this game's win streak after this result |
+| `solveStreak` | this game's solved-in-a-row after this result |
 | `facts.<name>` | your `seatFacts` entry, else the match's `facts` |
 
 **A condition** is an object of fields, all of which must hold. A field's

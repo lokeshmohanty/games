@@ -131,7 +131,7 @@ arcade.managed({
   view({ seat }) { return … },                // what this seat may see; seat null = a spectator
   turn() { return [ids…] },                   // whose move it is: drives bots and the turn-wait banner
   bot({ seat }) { return action },            // a bot's move (null: none)
-  result() { return null | { kind, ranking, scores?, title?, details?, names?, facts?, seatFacts? } },   // platform.md "Results"; title, details, names: the end card's (below); facts, seatFacts: what achievements read (platform.md "Achievements and records")
+  result() { return null | { kind, ranking, scores?, solved?, title?, details?, names?, facts?, seatFacts? } },   // platform.md "Results"; title, details, names: the end card's (below); facts, seatFacts: what achievements read (platform.md "Achievements and records")
   snapshot() { return state },                // for the heir
   restore({ snapshot }) { … },
   skip({ seat }) { … return true },           // optional: the host chose SKIP TURN
@@ -512,7 +512,9 @@ come from, which the shell now runs:
   bytes or text. A frame cannot load a `blob:` URL that the shell made, so to
   get a URL, make one in the frame from the bytes.
 - **`result`** is the outcome (platform.md, "Results"). Every peer may
-  send it, and it counts once.
+  send it, and it counts once. A co-op or solo game adds `solved: true` or
+  `false` so the platform can count solves and fails; it is passed through
+  unchanged.
 
 ### The theme, as values
 

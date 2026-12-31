@@ -32,7 +32,12 @@ check("my team lost", S.outcome({ kind: "teams", ranking: [["a", "b"], ["me", "c
 check("my team lost to a side that has left (an empty first place)", S.outcome({ kind: "teams", ranking: [[], ["me", "c"]] }, "me") === "lost");
 check("my team won against a side that has left (an empty last place)", S.outcome({ kind: "teams", ranking: [["me", "c"], []] }, "me") === "won");
 check("…and an empty place is well-formed", S.valid({ kind: "teams", ranking: [[], ["me"]] }));
-check("co-op is played, not won", S.outcome({ kind: "coop", ranking: [["me", "x"]] }, "me") === "played");
+check("co-op with no `solved` is played, not won (older games)", S.outcome({ kind: "coop", ranking: [["me", "x"]] }, "me") === "played");
+check("co-op solved / failed", S.outcome({ kind: "coop", ranking: [["me"]], solved: true }, "me") === "solved" && S.outcome({ kind: "coop", ranking: [["me"]], solved: false }, "me") === "failed");
+check("a puzzle alone in an ffa result: solved / failed by `solved`, won when it says nothing", S.outcome({ kind: "ffa", ranking: [["me"]], solved: true }, "me") === "solved" && S.outcome({ kind: "ffa", ranking: [["me"]], solved: false }, "me") === "failed" && S.outcome({ kind: "ffa", ranking: [["me"]] }, "me") === "won");
+check("a puzzle against bots only reads `solved` too; against a person it does not", S.outcome({ kind: "ffa", ranking: [["me"], ["bot_1"]], solved: false }, "me") === "failed" && S.outcome({ kind: "ffa", ranking: [["me"], ["bot_1"]], names: { bot_1: "P2" }, solved: false }, "me") === "won" && S.outcome({ kind: "duel", ranking: [["me"], ["x"]], solved: true }, "me") === "won");
+check("a non-boolean `solved` is ignored", S.outcome({ kind: "coop", ranking: [["me"]], solved: "yes" }, "me") === "played");
+check("a one-phone game stays played whatever it says", S.outcome({ kind: "local", ranking: [["me"]], solved: true }, "me") === "played");
 check("a one-phone game is played", S.outcome({ kind: "local", ranking: [["me"]] }, "me") === "played");
 check("a spectator gets nothing", S.outcome({ kind: "duel", ranking: [["a"], ["b"]] }, "me") === null);
 
@@ -61,6 +66,93 @@ S.record("neon-survival-mp", { kind: "coop", ranking: [["me"]], scores: { me: 25
 const ns = S.read()["neon-survival-mp"];
 check("co-op keeps the best score", ns.played === 2 && ns.bestScore === 40 && ns.won === 0, JSON.stringify(ns));
 check("a spectator's report counts nothing", S.record("connect4", { kind: "duel", ranking: [["a"], ["b"]] }, { me: "me", key: "x" }) === null);
+
+console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
+{
+	const day = (n, h = 12) => new Date(2026, 0, n, h).getTime(); // local noon on 2026-01-n
+	const solve = (st, g, how, n) => S.apply(st, g, { kind: "coop", ranking: [["me"]], solved: how }, "me", isBot, day(n));
+	let st = {};
+	st = solve(st, "sudoku", true, 1);
+	st = solve(st, "sudoku", true, 1);
+	st = solve(st, "sudoku", false, 1);
+	st = solve(st, "sudoku", true, 1);
+	let r = st.sudoku;
+	check("solved / failed counts, and a fail ends the solved-in-a-row", r.solved === 3 && r.failed === 1 && r.solveStreak === 1 && r.bestSolve === 2 && r.played === 4 && r.won === 0 && r.streak === 0, JSON.stringify(r));
+	st = S.apply(st, "sudoku", { kind: "coop", ranking: [["me"]] }, "me", isBot, day(1));
+	check("an old coop result (no `solved`) is played: touches neither streak", st.sudoku.played === 5 && st.sudoku.solveStreak === 1 && st.sudoku.solved === 3);
+	const coop = S.apply({}, "gm", { kind: "coop", ranking: [["me"], ["bot_1"]], solved: true }, "me", isBot, day(1)).gm;
+	check("coop with bots is not a win, and not in byBots", coop.solved === 1 && coop.won === 0 && JSON.stringify(coop.byBots) === "{}" && coop.vsBots === 1, JSON.stringify(coop));
+	const comp = S.apply({}, "gm", { kind: "duel", ranking: [["me"], ["bot_1"]] }, "me", isBot, day(1)).gm;
+	check("a competitive win against bots is in byBots", JSON.stringify(comp.byBots) === '{"1":[1,1]}');
+
+	// the day streak: consecutive local days, per game
+	let d = {};
+	for (const n of [1, 2, 3]) d = S.apply(d, "g", { kind: "duel", ranking: [["me"], ["bot_1"]] }, "me", isBot, day(n));
+	check("three days running: 3, best 3", d.g.dayStreak === 3 && d.g.bestDays === 3 && d.g.lastDay === S.dayOf(day(3)), JSON.stringify(d.g));
+	d = S.apply(d, "g", { kind: "duel", ranking: [["me"], ["bot_1"]] }, "me", isBot, day(3, 20));
+	check("twice in a day is one day", d.g.dayStreak === 3);
+	check("read the next day it still stands (yesterday counts)", S.runNow(d.g.dayStreak, d.g.lastDay, day(4)) === 3);
+	check("read two days on, with a day missed, it is 0 — without any new result", S.runNow(d.g.dayStreak, d.g.lastDay, day(5)) === 0 && d.g.bestDays === 3);
+	d = S.apply(d, "g", { kind: "duel", ranking: [["me"], ["bot_1"]] }, "me", isBot, day(6));
+	check("the next result after a gap starts again at 1, best kept", d.g.dayStreak === 1 && d.g.bestDays === 3);
+	check("a local-day boundary, not 24 hours: 23:30 then 00:30 are two days", S.apply(S.apply({}, "g", { kind: "local", ranking: [["me"]] }, "me", isBot, day(1, 23)), "g", { kind: "local", ranking: [["me"]] }, "me", isBot, day(2, 0)).g.dayStreak === 2);
+
+	// live storage: the getters and the platform-wide streak
+	const realNow = Date.now;
+	let clock = day(10);
+	Date.now = () => clock;
+	try {
+		S.record("daygame", { kind: "coop", ranking: [["me"]], solved: true }, { me: "me", key: "dg|1" });
+		clock = day(11);
+		S.record("other-daygame", { kind: "duel", ranking: [["me"], ["bot_1"]] }, { me: "me", key: "dg|2", isBot });
+		check("the platform-wide streak counts a day with any game", S.daily(clock).cur === 2 && S.daily(clock).best === 2, JSON.stringify(S.daily(clock)));
+		check("…each game's own streak counts only its days", S.dayStreak("daygame", clock) === 1 && S.dayStreak("other-daygame", clock) === 1);
+		check("…and decays on read: still 2 the day after, 0 two days after (nothing written)", S.daily(day(12)).cur === 2 && S.daily(day(13)).cur === 0 && S.daily(day(13)).best === 2 && S.dayStreak("daygame", day(13)) === 0);
+		check("…the record is in neon.daily", JSON.parse(store.get("neon.daily")).cur === 2);
+
+		// leaving a live match
+		const rec = () => S.read().leaver ?? {};
+		clock = day(20);
+		S.matchLive({ gameId: "leaver", run: "R1", match: 0, solo: false, kind: "duel", me: "me" });
+		check("a live match leaves a marker", S.pending()?.gameId === "leaver" && S.pending().run === "R1" && S.pending().solo === false);
+		check("a reload resuming the same run is not an abandon", (S.matchLive({ gameId: "leaver", run: "R1", match: 0, solo: false, kind: "duel", me: "me" }), (rec().played ?? 0) === 0 && !!S.pending()));
+		check("a result for that run clears it", (S.record("leaver", { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: "R1|0|x", isBot, run: "R1" }), S.pending() === null && rec().won === 1 && rec().streak === 1));
+		check("…so leaving after the result is nothing", S.abandonLive() === null && rec().played === 1);
+		S.matchLive({ gameId: "leaver", run: "R1", match: 1, solo: false, kind: "duel", me: "me" });
+		check("leaving a live competitive match is a loss that ends the win streak (best kept)", S.abandonLive() === "lost" && rec().lost === 1 && rec().abandoned === 1 && rec().played === 2 && rec().streak === 0 && rec().best === 1 && rec().won === 1 && S.pending() === null, JSON.stringify(rec()));
+		check("…twice is once", S.abandonLive() === null && rec().abandoned === 1);
+		S.matchLive({ gameId: "leaver", run: "R1", match: 1, solo: false, kind: "duel", me: "me" });
+		check("…even if the same match is marked live again afterwards (seen key)", S.abandonLive() === null && rec().abandoned === 1 && S.pending() === null);
+		S.matchLive({ gameId: "puz", run: "R2", match: 0, solo: true, kind: "coop", me: "me" });
+		S.record("puz", { kind: "coop", ranking: [["me"]], solved: true, match: 0 }, { me: "me", key: "R2|0|x", run: "R2" });
+		S.matchLive({ gameId: "puz", run: "R2", match: 1, solo: true, kind: "coop", me: "me" });
+		check("leaving a live solo match is a fail that ends the solved-in-a-row, never a win or a solve", S.abandonLive() === "failed" && S.read().puz.failed === 1 && S.read().puz.solved === 1 && S.read().puz.solveStreak === 0 && S.read().puz.bestSolve === 1 && S.read().puz.won === 0 && S.read().puz.abandoned === 1, JSON.stringify(S.read().puz));
+		S.matchLive({ gameId: "leaver", run: "R3", match: 0, solo: false, kind: "duel", me: "me" });
+		S.matchLive({ gameId: "puz", run: "R4", match: 0, solo: true, kind: "coop", me: "me" });
+		check("another game starting finds the old marker unresolved: counted as left", S.read().leaver.abandoned === 2 && S.pending().gameId === "puz");
+		S.matchLive({ gameId: "puz", run: "R5", match: 0, solo: true, kind: "coop", me: "me" });
+		check("…and so does the same game in a new run", S.read().puz.abandoned === 2 && S.pending().run === "R5");
+		check("a marker renewed a minute ago is not swept; ten minutes silent is", S.sweepPending(clock + 60_000) === null && S.pending() !== null && S.sweepPending(clock + 11 * 60_000) === "failed" && S.pending() === null && S.read().puz.abandoned === 3);
+		S.matchLive({ gameId: "puz", run: "R6", match: 0, solo: true, kind: "coop", me: "me" });
+		S.forgetLive();
+		check("a match ended by someone else is forgotten, not counted", S.pending() === null && S.read().puz.abandoned === 3);
+		const before = JSON.stringify(S.read().puz);
+		S.matchLive({ gameId: "puz", run: "R7", match: 0, solo: true, kind: "local", me: "me" });
+		check("a one-phone game has no match to leave", S.pending() === null && JSON.stringify(S.read().puz) === before);
+	} finally {
+		Date.now = realNow;
+	}
+
+	// merging an account's copy
+	localStorage.setItem("neon.stats", JSON.stringify({ mg: { ...{ played: 5, won: 1, solved: 2, failed: 1, solveStreak: 2, bestSolve: 2, abandoned: 1, dayStreak: 1, bestDays: 3, lastDay: 100, last: 1000, streak: 1, best: 1 } } }));
+	S.mergeIn("mg", { played: 4, won: 3, solved: 5, failed: 0, solveStreak: 5, bestSolve: 5, abandoned: 0, dayStreak: 4, bestDays: 4, lastDay: 101, last: 2000, streak: 3, best: 3 });
+	let m = S.read().mg;
+	check("mergeIn: counts and bests the larger", m.played === 5 && m.won === 3 && m.solved === 5 && m.failed === 1 && m.bestSolve === 5 && m.abandoned === 1 && m.bestDays === 4 && m.best === 3, JSON.stringify(m));
+	check("…current streaks from the side played later", m.solveStreak === 5 && m.streak === 3 && m.dayStreak === 4 && m.lastDay === 101);
+	S.mergeIn("mg", { played: 1, solveStreak: 0, streak: 0, dayStreak: 9, lastDay: 50, last: 10 });
+	m = S.read().mg;
+	check("…and not from an older side", m.solveStreak === 5 && m.streak === 3 && m.dayStreak === 4);
+}
 
 console.log("\nstats: favourites and recently played");
 check("a star toggles on", S.toggleFav("connect4") === true && S.isFav("connect4"));
