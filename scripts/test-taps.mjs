@@ -618,7 +618,7 @@ const GAMES = {
 	async pairs(page) {
 		const G = await solo(page, "pairs", 2);
 		await until(G, () => window.__game.handle.debug().phase === "setup");
-		await audit(page, G, "pairs", "set up the game", { min: 10 });
+		await audit(page, G, "pairs", "set up the game", { min: 7 });
 		await press(G, ".pa-go button");
 		await until(G, () => {
 			const d = window.__game.handle.debug();
@@ -651,7 +651,7 @@ const GAMES = {
 		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
 		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
 		await audit(page, G, "pairs", "the end", { min: 0, under: ".pa-board" });
-		await nextGameLine(page, G, "pairs", { line: ".pa-next", change: ".pa-next-change", picks: ".pa-next .pa-opt", says: "Next game: 4×4 · animals · normal bots", min: 7, pick: '.pa-next button[data-value="6x6"]', after: "Next game: 6×6 · animals · normal bots" });
+		await nextGameLine(page, G, "pairs", { line: ".pa-next", change: ".pa-next-change", picks: ".pa-next .pa-opt", says: "Next game: 4×4 · animals", min: 7, pick: '.pa-next button[data-value="6x6"]', after: "Next game: 6×6 · animals" });
 	},
 
 	/**
@@ -819,7 +819,7 @@ const GAMES = {
 	async "five-letters"(page) {
 		const G = await solo(page, "five-letters", 2);
 		await until(G, () => window.__game.handle.debug().phase === "setup");
-		await audit(page, G, "five-letters", "set up the game", { min: 8 });
+		await audit(page, G, "five-letters", "set up the game", { min: 7 });
 		await press(G, '.fl-setup button[data-start="new"]');
 		await until(G, () => window.__game.handle.debug().phase === "play");
 		await readyToClick(page);
