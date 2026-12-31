@@ -216,6 +216,64 @@ A result may also say how long the
 match took in `ms`; a managed game's comes from the host's clock without
 asking.
 
+### The end card's extras
+
+Retention items on a managed game's end card (lib/sdk-managed.js `retain`,
+`shareResult`; lib/history.js, lib/retention.js). All of it is this device's
+own memory, nothing is sent anywhere, and nothing ranks you against other
+people (casual, not competitive).
+
+- **SHARE.** `navigator.share` when the browser has it, else the text is
+  copied with a "Copied" toast. The text is spoiler-free: the game's title,
+  how it went ("Solved in 1:23", "Won", "Lost"), a streak line ("🔥 4 in a
+  row", else "📅 3 days in a row" when there is one), the game's own
+  optional `share` block (result field `share: string`, sdk-v2.md), and the
+  link `<arcade>?game=<id>`. No tracking parameters. `share` and the title are
+  cleaned by an **allowlist** (`cleanShare`, `cleanTitle`): letters, numbers,
+  punctuation, symbols, emoji (a joiner or selector only inside an emoji
+  sequence) and plain spaces stay; every control, format (zero-width, bidi,
+  soft hyphen, tag, separator) and private-use character goes, and so does any
+  word that looks like a link or an address (something, then `.` `:` `/` or
+  `@`, then something), unless it is only a number, time or score (3:21, 4/6,
+  12.5). At most 8 lines and 400 characters.
+- **Against your history.** After a solo or puzzle result (solved, failed or
+  played, not a one-phone game), up to two lines from the last 50 results in
+  the game and its options (`neon.history`, keyed by the game plus a short stable hash of its
+  non-bot options, so a 5x5 time is never set beside a 9x9; the bots' level is
+  not one; `{ game: [[ms, solved 1/0/null, score]…] }`):
+  "Your best time", "Faster than your last 10", "3rd best of 41" (times
+  compare among solves only; a failed attempt's score is no score to beat), "Your best score". A first result says nothing.
+  The guess histogram is the game's to show, later.
+- **Closest achievement.** The one unearned achievement of the game that is
+  at least half done: "2 more to go for Sharp Eye", "1 more in a row for Hat
+  Trick". From the game's declared rules and its records state; nothing when
+  none is close. (The platform's cross-game achievements are not offered.)
+- **Rival bots.** Bots-only tables only, never with people (a person on the
+  host's phone counts as a person). In a game with `"botLevels": true` the
+  host names the bot seats from the level at the start of every match (and so
+  again after CHANGE PLAYERS or a level offer taken): `room.renameBot`, so the
+  roster, the board and the end card say the same name. Easy PIP, DOT, BEAN,
+  MOSS; Medium NOVA, VEGA, ECHO, JUNO; Hard REX, TITAN, BLAZE, ORION (a fifth
+  is "PIP 2"). A game without `botLevels` keeps the party's bot names
+  (lib/net.js `BOT_NAMES`). The record against each bot, by its name, is kept
+  per game in `neon.rivals` (`{ game: { NAME: [you, them] } }`, wins and
+  losses; a draw or a shared slot counts for neither). After a competitive
+  match the card shows the bot at the table you have played most: "Nova leads
+  7–5", "You lead Rex 3–1".
+- **Try another level.** In a bots-only match of a game with `"botLevels":
+  true`: after 3 wins in a row at Easy or Medium the card offers the next
+  level up ("TRY HARD?", from Easy "TRY MEDIUM?"); after 3 losses in a row at
+  Medium or Hard, one step down ("TRY EASY?"). Streaks are kept per game in
+  `neon.adapt`; a draw, a competitive result against people, a match left
+  (seen as the record's `abandoned` going up, at the next result) or a level
+  changed on the pre-game page ends it, and an offer is made once for a streak. Tapping sets `botLevel` in
+  `neon.options` (as the pre-game page would) and starts the rematch at once
+  at that level: the one rematch that follows a choice. Only the host sees
+  it (a bots-only table has no one else).
+
+Unmanaged games draw their own end screen (the platform has no card for
+them), so none of this appears there.
+
 ## Achievements and records
 
 *Built 2026-11-24 (branch `records`). Lokesh, 2026-11-21: "a personal record

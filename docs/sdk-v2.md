@@ -131,7 +131,7 @@ arcade.managed({
   view({ seat }) { return … },                // what this seat may see; seat null = a spectator
   turn() { return [ids…] },                   // whose move it is: drives bots and the turn-wait banner
   bot({ seat }) { return action },            // a bot's move (null: none)
-  result() { return null | { kind, ranking, scores?, solved?, title?, details?, names?, facts?, seatFacts? } },   // platform.md "Results"; title, details, names: the end card's (below); facts, seatFacts: what achievements read (platform.md "Achievements and records")
+  result() { return null | { kind, ranking, scores?, solved?, title?, details?, share?, names?, facts?, seatFacts? } },   // platform.md "Results"; title, details, names: the end card's (below); facts, seatFacts: what achievements read (platform.md "Achievements and records")
   snapshot() { return state },                // for the heir
   restore({ snapshot }) { … },
   skip({ seat }) { … return true },           // optional: the host chose SKIP TURN
@@ -372,6 +372,14 @@ How it runs:
     (label ≤ 32 characters, value ≤ 40; anything else is dropped), drawn
     as a small table. Connect 4 gives moves played and the winning line;
     Neon Survival the time survived and each player's gems and time.
+  - **Your own share block:** an optional `share`, a string, the game's
+    spoiler-free picture of the result for the card's SHARE button (Guess
+    the Word's coloured squares, never the word). It goes inside the shared
+    text, between the streak line and the link, after the platform cleans it by
+    an allowlist (letters, numbers, punctuation, symbols, emoji; links and
+    addresses removed; at most 8 lines and 400 characters).
+    Without one, SHARE sends the title, the result, the time and the streak.
+    docs/platform.md "The end card's extras".
   - **Names for bot seats:** an optional `names`, `{ id: name }`, renames
     bot seats on the card (≤ 24 characters; a real member's name is never
     replaced). For people sharing the host's phone, which the platform

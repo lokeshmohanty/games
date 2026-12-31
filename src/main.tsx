@@ -22,6 +22,8 @@ import "../lib/stats.js";
 import "../lib/account.js";
 import "../lib/solo-boards.js";
 import "../lib/records.js";
+import "../lib/history.js";
+import "../lib/retention.js";
 import "../lib/account-ui.js";
 import "../lib/push.js";
 import "../lib/markdown.js";
