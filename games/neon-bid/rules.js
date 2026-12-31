@@ -45,11 +45,15 @@
 	//   reveal  "all" (every bid shown after each lot) | "winner" (only the winner's)
 	const CREDITS = [100, 60, 150];
 	/** The game's rules from the options, anything unknown its default. */
+	const BOT_LEVELS = ["easy", "medium", "hard"];
+	const levelOf = (v) => (BOT_LEVELS.includes(v) ? v : "medium");
 	const rulesOf = (o = {}) => ({
 		price: o?.price === "first" ? "first" : "second",
 		credits: CREDITS.includes(Number(o?.credits)) ? Number(o.credits) : START_CREDITS,
 		tie: o?.tie === "earlier" ? "earlier" : "none",
 		reveal: o?.reveal === "winner" ? "winner" : "all",
+		// The bots' level (game.json "botLevels"): kept with the rules, so it travels with the game state.
+		botLevel: levelOf(o?.botLevel),
 	});
 	/**
 	 * Why the setup's START must wait, or null: two seats at least (the
@@ -245,6 +249,15 @@
 	// Unspent credits score nothing but a tiebreak, so the scale is aggressive.
 
 	const DENY = 0.5;
+	// The bots' level (2026-12-31). noise: [lowest, spread] of the factor on
+	// the valuation; deny: how much of the leader's gain it denies them (hard:
+	// only while the leader can still pay); over: the chance, and the extra
+	// factor [least, spread], of overbidding a lot out of keenness (easy).
+	const BOT_TUNING = {
+		easy: { noise: [0.5, 1.0], deny: 0, over: [0.22, 1.25, 0.6] },
+		medium: { noise: [0.85, 0.3], deny: DENY, over: null },
+		hard: { noise: [0.95, 0.1], deny: DENY, over: null },
+	};
 
 	function gemValue(hand, colour, hot = null) {
 		let v = marginal(hand, colour, hot);
@@ -264,7 +277,12 @@
 		const others = game.players.filter((p) => p.id !== botId);
 		const hot = game.hot ?? null;
 		const leader = [...others].sort((a, b) => score(b.hand, hot) - score(a.hand, hot) || b.credits - a.credits)[0];
-		const deny = leader && score(leader.hand, hot) >= score(me.hand, hot) ? marginal(leader.hand, colour, hot) * DENY : 0;
+		const T = BOT_TUNING[levelOf(game.rules?.botLevel)];
+		const hard = levelOf(game.rules?.botLevel) === "hard";
+		// Hard reads the others' balances: a leader who cannot pay the reserve
+		// is no threat to deny, and what they can bid caps what is worth bidding.
+		const reach = Math.max(0, ...others.map((p) => p.credits));
+		const deny = leader && score(leader.hand, hot) >= score(me.hand, hot) && (!hard || leader.credits > RESERVE) ? marginal(leader.hand, colour, hot) * T.deny : 0;
 		const value = gemValue(me.hand, colour, hot) + deny;
 		if (value <= 0) return 0;
 
@@ -272,7 +290,7 @@
 		const bidders = Math.max(1, game.players.filter((p) => p.credits > 0).length);
 		const lotsToWin = Math.max(1, rest.length / bidders);
 		const perLot = me.credits / lotsToWin;
-		const noise = 0.85 + 0.3 * rng();
+		const noise = T.noise[0] + T.noise[1] * rng();
 		// Paying your own bid (first price), bidding your value overpays:
 		// shade it, more with fewer rivals to beat (n-1)/n, at least a half.
 		const shade = game.rules?.price === "first" ? Math.max(0.5, (bidders - 1) / bidders) : 1;
@@ -282,12 +300,22 @@
 		// seats that was most lots in every game, 2026-11-14). A ceiling a random
 		// step below the balance puts them on different numbers.
 		const ceiling = Math.floor(me.credits * (0.7 + 0.3 * rng()));
-		return Math.max(0, Math.min(ceiling, Math.round((value / mean) * perLot * noise * shade)));
+		let bid = (value / mean) * perLot * noise * shade;
+		if (T.over && rng() < T.over[0]) bid *= T.over[1] + T.over[2] * rng(); // keen: pays over the odds
+		bid = Math.round(bid);
+		if (hard) {
+			// Nobody else can bid more than `reach`: past it is credits for nothing
+			// (and, paying your own bid, credits thrown away). With every rival
+			// broke, the reserve takes the gem.
+			if (reach <= 0) bid = Math.max(bid, RESERVE);
+			else bid = Math.min(bid, reach + 1);
+		}
+		return Math.max(0, Math.min(ceiling, bid));
 	}
 
 	globalThis.neonBidRules = {
 		COLOURS, PER_COLOUR, LOTS, START_CREDITS, CREDITS, rulesOf, RESERVE, SET_POINTS, RAINBOW, HOT_BONUS, startProblem,
 		shuffledOrder, pool, drawColour, drawLot, emptyHand, score, marginal, worth, validBid, resolveLot,
-		newGame, applyLot, standings, auditBid, gemValue, botBid,
+		newGame, applyLot, standings, auditBid, gemValue, botBid, levelOf,
 	};
 })();

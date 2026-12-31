@@ -55,13 +55,15 @@ console.log("\nthe platform's options");
 	const c4 = manifest("../games/connect4/game.json");
 	check("every game's manifest with options passes the check", ["../games/connect4/game.json", "../games/neon-bid/game.json", "../games/neon-fission/game.json", "../games/neon-survival-mp/game.json", "../sdk/v2/examples/tic-tac-toe-js/game.json"].every((p) => !validateManifest(manifest(p)).length), ["../games/connect4/game.json"].map((p) => validateManifest(manifest(p))));
 	const filled = NA.fillOptions(c4, null);
-	check("nothing picked: every option its default, the turn timer off", JSON.stringify(filled) === JSON.stringify({ board: "7x6", connect: 4, turnTimer: 0 }), filled);
+	check("nothing picked: every option its default, the turn timer off", JSON.stringify(filled) === JSON.stringify({ board: "7x6", connect: 4, turnTimer: 0, botLevel: "medium" }), filled);
 	check("a pick that is a choice stands", NA.fillOptions(c4, { board: "9x7", connect: 5, turnTimer: 30 }).connect === 5);
 	check("five in a row is only offered on the bigger boards (`when`): on 7x6 it is four", NA.fillOptions(c4, { board: "7x6", connect: 5 }).connect === 4);
 	check("…and is not shown there", !NA.optionShown(c4.options[1], { board: "7x6" }) && NA.optionShown(c4.options[1], { board: "8x7" }));
 	check("a value that is no choice is the default", NA.fillOptions(c4, { board: "10x10", turnTimer: 7 }).board === "7x6" && NA.fillOptions(c4, { turnTimer: 7 }).turnTimer === 0);
-	check("the turn timer is the platform's, for a game that says turnTimer", NA.gameOptions(c4).at(-1).id === "turnTimer" && !NA.gameOptions(manifest("../games/neon-survival-mp/game.json")).some((o) => o.id === "turnTimer"));
+	check("the turn timer is the platform's, for a game that says turnTimer", NA.gameOptions(c4).some((o) => o.id === "turnTimer") && NA.gameOptions(c4).at(-1).id === "botLevel" && !NA.gameOptions(manifest("../games/neon-survival-mp/game.json")).some((o) => o.id === "turnTimer"));
 	const bad = (o) => validateManifest({ ...c4, options: o });
+	check("a pick of the bot level stands; unknown or missing is medium", NA.fillOptions(c4, { botLevel: "hard" }).botLevel === "hard" && NA.fillOptions(c4, { botLevel: "brutal" }).botLevel === "medium" && NA.fillOptions(c4, null).botLevel === "medium");
+	check("botLevels must be a boolean, and is refused where there are no bots", validateManifest({ ...manifest("../games/connect4/game.json"), botLevels: "yes" }).length > 0 && validateManifest({ ...manifest("../games/connect4/game.json"), bots: false, botLevels: true }).length > 0 && validateManifest(manifest("../games/connect4/game.json")).length === 0);
 	check("the manifest check refuses a bad option", bad([{ id: "x", label: "X", choices: [{ value: 1, label: "ONE" }] }]).length > 0 && bad([{ id: "turnTimer", label: "T", choices: [{ value: 1, label: "A" }, { value: 2, label: "B" }] }]).length > 0 && bad([{ id: "a", label: "A", choices: [{ value: 1, label: "A" }, { value: 2, label: "B" }], default: 3 }]).length > 0);
 	check("…and turnTimer on a ticking game", validateManifest({ ...manifest("../games/neon-survival-mp/game.json"), turnTimer: true }).length > 0);
 }

@@ -78,10 +78,10 @@ serve-lan: install
 # community games, so it runs after them, not in test-static.
 
 # Every suite, in the order they get slower.
-test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device
+test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-bot-level test-endcard test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device test-boards-ui
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
-test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
+test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-home test-retention test-records test-boards test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
 
 # CI runs the slow suites in parallel shards (.github/workflows/test.yml),
 # grouped by time so they take about as long as each other: these are the
@@ -99,8 +99,8 @@ test-shard n:
     @[ "${NEON_BUILT:-}" = 1 ] || {{just}} pyodide community check-games build
     {{just}} _shard-{{n}}
 
-_shard-1: test-bots
-_shard-2: test-room test-party test-scan test-theme test-same-device test-external
+_shard-1: test-bots test-bot-level test-endcard
+_shard-2: test-room test-party test-scan test-theme test-same-device test-external test-boards-ui
 _shard-3: test-pwa test-devkit test-managed test-portal test-protocol test-webapp test-rules-screen test-conformance
 _shard-4: test-wrangler
 _shard-5: test-taps test-inputs
@@ -195,6 +195,8 @@ test-rules:
     node scripts/test-neon-bid.mjs
     node scripts/test-undercover.mjs
     node scripts/test-neon-fission.mjs
+    node scripts/test-connect4.mjs
+    node scripts/test-neon-survival.mjs
     node scripts/test-who-starts.mjs
     node scripts/test-options.mjs
     node scripts/test-randomness.mjs
@@ -227,6 +229,14 @@ test-conformance *lanes: (_not-recipes "test-conformance" lanes) pyodide
 # Every game playable by one person, and the mobile layouts at 390x844.
 test-bots:
     node scripts/test-bots.mjs
+
+# The bots' Easy / Medium / Hard on the pre-game page, at 390x844, remembered across a reload.
+test-bot-level:
+    node scripts/test-bot-level.mjs
+
+# The end card's memory: rival, nearest achievement, SHARE, the level offer (phone, 390x844).
+test-endcard:
+    node scripts/test-endcard.mjs
 
 # People beside you on your phone (PERSON seats): every game that takes them, both people playing, Neon Bid's pass cover.
 test-same-device:
@@ -351,9 +361,24 @@ validate-game *args: (_not-recipes "validate-game" args "paths")
 test-stats:
     node scripts/test-stats.mjs
 
+# lib/history.js and lib/retention.js: history lines, rivals, the level offer, share text.
+test-retention:
+    node scripts/test-retention.mjs
+
+test-home:
+    node scripts/test-home.mjs
+
 # Achievements and records with no browser: every condition operator, malformed declarations refused, unlocking, records, merging, sync.
 test-records:
     node scripts/test-records.mjs
+
+# The public solo boards with no browser and no wrangler: the Worker's rules (worker/api/boards.js) through the router over a real SQLite with the migrations, and the submit queue (lib/solo-boards.js).
+test-boards:
+    node scripts/test-boards.mjs
+
+# Leaderboards' Daily tab (the public solo boards) at 390x844 against a stand-in server: overflow, tap targets, your own row past the top 20, a result queued offline. No wrangler.
+test-boards-ui:
+    node scripts/test-boards-ui.mjs
 
 # The account API (worker/api/) under wrangler dev with a throwaway local D1,
 # against a fake GitHub and Google. Not part of `test`: it needs wrangler
@@ -393,6 +418,7 @@ test-theme:
 # add-your-game guide (CONTRIBUTING.md rendered), at 390x844.
 test-portal:
     node scripts/test-portal.mjs
+    node scripts/test-home-screen.mjs
 
 # External Games: their cards on All Games and the framed player at 390x844 and 844x390 (the sites stubbed, never loaded).
 test-external:

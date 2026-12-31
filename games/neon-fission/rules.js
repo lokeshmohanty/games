@@ -312,8 +312,20 @@
 		return true;
 	}
 
-	/** The cell the seat on turn should play. `rng`: a () => [0, 1) for tie noise. */
-	function botMove(g, rng = Math.random) {
+	// The bots' level (game.json "botLevels", 2026-12-31). noise: the random
+	// spread added to every cell's one-ply score; top: how many of the best
+	// get the next player's strongest reply checked (0: none, a one-ply bot);
+	// ms: the time the reply check may take before it keeps the one-ply choice.
+	const LEVELS = {
+		easy: { noise: 6, top: 0, ms: 0 },
+		medium: { noise: 0.5, top: 8, ms: 25 },
+		hard: { noise: 0.15, top: 20, ms: 30 },
+	};
+	const levelOf = (v) => (Object.hasOwn(LEVELS, v) ? v : "medium");
+
+	/** The cell the seat on turn should play. `rng`: a () => [0, 1) for tie noise. `level`: "easy" | "medium" | "hard" (anything else is medium). */
+	function botMove(g, rng = Math.random, level = "medium") {
+		const L = LEVELS[levelOf(level)];
 		const me = g.turn;
 		const sh = shapeOf(g);
 		const own0 = Int8Array.from(g.owner);
@@ -329,7 +341,7 @@
 			cnt.set(cnt0);
 			react(own, cnt, sh, i, me);
 			if (wins(g, own, me)) return i; // finish it
-			scored.push({ i, v: judge(own, cnt, sh, me, early) + rng() * 0.5 });
+			scored.push({ i, v: judge(own, cnt, sh, me, early) + rng() * L.noise });
 		}
 		scored.sort((a, b) => b.v - a.v);
 		// The best few, against the next player's strongest reply.
@@ -337,9 +349,10 @@
 		const cnt2 = new Uint8Array(sh.n);
 		const started = Date.now();
 		let best = scored[0];
+		if (!L.top) return best?.i ?? legalCells(g)[0];
 		let bestV = -Infinity;
-		for (const cand of scored.slice(0, 8)) {
-			if (Date.now() - started > 25) break; // a slow phone keeps the one-ply choice
+		for (const cand of scored.slice(0, L.top)) {
+			if (Date.now() - started > L.ms) break; // a slow phone keeps the one-ply choice
 			own.set(own0);
 			cnt.set(cnt0);
 			react(own, cnt, sh, cand.i, me);
@@ -388,6 +401,6 @@
 
 	globalThis.neonFissionRules = {
 		dims, MAX_WAVES, shape, shapeOf, capacity, voidsFor, isVoid, newGame, inGame, alive, legal, legalCells, holdings,
-		react, nextSeat, play, skip, leave, standings, botMove, PACE, pace,
+		react, nextSeat, play, skip, leave, standings, botMove, levelOf, PACE, pace,
 	};
 })();

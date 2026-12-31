@@ -768,9 +768,9 @@ type Init struct {
 	// (treat both as on).
 	Settings *Settings `json:"settings,omitempty"`
 	// The host's choices for the manifest's `options` (and the platform's, such as
-	// `turnTimer`), every one filled with a value; a managed game gets the same in
-	// `init`'s `opts`. An older shell sends none (use the defaults). May carry
-	// ArrayBuffers (see Json).
+	// `turnTimer` and `botLevel`: easy, medium or hard), every one filled with a
+	// value; a managed game gets the same in `init`'s `opts`. An older shell sends
+	// none (use the defaults). May carry ArrayBuffers (see Json).
 	Options map[string]json.RawMessage `json:"options,omitempty"`
 }
 

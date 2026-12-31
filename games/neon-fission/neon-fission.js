@@ -69,6 +69,7 @@ function newBoard(n, opts, seed) {
 const fission = {
 	init({ seats, seed, match, first, opts: platform }) {
 		boardOpt = ["small", "large"].includes(platform?.board) ? platform.board : "auto";
+		const level = R.levelOf(platform?.botLevel); // in the state: a reload keeps it
 		const prev = s;
 		const humans = seats.filter((p) => !p.bot);
 		// The one person seated plays the seats of the people beside them
@@ -97,6 +98,7 @@ const fission = {
 			last: null,
 			rng: seed | 0,
 			board: boardOpt,
+			level,
 		};
 		// Who plays first: the platform's `first`, the next seat on each
 		// rematch (docs/sdk-v2.md "Who starts"); seat 0 from an older shell.
@@ -163,7 +165,7 @@ const fission = {
 	},
 	bot({ seat }) {
 		if (s.g.winner !== null || s.phase === "setup" || s.ids[s.g.turn] !== seat || s.kinds[s.g.turn] !== "bot") return null;
-		return { cell: R.botMove(s.g, draw01) };
+		return { cell: R.botMove(s.g, draw01, s.level) };
 	},
 	result() {
 		const g = s.g;

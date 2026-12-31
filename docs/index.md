@@ -1701,7 +1701,8 @@ sees it:
   sheet over the game. Each member's record says `rulesOpen` while they
   read, which Neon Bid's first lot waits for (docs/neon-bid.md).
 - **Options and the turn timer** (2026-12-10): a game's manifest
-  `options`, and the platform's turn timer for a game with
+  `options`, the platform's bot level (Easy / Medium / Hard, `"botLevels":
+  true`, 2026-12-31) and the turn timer for a game with
   `"turnTimer": true`, are rows of choices on the page (`optionsBlock`),
   under START: the host's to change (remembered per game, `neon.options`),
   disabled on every guest's copy. START puts them on the host's record

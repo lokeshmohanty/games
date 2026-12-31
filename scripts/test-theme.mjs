@@ -281,7 +281,9 @@ try {
 	await ta.evaluate(() => {
 		for (const h of [false, true, false, true]) NeonArcade.settings.set({ haptics: h });
 	});
-	await tb.waitForFunction(() => NeonArcade.settings.get().haptics === true && JSON.parse(localStorage.getItem("neon.settings")).haptics === true);
+	// Storage reaches another tab's process a moment after the write, so the
+	// key may still read null here: wait for it, don't read through it.
+	await tb.waitForFunction(() => NeonArcade.settings.get().haptics === true && JSON.parse(localStorage.getItem("neon.settings") ?? "{}").haptics === true);
 	// A mark of b's own after the changes: once a hears it, it has heard
 	// everything b wrote before it (one origin's events arrive in order).
 	await tb.evaluate(() => localStorage.setItem("neon.test-mark", "1"));

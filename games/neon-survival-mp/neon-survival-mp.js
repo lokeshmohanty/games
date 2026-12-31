@@ -36,6 +36,18 @@ const FRAME_MS = 1000 / 60;
 const BOT_SPEED = 4;
 const BOT_DANGER = 110; // px — how far ahead a bot notices an enemy
 const BOT_GREED = 0.55; // pull toward a gem, relative to fleeing
+// The bots' level (game.json "botLevels", 2026-12-31; `opts.botLevel`, one
+// for every bot, "medium" when missing or unknown): how far ahead it notices
+// an enemy, its speed cap (px a frame), and how many ticks (33 ms) it keeps
+// a heading before it looks again, its reaction time. Medium is the bot as
+// it always was. Measured (scripts/test-neon-survival.mjs, three bots, mean
+// time survived): easy ~35 s, medium ~55 s, hard ~80 s.
+const BOT_LEVELS = {
+	easy: { danger: 70, speed: 3, react: 6 },
+	medium: { danger: BOT_DANGER, speed: BOT_SPEED, react: 1 },
+	hard: { danger: 110, speed: 5.5, react: 1 }, // a wider radius flees too much and starves: the speed is what helps
+};
+const levelOf = (v) => (Object.hasOwn(BOT_LEVELS, v) ? v : "medium");
 
 // Wave events (Lokesh, 2026-11-24): every 20 s of a run, one of four, never
 // the same twice running, with a banner on every phone for its first 3 s.
@@ -166,7 +178,7 @@ function startEvent() {
  * will pick the average of the two escapes and die, exactly as a flustered
  * person does.
  */
-function steerBot(ship, ahead) {
+function steerBot(ship, ahead, L = BOT_LEVELS.medium) {
 	const { w: W, h: H } = s;
 	let dx = 0;
 	let dy = 0;
@@ -175,10 +187,10 @@ function steerBot(ship, ahead) {
 		const ex = ship.x - (e.x + e.vx * ahead);
 		const ey = ship.y - (e.y + e.vy * ahead);
 		const d = Math.hypot(ex, ey);
-		if (d > BOT_DANGER || d === 0) continue;
+		if (d > L.danger || d === 0) continue;
 		// Inverse-square: the nearest threat dominates, so a bot commits to one
 		// escape instead of dithering between several distant ones.
-		const w = (BOT_DANGER / d) ** 2;
+		const w = (L.danger / d) ** 2;
 		dx += (ex / d) * w;
 		dy += (ey / d) * w;
 	}
@@ -209,8 +221,8 @@ function steerBot(ship, ahead) {
 
 	const len = Math.hypot(dx, dy);
 	if (len > 0.001) {
-		ship.x += (dx / len) * BOT_SPEED;
-		ship.y += (dy / len) * BOT_SPEED;
+		ship.x += (dx / len) * L.speed;
+		ship.y += (dy / len) * L.speed;
 	}
 	ship.x = clamp(ship.x, PLAYER_SIZE, W - PLAYER_SIZE);
 	ship.y = clamp(ship.y, PLAYER_SIZE, H - PLAYER_SIZE);
@@ -318,7 +330,7 @@ arcade.managed({
 	init({ seats, match, seed, opts }) {
 		const { w, h } = box();
 		const rng = (Math.abs(Math.floor(Number(seed) || 0)) ^ 0x5e1f) >>> 0;
-		s = { match, lives: Number(opts?.lives) === 3 ? 3 : 1, fast: opts?.pace === "fast", w, h, frames: 2, ships: {}, enemies: [], gems: [], nextGem: 0, score: 0, ms: 0, lastSpawn: -1e9, spawnRate: SPAWN_INTERVAL_INIT, gone: {}, names: {}, rng, event: null, nextEvent: EVENT_EVERY };
+		s = { match, level: levelOf(opts?.botLevel), lives: Number(opts?.lives) === 3 ? 3 : 1, fast: opts?.pace === "fast", w, h, frames: 2, ships: {}, enemies: [], gems: [], nextGem: 0, score: 0, ms: 0, lastSpawn: -1e9, spawnRate: SPAWN_INTERVAL_INIT, gone: {}, names: {}, rng, event: null, nextEvent: EVENT_EVERY };
 		for (const p of seats) s.ships[p.id] = newShip(p.bot);
 		for (const p of seats) s.names[p.id] = p.name;
 		for (let i = 0; i < 2; i++) spawnGem();
@@ -370,8 +382,19 @@ arcade.managed({
 			return null;
 		}
 		if (!ship.alive) return null;
+		const L = BOT_LEVELS[levelOf(s.level)];
+		// Reaction time: between looks it keeps the last heading, whatever
+		// the swarm has done since.
+		if (ship.hold > 0 && ship.aim) {
+			ship.hold--;
+			return { x: clamp(ship.x + ship.aim.dx, 0, s.w), y: clamp(ship.y + ship.aim.dy, 0, s.h) };
+		}
 		const ghost = { x: ship.x, y: ship.y };
-		for (let f = 1; f <= s.frames; f++) steerBot(ghost, f);
+		for (let f = 1; f <= s.frames; f++) steerBot(ghost, f, L);
+		if (L.react > 1) {
+			ship.aim = { dx: ghost.x - ship.x, dy: ghost.y - ship.y };
+			ship.hold = L.react - 1;
+		}
 		return { x: ghost.x, y: ghost.y };
 	},
 	result() {

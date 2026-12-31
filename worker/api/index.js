@@ -7,13 +7,14 @@
 // public, open to every origin.
 
 import { auth, requireAccount, sessionOf, accountForToken } from "./auth.js";
+import { hide as hideEntry, read as readBoards, submit as submitBoard } from "./boards.js";
 import { listErrors, postError, sweepErrors } from "./errors.js";
 import { getFeedback, postFeedback } from "./feedback.js";
 import { HttpError, fail, json, preflight } from "./http.js";
 import { matchesOf, played, report, rivalsOf, startMatch, summary, sweep, withdrawStart } from "./match.js";
 import { deleteMe, exportMe, getFavs, getMe, getShortcuts, link, patchMe, putFavs, putShortcuts, signOut, unlink } from "./me.js";
 import { publicProfile } from "./people.js";
-import { pushKey, subscribe, unsubscribe } from "./push.js";
+import { pushKey, sendStreakReminders, setReminder, subscribe, unsubscribe } from "./push.js";
 import { getRecords, putRecords } from "./records.js";
 import { runSnapshot } from "./snapshot.js";
 import {
@@ -78,7 +79,8 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 		if (method === "GET" && a === "stats" && b === "summary") return open(await summary(env), "public, max-age=300");
 		// Gone (2026-11-25: no boards, no ratings, no server-issued runs —
 		// docs/accounts.md "No boards"): an older cached page asking gets a
-		// plain answer, not a 404 it might retry.
+		// plain answer, not a 404 it might retry. The solo boards (2026-12-31)
+		// live under /api/boards, not here.
 		if (a === "lb" || (a === "run" && b === "start")) throw new HttpError(410, "leaderboards and ranked runs are gone; see a friend's profile for your head-to-head");
 		if (method === "GET" && a === "u" && b) {
 			// Signed in (a friend may see a hidden player) or by friend code (it
@@ -87,6 +89,11 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			const viewer = request.headers.has("Authorization") ? await sessionOf(env, request) : null;
 			const p = await publicProfile(env, b, { viewer, gate });
 			return viewer ? send(p) : open(p, isFriendCode(b) ? "no-store" : "public, max-age=60");
+		}
+		// The solo boards (boards.js): anyone reads; a signed-in reader also gets their own row.
+		if (method === "GET" && a === "boards") {
+			const r = await readBoards(env, request, seg.slice(1));
+			return r.viewer ? send(r.body) : open(r.body, seg.length > 1 ? "public, max-age=30" : "public, max-age=3600");
 		}
 		if (method === "GET" && a === "feedback" && b) return open(await getFeedback(env, seg.slice(1).join("/")));
 
@@ -134,10 +141,12 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			if (method === "POST") return send(await subscribe(env, await me(), request));
 			if (method === "DELETE") return send(await unsubscribe(env, request));
 		}
+		if (a === "push" && b === "reminder" && !c && method === "PUT") return send(await setReminder(env, me, request));
 		if (a === "invites") {
 			if (!b && method === "GET") return send(await listInvites(env, await me()));
 			if (b && method === "DELETE") return send(await dismissInvite(env, await me(), b));
 		}
+		if (a === "boards" && b === "submit" && !c && method === "POST") return send(await submitBoard(env, await me(), request));
 		if (a === "match" && b === "report" && method === "POST") return send(await report(env, await me(), request));
 		if (a === "match" && b === "start" && method === "POST") return send(await startMatch(env, await me(), request, { gate }));
 		if (a === "match" && b === "start" && method === "DELETE") return send(await withdrawStart(env, await me(), request));
@@ -177,6 +186,11 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 		if (a === "groups" && b && c === "invites" && !d && method === "POST") return send(await inviteToGroup(env, await me(), b, request, { ctx }));
 		if (a === "groups" && b && c === "accept" && !d && method === "POST") return send(await acceptGroupInvite(env, await me(), b));
 		if (a === "groups" && b && c === "decline" && !d && method === "POST") return send(await declineGroupInvite(env, await me(), b));
+
+		// ------------------------------------------------ the owner
+		// Hide one entry of a solo board: a secret of the Worker's (BOARDS_ADMIN_KEY),
+		// not an account — the API has no admin accounts (docs/accounts.md "Solo boards").
+		if (a === "admin" && b === "boards" && c === "hide" && !d && method === "POST") return open(await hideEntry(env, request));
 
 		// ------------------------------------------------ tests only
 		if (a === "admin" && b === "snapshot" && method === "POST" && env.AUTH_TEST === "1" && /^127\.|^localhost$/.test(url.hostname)) {
@@ -223,6 +237,11 @@ export async function scheduledSnapshot(env) {
 		await sweepErrors(env);
 	} catch (err) {
 		console.error("error reports' sweep failed", err);
+	}
+	try {
+		console.log("streak reminders", await sendStreakReminders(env));
+	} catch (err) {
+		console.error("streak reminders failed", err);
 	}
 	try {
 		console.log("snapshot", JSON.stringify(await runSnapshot(env)));

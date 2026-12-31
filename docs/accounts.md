@@ -6,9 +6,11 @@ Signing in is optional and changes nothing about playing: every game works
 with no account, offline, from any page. An account adds favourites on every
 device, a head-to-head record against each person you play, friends online
 and party invites, groups, and feedback on games. There are no public
-leaderboards and no ratings (Lokesh, 2026-11-25: casual, not competitive —
-"No boards" below); a group has a leaderboard of its own, for its members
-only (2026-12-10, "The group's leaderboard").
+leaderboards of matches and no ratings (Lokesh, 2026-11-25: casual, not
+competitive — "No boards" below); a group has a leaderboard of its own, for
+its members only (2026-12-10, "The group's leaderboard"). The one public
+exception is the daily and all-time boards of the single-player puzzles
+(2026-12-31, "Solo boards").
 
 ## What runs where
 
@@ -29,6 +31,7 @@ only (2026-12-10, "The group's leaderboard").
 | Invites as notifications (Web Push; party invites, and group invitations since 2026-12-11): devices, encryption, VAPID; the offer card and the profile switch; the notification and its tap | the room server + D1 `push_subs`; the page; the service worker | `worker/api/push.js`, `worker/api/webpush.js`, `worker/migrations/0006_push.sql`; `lib/push.js`; `sw.js` |
 | Feedback | GitHub Discussions, posted by the arcade's GitHub App | `worker/api/feedback.js` |
 | Feedback & Suggestions (☰; "Suggest or report on GitHub ↗" in the 💬 sheet) | nothing here: a pre-filled new-issue or new-discussion page on the game's own repository, which the player posts themselves (2026-12-11). Suggestions are Discussions only where the repo has them (`lib/feedback-page.js` DISCUSSIONS: this repo, Ideas / Game feedback); web-games, card-games and locale-chess have none (checked 2026-12-11), so theirs are issues labelled enhancement. Bugs are always issues; the text is cut to keep the link under 7000 characters | `lib/feedback-page.js` |
+| Solo boards: a solo daily's result sent from the page (queued offline), the public daily and all-time boards | the page; the room server + D1 `solo_daily`, `solo_best` (0010) | `lib/solo-boards.js`, `lib/solo-boards-ui.js` (Leaderboards' Daily tab), `worker/api/boards.js`, `worker/migrations/0010_solo_boards.sql` |
 | Public hourly snapshot (play counts only) | GitHub branch `stats` | `worker/api/snapshot.js` |
 
 Game frames never see any of it: they are sandboxed (docs/platform.md), and the
@@ -42,7 +45,8 @@ token lives in the party page's localStorage only.
   `casual-not-competitive`: UX > performance >>> anti-cheat): party
   standings (lib/party.js) and head-to-head only — "No boards" below. The
   bullets on ratings, solo runs and wins against bots further down are
-  history: superseded by this one.
+  history: superseded by this one. **One exception**, for single-player
+  games only: "Solo boards" (2026-12-31).
 - **Matches are human-only and confirmed**: a match counts when two
   players who were in it, each signed in, report the same result — and
   (2026-11-16, after an audit) only for the accounts that reported it
@@ -251,7 +255,106 @@ that runs its own matches (Neon Bid) a departure is
 never recorded; the leaver gets nothing, and the others' match counts with
 them only.
 
+## Solo boards (2026-12-31)
+
+*Lokesh, 2026-12-31: public boards for single-player games. This reverses
+"No boards" for **single-player games only**; party and competitive games
+keep no global board (memory `casual-not-competitive`: UX > performance >>>
+anti-cheat — the device is trusted).*
+
+- **Which**: each solo puzzle with a daily challenge — Sudoku, Guess the
+  Word (`five-letters`), Pixel Logic, Tile Trail, Defuse
+  (`worker/api/boards.js` GAMES) — has a **daily board** (a day's, today's
+  and the six before it to browse) and an **all-time best** board. A game's
+  levels (Sudoku's level, Pixel Logic's and Defuse's size, Tile Trail's
+  layout) are boards of their own, because each is a different puzzle that
+  day; Guess the Word has one.
+- **Who reads**: anyone, signed out too (`GET`, open to every origin,
+  cacheable for 30 s when anonymous).
+- **Who is listed**: every signed-in player, automatically, under their
+  account name. Left off: a player who turned on **Settings › Keep me off
+  the public boards** (`accounts.hide_boards`, synced to the account as
+  `hideBoards`), a player whose profile is private (`hide_public`), and any
+  entry the owner hid. Opting out hides, it does not delete: turn it off and
+  the rows are back. The opt-out is applied when a board is read.
+- **Ranking**: solved first, then the score — fewer mistakes (Sudoku),
+  guesses (Guess the Word), slips (Pixel Logic), shuffles (Tile Trail),
+  hits (Defuse) — then the time (ms), then who got there first. **Only a
+  player's first attempt of the daily counts** (per player, game, level,
+  day): the earliest `at` wins, so a queue flushed out of order still keeps
+  the first. The **all-time** board holds each player's best *solved* run.
+- **What is sent** (only from a signed-in page; signed out, nothing is kept):
+  a result played alone, no bots, with `facts.dailyDate` and `facts.board`
+  (the player's own `seatFacts`: `solved`/`cleared`, `ms` and the count —
+  each game's `result()` in web-games). `lib/solo-boards.js` queues it in
+  `localStorage` (`neon.boardq`, 30 at most, for the account that played it,
+  even while the profile cannot be fetched) and `POST`s
+  `/api/boards/submit`; anything but a 400/422 keeps it (offline, 5xx, 429,
+  401, and a 404 or 403 from a Worker not deployed yet or a gateway) and it
+  goes on `online`, on the next account load and on a backoff (30 s, 2, 10,
+  30 min); a 400/422 (an impossible value) drops it. An entry older than two
+  days is dropped too: the server takes a daily only within a day of its UTC
+  date, so **an offline daily must be sent within a day**.
+- **A left daily**: a daily that was played and ended with a result that
+  says it was not solved (three mistakes, out of guesses, BOOM, stuck, or
+  `left`) is sent as unsolved, and counts as the day's first attempt
+  (Lokesh, 2026-12-31: consistent with "leaving is a fail"). A daily
+  abandoned with no result at all (the page closed or LEAVE before the
+  game ended) is **not** sent: the shell's live marker (lib/stats.js
+  `matchLive`) does not know the game is a daily or its level, and the
+  game does not announce it. Doing that needs the game to say so at the
+  start (open).
+- **Trust**: the device's word is taken. The Worker refuses only what is
+  impossible (400): an unknown game (the registry's `lokeshmohanty/<id>`
+  or the bare id; no other owner's), a count outside its range (guesses
+  1–6 when solved, Tile Trail 0–99, the rest 0–999; a count that is missing
+  — Sudoku's mistakes when the phone's report never arrived — is taken as
+  the least, 0), a level that is not the game's own (Sudoku easy, medium,
+  hard, expert; Pixel Logic 5, 10, 15; Defuse small, medium, large; Tile
+  Trail pond, lantern, hills; Guess the Word none), a solved run under
+  3 s or over a day, a `dailyDate` not within one day of the server's UTC
+  date, a solved flag that is not a boolean. A player may write 40 results
+  a 10 minutes (429; `BOARD_RATE_MAX`; a counter row per player and
+  window in `kv`, `boards:rl:…`), on top of the address limit every write
+  already has.
+- **The owner hides an entry**: `POST /api/admin/boards/hide` `{ game,
+  account, variant?, day?, hidden? }` — `day` (a date) hides that daily
+  entry, without it the all-time entry; `hidden: false` shows it again. A
+  hidden entry stays hidden when the player plays better. The API has no
+  admin accounts, so this is guarded by a **secret of the Worker's**,
+  `BOARDS_ADMIN_KEY`, sent as `Authorization: Bearer …` (compared in constant
+  time; the route is 404 while the secret is not set, 401 for anything
+  else). The player's `id` is on every row of a board (it is public already:
+  `GET /api/u/<id>`), which is how an entry is named.
+  ```sh
+  curl -X POST "$RS/api/admin/boards/hide" -H "Authorization: Bearer $BOARDS_ADMIN_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"game":"sudoku","account":"<id>","variant":"easy","day":"2026-12-31"}'
+  ```
+- **Routes** (worker/api/boards.js header): `GET /api/boards` (the games,
+  what they count, their levels); `GET /api/boards/<game>/daily?date=&variant=&limit=`;
+  `GET /api/boards/<game>/best?variant=&limit=` → `{ rows: [{ rank, id,
+  name, solved, score, ms }], total, you, listed }` (20 rows, at most 50). A
+  signed-in reader also gets `you`: their own row with its true rank
+  **even past the top rows** (and `listed: false` when they are off the
+  boards). `POST /api/boards/submit` (signed in). `GET /api/lb/…` still
+  answers **410** for old cached pages.
+- **Where**: **Leaderboards** (`./?page=leaderboards`) has two tabs, DAILY
+  and GROUPS (`tab=`); it opens on Daily unless a group is in the address or
+  remembered on the device. Daily: a game picker, DAILY | ALL-TIME, the day,
+  the level — `./?page=leaderboards&tab=daily&game=sudoku[&board=best][&date=][&variant=]`.
+  A solo daily's end card has **See today's board** (signed in).
+- **Stored** (0010): `solo_daily` (a player's first attempt per game, level,
+  day), `solo_best`, `accounts.hide_boards`; in the export (`soloBoards`),
+  deleted with the account. The rows are public (name, result) on the boards
+  unless hidden; nothing else of the account is.
+- **Tests**: `just test-boards` (the rules through the router over real
+  SQLite, and the submit queue), `just test-boards-ui` (390x844), and a
+  section of `just test-accounts` under real D1.
+
 ## No boards (2026-11-25)
+
+*Since 2026-12-31 one exception: the public boards of single-player games, "Solo boards" above. Everything below still holds for matches.*
 
 *Lokesh, 2026-11-25 (memory `casual-not-competitive`): "party standings +
 head-to-head only, no global boards".* Removed in branch `standings`:
@@ -598,7 +701,8 @@ page: `lib/push.js`; the notification: `sw.js`; migration 0006.*
 **Scope: opt-in, per device, party invites and group invitations only**
 (group invitations added 2026-12-11, Lokesh: "push group invitations to
 closed phones too"; above, "Group invitations"). No friend requests, no
-reminders, no marketing; widening it further needs asking Lokesh again. The only
+marketing, and one reminder only: the optional streak reminder (2026-12-31,
+"Streak reminders" below); widening it further needs asking Lokesh again. The only
 outside contact it adds is the browser vendors' push services (Google FCM
 for Chrome, Edge on Android, Samsung Internet, Opera and Brave; Mozilla
 autopush for Firefox; Apple for Safari, on iOS only from the Home Screen;
@@ -767,6 +871,75 @@ the Worker stops sending to rows of the old key and deletes them, and the
 page deletes its old row, unsubscribes and subscribes with the new key.
 Nothing to clean up by hand.
 
+## Streak reminders (Lokesh, 2026-12-31)
+
+*Optional, off by default, per device: Settings → "Remind me before my streak
+ends". One notification in the player's local evening, only if their
+arcade-wide day streak is alive and they have not played today. Nothing
+else. Contract: `worker/api/push.js` (`setReminder`, `sendStreakReminders`);
+page: `lib/push.js` (`remind`, `remindSync`, `reminderRow`); the
+notification: `sw.js` (`t: "streak"`); migration 0011.*
+
+It rides on the party-invite subscription above, so it needs what that needs:
+a signed-in account, the browser's permission and the server's VAPID key.
+Turning it on asks for the permission if notifications are not on yet
+(`push.enable()`); turning notifications off turns it off.
+
+**What the page tells the server** (`PUT /api/push/reminder { endpoint, on,
+tz, day, streak }`, signed in as the device's account): the IANA time zone,
+the local **day last played** (`neon.daily.last`, a day number: days since
+1970-01-01 of the local date, `stats.dayOf`) and the streak it ended on.
+Sent when it is turned on, after each counted result (`stats` change), when
+the page becomes visible and when the account signs in; only when changed
+(`neon.remind.sent` remembers the last). `on: false` clears all of it, **keyed by the endpoint alone, with no
+sign-in** (as `DELETE /api/push`: the endpoint is the proof), so an off works
+for a page whose session ended. The page keeps `neon.remind.off` (the
+endpoint) until the server answers and retries it on every page open and when
+the page becomes visible (`remindFlush`), so an off the server never heard is
+not forgotten. Another account signing in on the same browser (`POST
+/api/push` moving the row) starts with no reminder: the `remind_*` columns are
+reset when the account changes. Stored
+as four columns on `push_subs` (`remind_tz`, `remind_day`, `remind_streak`,
+`remind_sent`); 404 if the device has no subscription row, 400 for a zone the
+runtime does not know. `GET`s and the export do not return it.
+
+**The cron.** `wrangler.toml` already has `crons = ["7 * * * *"]` (hourly,
+the snapshot): `scheduledSnapshot` now also calls `sendStreakReminders`. For
+each reminder row it takes the device's local time (`Intl`, `remind_tz`) and
+sends when it is 18:00-21:59 there, `remind_day` is yesterday (the streak is alive), or
+the day before with a freeze held (`remind_freezes`, sent with the reminder:
+today is then the last chance to keep it), and `remind_sent` is not today. The
+message is `{ t: "streak", streak }`, TTL 6 h, urgency low, topic `streak`
+(a newer one replaces an undelivered one); `remind_sent` is set once a push
+service accepted it. At most `REMIND_PER_RUN` (12) sends per run (a Worker
+invocation's CPU, as `PUSH_DEVICES_MAX`), the devices reminded longest ago
+first (`ORDER BY remind_sent`), in parallel batches of 4, each row in its own
+try/catch, and every push fetch times out after 8 s (`sendPush`), so one
+failing or hung push service costs the others nothing and cannot hold up the
+snapshot. The rest are caught by the next hourly run of the 4-hour window, so a crowd in one time zone beyond ~48
+devices would lose some: raise the cap or move the work to a Queue then.
+
+**Limits, said plainly.** The day streak is per device (`neon.daily` is never
+synced; a merge of an account's records does not touch it, nor its freezes),
+so the reminder is about *this device's* streak: playing on another device
+does not stop it. A device that is never opened again keeps the last `day`
+it told, so it is reminded once, the evening after its last play, and then
+the streak lapses (`remind_day` is two days old: never due again). It sends
+the time zone and a day number to the room server: nothing else, and the
+account owner can turn it off in Settings.
+
+**Deploy.** Migration first, then the Worker (a Worker without 0011 fails
+the reminder `UPDATE`s and the cron's `SELECT`, both caught and logged, but
+`PUT /api/push/reminder` answers 500). `wrangler d1 migrations apply arcade
+--remote`, then `just deploy-worker`. No new secret or cron. The shell
+(`sw.js`, `lib/push.js`) ships with the normal deploy: a phone whose service
+worker predates it shows the generic notification text until it updates.
+
+Tests: `scripts/test-push.mjs` (the pure rules; the API; the cron through
+wrangler's `--test-scheduled`, on a zone where it is 19:xx now: sent once,
+not again, not once today is played; off clears it) and
+`scripts/test-home-screen.mjs` (the Settings row at 390x844).
+
 ## Records and achievements
 
 *Built 2026-11-24 (branch `records`; Lokesh, 2026-11-21). The author's side —
@@ -782,6 +955,17 @@ Decisions (Lokesh, 2026-11-21):
   leaderboard" — unless your profile is private.)
 - **Definitions:** in each game's game.json, as conditions on its result;
   the platform checks, stores and shows them.
+
+Streaks (Lokesh, 2026-12-31): a competitive game keeps won / lost / drawn and
+a win streak; a solo puzzle or co-op game keeps solved / failed and a "solved
+in a row" streak (a result's `solved`, platform.md "Results"); both keep a day
+streak, and every game together has one (`neon.daily`). A run of days reads 0
+once a day is missed. The arcade-wide one also earns streak freezes
+(platform.md "The home screen's retention"); `neon.daily`, freezes included, is per device
+and is not part of what an account syncs or merges. Leaving a live match is a loss or a fail, on the device
+only (platform.md "Results"); the server already counts leaving. The panels
+show win rows only for a game with wins, and Solved / Solved in a row / Failed
+only for one with solves.
 
 How it runs:
 - **The device first.** lib/records.js counts each result lib/stats.js
@@ -812,7 +996,11 @@ How it runs:
   an achievement unlocked on either side, at the earlier time; progress the
   larger (a run of days: the later run, the longer best; Every Level's
   values: both); a record the better (min/max) or the larger (sum, count);
-  stats each the larger, the win streak from the side played last. Counts
+  stats each the larger, the current streaks (win, solved in a row) from
+  the side played last and the day streak from the side with the later day
+  (2026-12-31: `solved`, `failed`, `bestSolve`, `abandoned`, `bestDays`,
+  `lastDay` are counts or bests, the larger; the Worker's `clean` keeps them,
+  so it needs a deploy to carry them). Counts
   from two devices are not added — each device's count is a lower bound,
   and adding would count a synced game twice. A device with less can never
   lower anything. A record whose kind changed (an author edited `best`)
@@ -902,7 +1090,7 @@ address per 5-minute window (IpGate `api`).
 |---|---|---|
 | `GET /auth/{github,google}/start?back=` → `…/callback` | anyone | sign in; back to `back#token=` |
 | `GET /auth/test?name=&uid=&back=` | tests only (`AUTH_TEST=1`, loopback host) | |
-| `GET/PATCH/DELETE /api/me`, `GET /api/me/export[?page=]`, `POST /api/me/signout` | signed in | profile, settings, delete, export (matches 2000 a page; `matchesNext`; also pending reports and starts, feedback posts, presence) |
+| `GET/PATCH/DELETE /api/me` (PATCH: `name`, `hidePublic`, `hideBoards` (2026-12-31), `appearOffline`), `GET /api/me/export[?page=]`, `POST /api/me/signout` | signed in | profile, settings, delete, export (matches 2000 a page; `matchesNext`; also pending reports and starts, feedback posts, presence) |
 | `GET/PUT /api/me/favs` | signed in | favs: game ids, `contributor:<login>`, `collection:<owner>/<repo>` (2026-11-15), `ext:<id>` (an External Game) and `collection:external` (their collection card) (2026-12-11); same table, no migration; at most 200 |
 | `GET/PUT /api/me/shortcuts` | signed in | `{ shortcuts: [{ name, url }] }`, the player's own links (2026-12-11, "Favourites and shortcuts"); PUT replaces; 400 unless at most 24, each an `http:`/`https:` address in its normalised form (`new URL(u).href`, 2000 characters at most), one per address, a name of 1–40 characters with no control characters; a body of at most 64 KB. One JSON row in `kv` (`shortcuts:<account>`): no migration |
 | `GET /api/me/matches` | signed in | `{ matches, rivals }`: your last 30 matches, and everyone you have a head-to-head record against ("Head-to-head") |
@@ -913,6 +1101,9 @@ address per 5-minute window (IpGate `api`).
 | `POST /api/match/start`, `DELETE /api/match/start` | signed in | `{ game, run, match }`: this account is seated in that match with a winner (duel, ffa, teams) — the evidence a departure needs; DELETE withdraws it (the match ended without a result) |
 | header `X-Test-Now: <ms>` on `POST /api/match/report` | tests only (`AUTH_TEST=1`, loopback host; ignored otherwise) | the server's "now" for that report (http.js `requestNow`) |
 | `GET /api/lb/…`, `POST /api/run/start` | anyone | **410** since 2026-11-25 ("No boards") |
+| `GET /api/boards`, `GET /api/boards/<game>/{daily,best}` | anyone (a session adds `you`) | the public solo boards (2026-12-31, "Solo boards"; 0010) |
+| `POST /api/boards/submit` `{ game, dailyDate, variant?, board, at? }` | signed in | a solo daily's result → `{ daily, best, listed }`; 400 for an impossible one, 429 past 40 in 10 minutes |
+| `POST /api/admin/boards/hide` | the owner (`BOARDS_ADMIN_KEY` bearer; 404 while unset) | hide or show one board entry |
 | `GET /api/u/<id or friend code>` | anyone | public profile (recent matches); hidden: a name to befriend, or all of it for a signed-in friend; by code: charged against guessing. Signed in, not your own: `vs`, your head-to-head against them. `records` (records and achievements, below) only for the player and their signed-in friends, hidden or not |
 | `GET /api/me/records`, `PUT /api/me/records` `{ games: { [game]: state } }` | signed in | records and achievements per game (`"*"`: across games); PUT merges each game with the stored copy, taking the best of each, and answers the merged copies; `rejected: { [game]: why }` for any game it could not keep (the rest are kept); a body of at most 64 KB and 64 games, 8 KB a game (20 KB for `"*"`), 200 games an account (2026-11-24, 0007) |
 | `GET /api/friends`, `GET /api/friends/recent`, `POST/DELETE /api/friends/<id or code>`, `POST/DELETE /api/friends/<id>/block`, `…/mute`, `POST /api/friends/<id>/invite` | signed in | `GET /api/friends` → `{ friends: [{ id, name, avatar, online, away, game, muted }], incoming, outgoing, blocked, groupInvites }` (`away` since 2026-12-11: "Away", above); invite `{ code, game? }` → `{ invited: true }`, always the same; `game` is a game's id, named in a notification by its catalog title (an unknown id: no game line) |
@@ -949,6 +1140,7 @@ or loopback; public reads are open.
 | Matches among signed-in people (who played, in what place) and the head-to-head read from them | D1 `matches`, `match_players` | recent matches on public profiles, unless hidden; a head-to-head only to the two people in it |
 | Reports not yet settled, "I am seated" starts, outcomes waiting to be read | D1 `reports` (15 min; starts 1 h after their last beat) | no; in the export (`reports`); deleted with the account |
 | Records and achievements: per game, unlocked achievements and when, progress, records, the game's stats (played, won, per bot count, time); across games, games played, days in a row | D1 `records` (0007), one row per game, as the devices sent them, merged | to the player's friends only on a profile and in the party; the records alone (no achievements or stats) to the members of a group they are in, on its board, unless their profile is private (then friends only); in the export (`records`); deleted with the account |
+| Solo boards: your first attempt of each daily (game, level, day, solved, count, time, when) and your best solved run per game and level; `accounts.hide_boards` | D1 `solo_daily`, `solo_best` (0010) | yes: name and result on the public daily and all-time boards of the solo games (anyone, signed out too), unless you turned on "Keep me off the public boards" or your profile is private, or the owner hid the entry; in the export (`soloBoards`); deleted with the account |
 | Play counts per game | D1 `plays` | yes (summary, snapshot) |
 | Feedback text | GitHub Discussions | yes, with the display name |
 | Hourly snapshot: play counts (until 2026-11-25 also the top 100 per game; those files are deleted by its next run) | GitHub branch `stats` | yes |
@@ -1129,6 +1321,11 @@ updates, and it never sends `left` or a start (no departures from it).
 
 ## Migrations
 
+`worker/migrations/0011_streak_reminder.sql` (2026-12-31) adds five nullable
+columns to `push_subs` for the streak reminder ("Streak reminders" above).
+Additive; apply it before deploying the Worker that has `PUT
+/api/push/reminder` and the cron's reminders.
+
 `worker/migrations/0002_identities.sql` adds `identities` (copying each
 account's first sign-in) and the token columns: `wrangler d1 migrations
 apply arcade --remote` before deploying a Worker that reads them.
@@ -1242,8 +1439,25 @@ After the merge, back to back:
    `winsAgainstBots` or `runs`; a profile still carries `ratings: []` and
    `botWins: []`.
 
+### 0010 (branch `solo-boards`, 2026-12-31)
+
+`worker/migrations/0010_solo_boards.sql`: `accounts.hide_boards`, and the
+tables `solo_daily` and `solo_best` ("Solo boards"). **Additive, not
+applied** — the Worker before it ignores them, and the Worker after it needs
+them, so apply it first, then deploy:
+
+1. From `worker/`: `nix shell nixpkgs#wrangler -c wrangler d1 migrations apply arcade --remote`
+2. `just deploy-worker`
+3. Optional, to be able to hide an entry: from `worker/`,
+   `openssl rand -base64 32 | wrangler secret put BOARDS_ADMIN_KEY`; keep
+   the value somewhere only you can read.
+4. Check: `GET /api/boards` answers 200 with five games; signed in, play a
+   daily and `GET /api/me/export` carries `soloBoards`.
+
 ## Testing
 
+- `just test-boards` / `just test-boards-ui` (2026-12-31): the solo boards,
+  above.
 - `just test-stats` — lib/stats.js in Node.
 - `just test-records` (2026-11-24) — lib/achievements.js and lib/records.js
   in Node: every condition operator, malformed conditions and declarations

@@ -17,6 +17,7 @@ import {
 	fit,
 	contextOf,
 	dayOf,
+	daysNow,
 	merge,
 	read,
 	regroup,
@@ -303,7 +304,7 @@ console.log("\nmerge: the best of both");
 	check("clean drops malformed entries and unknown keys", JSON.stringify(c) === JSON.stringify({ a: { ok: 1 }, p: { y: { d: ["a"] } }, r: { r2: { b: "max", v: { h: 3 } } }, s: { won: 2, byBots: {} } }), c);
 	check("clean bounds its lists", Object.keys(clean({ a: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`a${i}`, i])) }).a).length === 64);
 	check("clean never throws on garbage", [null, 1, "x", [], { a: null, p: [], r: 5 }].every((g) => typeof clean(g) === "object"));
-	check("FIELDS lists what a condition reads", Object.keys(FIELDS).length === 13);
+	check("FIELDS lists what a condition reads", Object.keys(FIELDS).length === 14);
 }
 
 // ---------------------------------------------------------------- lib/records.js on lib/stats.js
@@ -599,6 +600,57 @@ console.log("\nreview fixes: Connect 4 and Neon Fission say whether a win was pl
 	check("…knocked out to the end by bots: true", nf2.result()?.facts?.finished === true, JSON.stringify(nf2.result()?.facts));
 	globalThis.document = saved.document;
 	globalThis.arcade = saved.arcade;
+}
+
+console.log("\nstreaks and days (2026-12-31): co-op skips a win streak, a missed day ends a run, new stats merge");
+{
+	const rules = { achievements: [{ id: "row", title: "In a row", when: { won: true }, streak: 3 }, { id: "solves", title: "Solves", when: { outcome: "solved" }, streak: 2 }] };
+	const go = (s, outcome, won) => step(s, rules, C({ outcome, won }), day0).state;
+	let s = {};
+	for (const [o, w] of [["won", true], ["won", true], ["played", false], ["solved", false], ["failed", false]]) s = go(s, o, w);
+	check("a coop / solo result neither extends nor breaks a win streak", s.p.row === 2, JSON.stringify(s.p));
+	s = go(s, "won", true);
+	check("…so the third win still unlocks it", !!s.a?.row);
+	let t = {};
+	for (const o of ["solved", "failed", "solved", "played", "solved"]) t = go(t, o, false);
+	check("an achievement that asks for outcome \"solved\" runs on solves: a fail resets it, a played result is skipped… and two in a row unlock", !!t.a?.solves, JSON.stringify(t.p));
+	check("a result carries the solve streak for conditions", contextOf({ kind: "coop", ranking: [["me"]] }, { me: "me", outcome: "solved", solveStreak: 3 }).solveStreak === 3 && FIELDS.solveStreak === "number");
+
+	const dayRules = { achievements: [{ id: "d3", title: "3 days", days: 3 }], records: [{ id: "run", title: "Run", best: "days" }] };
+	let u = step({}, dayRules, C(), day0).state;
+	u = step(u, dayRules, C(), day0 + D).state;
+	check("a run of two days reads 2 today", u.p.d3.cur === 2 && daysNow(u.p.d3, dayOf(day0 + D)) === 2);
+	check("…still 2 the day after (yesterday counts), 0 once a day is missed", daysNow(u.p.d3, dayOf(day0 + 2 * D)) === 2 && daysNow(u.p.d3, dayOf(day0 + 3 * D)) === 0 && u.p.d3.best === 2);
+	check("…the next result after the gap starts again at 1", step(u, dayRules, C(), day0 + 4 * D).state.p.d3.cur === 1);
+	check("daysNow of nothing is 0", daysNow(undefined) === 0 && daysNow({}) === 0);
+
+	const dev = { s: { played: 5, won: 3, streak: 1, last: 50, solved: 4, failed: 1, solveStreak: 1, bestSolve: 3, abandoned: 1, dayStreak: 2, bestDays: 5, lastDay: 20 } };
+	const acc = { s: { played: 8, won: 2, streak: 4, last: 40, solved: 2, failed: 3, solveStreak: 2, bestSolve: 6, abandoned: 0, dayStreak: 7, bestDays: 7, lastDay: 19 } };
+	const m = merge(dev, acc).s;
+	check("merge keeps the new counts (larger) and bests (larger)", m.solved === 4 && m.failed === 3 && m.bestSolve === 6 && m.abandoned === 1 && m.bestDays === 7 && m.played === 8, JSON.stringify(m));
+	check("…the solve streak from the side played last, the day streak from the later day", m.solveStreak === 1 && m.streak === 1 && m.dayStreak === 2 && m.lastDay === 20, JSON.stringify(m));
+	check("…the same either way round", merge(acc, dev).s.solveStreak === 1 && merge(acc, dev).s.dayStreak === 2);
+	check("clean keeps the new fields and drops junk in them", clean({ s: { solved: 2, solveStreak: -1, dayStreak: "x", lastDay: 5 } }).s.solved === 2 && !("solveStreak" in clean({ s: { solveStreak: -1 } }).s) && !("dayStreak" in clean({ s: { dayStreak: "x" } }).s));
+}
+
+console.log("\nrecords.js: an abandon is counted, but unlocks no win or solve");
+{
+	const g = "leavegame";
+	NeonArcade.CATALOG.push({ id: g, title: "Leave", kind: "ffa", bots: true, seats: { min: 1, max: 4 }, categories: ["puzzle"], achievements: [{ id: "any", title: "Any", glyph: "x" }, { id: "win", title: "Win", when: { won: true } }, { id: "solve", title: "Solve", when: { "facts.solved": true } }, { id: "row", title: "Row", when: { won: true }, streak: 2 }], records: [] });
+	S.record(g, { kind: "ffa", match: 0, ranking: [["bot_1"], ["me"]] }, { me: "me", key: "L0|0", run: "L0" }); // a game with a result to lose
+	const before = R.read()["*"]?.n ?? 0;
+	S.matchLive({ gameId: g, run: "L1", match: 0, kind: "ffa", bots: 2, people: 0, me: "me" });
+	const how = S.abandonLive();
+	const got = R.read()[g];
+	check("a left match is counted as a loss through records, against its two bots", how === "lost" && R.read()["*"].n === before + 1 && S.read()[g].lost === 2 && S.read()[g].vsBots === 2 && S.read()[g].byBots[2].join() === "1,0", JSON.stringify(S.read()[g]));
+	check("…a result with no facts: no win, no solve, no streak progress", !got.a.win && !got.a.solve && !got.p?.row && !!got.a.any, JSON.stringify(got));
+	S.record(g, { kind: "coop", match: 0, ranking: [["me"]], solved: true }, { me: "me", key: "L1|0", run: "L1b" });
+	S.matchLive({ gameId: g, run: "L2", match: 0, kind: "coop", bots: 0, people: 0, me: "me" });
+	check("a puzzle abandon is a fail that unlocks nothing it must not", S.abandonLive() === "failed" && !R.read()[g].a.solve && !R.read()[g].a.win);
+	const swept0 = R.read()["*"].n;
+	store.set("neon.pending", JSON.stringify({ gone: { gameId: g, run: "L9", match: 0, kind: "coop", bots: 0, people: 0, me: "me", at: Date.now() - 5 * 3_600_000 } }));
+	S.sweepPending();
+	check("a swept abandon is reversible, so it fires no achievement and no platform count", R.read()["*"].n === swept0 && S.read()[g].failed === 2);
 }
 
 console.log(failures ? `\n${failures} records check(s) failed` : "\nall records checks passed");

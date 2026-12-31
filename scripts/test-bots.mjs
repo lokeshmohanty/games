@@ -1625,7 +1625,9 @@ try {
 		// 2026-11-21 and 2026-11-22, "Bottom, between rounds"): the quick
 		// table is no longer passed through before a game, so the next
 		// round's seats are changed here, and friends are one tap away. PLAY
-		// WITH FRIENDS is the card's last button, at both phone sizes.
+		// WITH FRIENDS is the card's last button, at both phone sizes; SHARE
+		// (a result with an outcome, lib/sdk-managed.js) and SEE THE BOARD
+		// sit in a row between them.
 		for (const [w, h] of [
 			[390, 844],
 			[354, 696],
@@ -1638,7 +1640,7 @@ try {
 				return { labels: btns.map((b) => b.textContent), seats: at("CHANGE PLAYERS")?.height ?? 0, friends: at("PLAY WITH FRIENDS")?.toJSON() ?? null, frame: Math.round(document.querySelector(".game-frame").getBoundingClientRect().bottom) };
 			});
 			const floors = await phoneFloors(page, ".managed-over", { hit: true });
-			check(`${w}x${h}: the end card offers PLAY AGAIN, CHANGE PLAYERS and, at its bottom, PLAY WITH FRIENDS, each 44px, on screen; the game keeps the whole screen`, end.labels.join() === "PLAY AGAIN,CHANGE PLAYERS,SEE THE BOARD,PLAY WITH FRIENDS" && end.seats >= 44 && end.friends?.height >= 44 && end.friends.bottom <= h && end.friends.right <= w && end.frame === h, JSON.stringify(end));
+			check(`${w}x${h}: the end card offers PLAY AGAIN, CHANGE PLAYERS and, at its bottom, PLAY WITH FRIENDS (SHARE and SEE THE BOARD between), each 44px, on screen; the game keeps the whole screen`, end.labels.join() === "PLAY AGAIN,CHANGE PLAYERS,SHARE,SEE THE BOARD,PLAY WITH FRIENDS" && end.seats >= 44 && end.friends?.height >= 44 && end.friends.bottom <= h && end.friends.right <= w && end.frame === h, JSON.stringify(end));
 			check(`${w}x${h}: …every control on the end card 44px (box and hit area), none covered`, !floors.taps.length && !floors.text.length, JSON.stringify(floors));
 		}
 		await page.setViewportSize({ width: 390, height: 844 });

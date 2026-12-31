@@ -1,9 +1,9 @@
 // worker/api/me.js — the signed-in player's own account: profile, settings,
 // favourites, export, deletion.
 //
-//   GET    /api/me             { id, name, avatar, provider, hidePublic, appearOffline,
-//                              friendCode } — the code is given here the first time
-//   PATCH  /api/me             { name?, hidePublic?, appearOffline? }
+//   GET    /api/me             { id, name, avatar, provider, hidePublic, hideBoards,
+//                              appearOffline, friendCode } — the code is given here the first time
+//   PATCH  /api/me             { name?, hidePublic?, hideBoards?, appearOffline? }
 //   DELETE /api/me             every row of ours, at once; the session too
 //   GET    /api/me/export      all of it, as one JSON document: profile, sign-ins,
 //                              favourites, matches (paged), pending reports, friends,
@@ -23,6 +23,7 @@
 //   DELETE /api/me/identities/<p>  disconnect one (never the last)
 
 import { linkUrl, signOut } from "./auth.js";
+import { exportBoards } from "./boards.js";
 import { GAME_ID, HttpError, body } from "./http.js";
 import { ensureFriendCode, exportGroupInvites, forgetAllGroupInvites, handover } from "./social.js";
 
@@ -42,6 +43,8 @@ export const profile = (a, identities = []) => ({
 	// The sign-ins on this account; GitHub's login is what feedback is posted as.
 	identities: identities.map((i) => ({ provider: i.provider, login: i.login ?? null, linked: i.linked })),
 	hidePublic: !!a.hide_public,
+	// Left off the public solo boards (boards.js).
+	hideBoards: !!a.hide_boards,
 	appearOffline: !!a.appear_offline,
 	// The short, rotatable code a friend link and QR carry (social.js).
 	friendCode: a.friend_code ?? null,
@@ -91,6 +94,7 @@ export async function patchMe(env, me, request) {
 	}
 	for (const [key, col] of [
 		["hidePublic", "hide_public"],
+		["hideBoards", "hide_boards"],
 		["appearOffline", "appear_offline"],
 	]) {
 		if (b[key] === undefined) continue;
@@ -131,6 +135,9 @@ export async function deleteMe(env, me) {
 		env.DB.prepare("DELETE FROM invite_notices WHERE recipient = ? OR sender = ?").bind(id, id),
 		env.DB.prepare("DELETE FROM feedback_log WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM records WHERE account = ?").bind(id),
+		env.DB.prepare("DELETE FROM solo_daily WHERE account = ?").bind(id),
+		env.DB.prepare("DELETE FROM solo_best WHERE account = ?").bind(id),
+		env.DB.prepare("DELETE FROM kv WHERE k LIKE ?").bind(`boards:rl:${id}:%`),
 		env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
 	]);
 	return { deleted: true };
@@ -197,6 +204,8 @@ export async function exportMe(env, me, page = 0) {
 		// Personal records and achievements, per game ("*": across games), as
 		// the devices sent them (worker/api/records.js).
 		records: Object.fromEntries((await q("SELECT game, data, at FROM records WHERE account = ? ORDER BY game", me.id)).map((r) => [r.game, { ...parse(r.data), at: r.at }])),
+		// Our rows on the public solo boards (worker/api/boards.js).
+		soloBoards: await exportBoards(env, me.id),
 		pushDevices: (await q("SELECT endpoint, created, at FROM push_subs WHERE account = ? ORDER BY at DESC", me.id)).map((r) => ({
 			service: new URL(r.endpoint).host,
 			created: r.created,

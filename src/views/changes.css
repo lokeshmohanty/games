@@ -215,3 +215,27 @@
 .whatsnew-foot .neon-btn {
   min-height: 44px;
 }
+
+/* The welcome-back sheet (src/WhatsNew.tsx, welcome): the daily puzzles as
+   44px links, your best streak, then the changes. */
+.welcome-dailies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.welcome-daily {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.welcome-best {
+  font-weight: 700;
+}

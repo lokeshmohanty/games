@@ -105,6 +105,8 @@ export interface GameResult {
 	/** Places: ranking[0] won; several ids in one slot are a tie or a team. */
 	ranking: MemberId[][];
 	scores?: Record<MemberId, number>;
+	/** Co-op / solo: was it solved? Counted as solved or failed (docs/platform.md "Results"). */
+	solved?: boolean;
 	/** The end card's title, at most 40 characters (docs/sdk-v2.md "The end card"). */
 	title?: string;
 	/** The game's own rows on the end card: at most 8, label ≤ 32 characters, value ≤ 40. */

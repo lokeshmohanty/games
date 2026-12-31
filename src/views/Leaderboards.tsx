@@ -1,10 +1,12 @@
 // src/views/Leaderboards.tsx — the boards of your groups (Lokesh,
-// 2026-12-11). The page is lib/leaderboards.js's vanilla DOM, drawing
-// with lib/group-board.js (the same board a group's page shows), styled
+// 2026-12-11; the Daily tab, the public solo boards, 2026-12-31). The page
+// is lib/leaderboards.js's vanilla DOM, drawing with lib/group-board.js (the
+// same board a group's page shows) and lib/solo-boards-ui.js, styled
 // as the profile is (profile.css).
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import { currentUrl, currentView } from "../router";
 import "../../lib/group-board.js";
+import "../../lib/solo-boards-ui.js";
 import "../../lib/leaderboards.js";
 import "./profile.css";
 import "./leaderboards.css";

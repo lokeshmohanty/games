@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+/**
+ * test-endcard.mjs — what the end card remembers (lib/retention.js,
+ * lib/history.js; docs/platform.md "The end card's extras"), on a phone,
+ * 390x844.
+ *
+ *   node scripts/test-endcard.mjs
+ *
+ * Connect 4 against a bot, three wins in a row: the rival's name and record,
+ * the nearest achievement, SHARE (copied with a "Copied" toast when there is
+ * no share sheet; the share sheet's text when there is), the offer "TRY
+ * HARD?" after the third win that starts the next match at Hard and is
+ * remembered; never twice for the streak. Every tap 44px, no sideways scroll.
+ */
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { serve, gameScope } from "./serve.mjs";
+import { loadPlaywright } from "./playwright.mjs";
+
+const SITE = await serve(8739);
+const TIMEOUT = 30_000;
+const chrome = [process.env.CHROME, "/run/current-system/sw/bin/google-chrome-stable", "/run/current-system/sw/bin/chromium", join(homedir(), ".nix-profile", "bin", "google-chrome-stable")].filter(Boolean).find((p) => existsSync(p));
+if (!chrome) {
+	console.error("error: no system Chrome found; set CHROME=/path/to/chrome");
+	process.exit(1);
+}
+let failures = 0;
+const check = (label, ok, detail = "") => {
+	console.log(`  ${ok ? "ok  " : "FAIL"} ${label}${ok || !detail ? "" : ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`);
+	if (!ok) failures++;
+};
+
+const { chromium } = loadPlaywright();
+const browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox"] });
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await ctx.addInitScript(() => {
+	try {
+		localStorage.setItem("neon.rs", "http://127.0.0.1:9");
+	} catch {}
+	window.NeonArcade = window.NeonArcade || {};
+	window.NeonArcade.firstDraw = () => 0;
+	// No share sheet and a clipboard that keeps what it was given.
+	window.__copied = null;
+	try {
+		Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+		Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t) => ((window.__copied = t), undefined) }, configurable: true });
+	} catch {}
+});
+const page = await ctx.newPage();
+page.on("pageerror", (err) => {
+	console.log(`  FAIL page error: ${err.message}`);
+	failures++;
+});
+
+/** In the running match: our turn, three in a row on the bottom, the fourth wins. */
+async function winNow() {
+	const F = await gameScope(page, TIMEOUT);
+	// A fresh match (the last one's view may still be there): nobody has won, at most the bot's opening move.
+	await F.waitForFunction(() => window.arcade.view?.started && !window.arcade.view.winner && window.arcade.view.moves <= 1 && window.arcade.view.turn === window.arcade.view.you, null, { timeout: TIMEOUT });
+	await F.evaluate(() => {
+		const me = s.turn;
+		const them = 3 - me;
+		s.board = Array.from({ length: 6 }, () => Array(7).fill(0));
+		s.board[5] = [me, me, me, 0, 0, 0, 0];
+		s.board[4] = [them, them, them, 0, 0, 0, 0];
+		s.moves = 6;
+		window.arcade.act({ col: 3 });
+	});
+	await page.locator(".managed-over h2").waitFor({ timeout: TIMEOUT });
+}
+/** The card as measured: its lines, buttons (with sizes), width. */
+const card = () =>
+	page.evaluate(() => {
+		const c = document.querySelector(".managed-over");
+		const box = c.firstElementChild.getBoundingClientRect();
+		return {
+			title: c.querySelector("h2").textContent,
+			names: [...c.querySelectorAll(".managed-name")].map((n) => n.firstChild.textContent),
+			notes: [...c.querySelectorAll(".managed-notes p")].map((p) => p.textContent),
+			buttons: [...c.querySelectorAll("button")].map((b) => ({ t: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width), right: Math.round(b.getBoundingClientRect().right), left: Math.round(b.getBoundingClientRect().left) })),
+			box: { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) },
+			doc: document.documentElement.scrollWidth,
+		};
+	});
+
+try {
+	console.log("the end card's memory, 390x844");
+	await page.goto(SITE.url("?game=connect4&mode=bots"));
+	await page.locator(".quick-table button", { hasText: "START GAME" }).click({ timeout: TIMEOUT });
+
+	// The board, the roster and the end card say one name for the bot.
+	const botNames = async () => {
+		const F = await gameScope(page, TIMEOUT);
+		return {
+			board: await F.evaluate(() => (window.arcade.party?.members ?? []).filter((m) => String(m.id).startsWith("bot_")).map((m) => m.name)),
+			roster: await page.evaluate(() => window.__party.room.getMembers().filter((m) => String(m.id).startsWith("bot_")).map((m) => m.name)),
+		};
+	};
+	const first = await botNames();
+	check("Medium table: the roster and the board (the frame's party) both name the bot NOVA", JSON.stringify(first.roster) === '["NOVA"]' && JSON.stringify(first.board) === '["NOVA"]', first);
+	await winNow();
+	let k = await card();
+	check("win 1: YOU WIN, the bot is a persona (NOVA at Medium), not a seat number", k.title === "YOU WIN" && k.names.includes("NOVA"), k.names);
+	check("…its rival line: 'You lead Nova 1–0'", k.notes.includes("You lead Nova 1–0"), k.notes);
+	check("…no offer yet", !k.buttons.some((b) => /^TRY /.test(b.t)), k.buttons);
+	const taps = (kk) => kk.buttons.filter((b) => b.h < 44);
+	check("…every button 44px high, inside the card, no sideways scroll", !taps(k).length && k.buttons.every((b) => b.left >= k.box.left - 1 && b.right <= k.box.right + 1) && k.doc <= 390 && k.box.left >= 0 && k.box.right <= 390, k);
+	check("…SHARE is there", k.buttons.some((b) => b.t === "SHARE"));
+
+	await page.locator(".managed-over button", { hasText: "SHARE" }).click();
+	await page.waitForFunction(() => window.__copied, null, { timeout: 5000 });
+	const copied = await page.evaluate(() => window.__copied);
+	const lines = copied.split("\n");
+	check("SHARE with no share sheet copies: title and result, then the link", /^Connect 4 · Won/.test(lines[0]) && /\?game=connect4$/.test(lines[lines.length - 1]), copied);
+	check("…no tracking parameters, no board", !/utm_|[?&](?!game=)\w+=/.test(copied) && !/[a-g][1-6]/.test(lines[0]), copied);
+	check("…and a 'Copied' toast", await page.locator("text=Copied").first().isVisible({ timeout: 3000 }).catch(() => false));
+
+	// Share sheet when there is one.
+	await page.evaluate(() => {
+		window.__shared = null;
+		Object.defineProperty(navigator, "share", { value: async (d) => void (window.__shared = d), configurable: true });
+		window.__copied = null;
+	});
+	await page.locator(".managed-over button", { hasText: "SHARE" }).click();
+	await page.waitForFunction(() => window.__shared, null, { timeout: 5000 });
+	check("with a share sheet, the text goes there, not to the clipboard", /Connect 4 · Won/.test(await page.evaluate(() => window.__shared.text)) && (await page.evaluate(() => window.__copied)) === null);
+	await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
+
+	await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).click();
+	await winNow();
+	k = await card();
+	check("win 2: 'You lead Nova 2–0'", k.notes.includes("You lead Nova 2–0"), k.notes);
+	check("…the nearest achievement, with what is left (Hat Trick: 1 more in a row)", k.notes.some((n) => /1 more in a row for Hat Trick/.test(n)), k.notes);
+	check("…still no offer", !k.buttons.some((b) => /^TRY /.test(b.t)));
+
+	await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).click();
+	await winNow();
+	k = await card();
+	check("win 3: 'TRY HARD?' is offered, 44px", k.buttons.some((b) => b.t === "TRY HARD?" && b.h >= 44), k.buttons);
+	check("…the card still fits 390x844", !taps(k).length && k.doc <= 390 && k.box.top >= 0 && k.box.bottom <= 844, k);
+	// The smallest phone with everything on the card: notes, the offer, every button.
+	await page.setViewportSize({ width: 354, height: 696 });
+	await page.waitForTimeout(200);
+	const small = await page.evaluate(() => {
+		const c = document.querySelector(".managed-over");
+		const box = c.firstElementChild.getBoundingClientRect();
+		const body = c.querySelector(".managed-body");
+		const btns = [...c.querySelectorAll(".managed-actions button")].map((b) => {
+			const r = b.getBoundingClientRect();
+			return { t: b.textContent.trim(), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height) };
+		});
+		return { box: { top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right) }, notes: c.querySelectorAll(".managed-notes p").length, btns, doc: document.documentElement.scrollWidth, bodyScrolls: body.scrollHeight > body.clientHeight + 1, boxScrolls: c.firstElementChild.scrollHeight > c.firstElementChild.clientHeight + 1 };
+	});
+	check("354x696 with every extra: the rival line, the nearest achievement, the offer all there", small.notes >= 2 && small.btns.some((b) => b.t === "TRY HARD?"), small);
+	check("…every main button is on the screen, 44px, inside the card, and the card does not scroll its footer", small.btns.every((b) => b.top >= small.box.top && b.bottom <= small.box.bottom && b.bottom <= 696 && b.h >= 44 && b.left >= 0 && b.right <= 354) && !small.boxScrolls && small.doc <= 354, small);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.locator(".managed-over button", { hasText: "SEE THE BOARD" }).click();
+	await page.locator(".managed-over button", { hasText: "SHOW RESULT" }).click();
+	await page.locator(".managed-over button", { hasText: "TRY HARD?" }).click();
+	await page.locator(".managed-over").waitFor({ state: "detached", timeout: TIMEOUT });
+	const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("neon.options") ?? "{}").connect4?.botLevel);
+	check("tapping it remembers Hard for the game (neon.options)", saved === "hard", String(saved));
+	const F = await gameScope(page, TIMEOUT);
+	const hard = await F.waitForFunction(() => window.arcade.view?.started && window.arcade.view.level === "hard" && window.arcade.view.moves <= 1, null, { timeout: TIMEOUT }).then(() => true, () => false);
+	check("…and the rematch is at Hard, straight in (the game's own state says so)", hard);
+
+	const second = await botNames();
+	check("Hard table: roster and board both say REX, not the party's old name", JSON.stringify(second.roster) === '["REX"]' && JSON.stringify(second.board) === '["REX"]', second);
+	await winNow();
+	k = await card();
+	check("the next win is against Rex, a fresh record", k.names.includes("REX") && k.notes.includes("You lead Rex 1–0"), [k.names, k.notes]);
+	check("…and no second offer for a streak already offered", !k.buttons.some((b) => /^TRY /.test(b.t)), k.buttons);
+	const rivals = await page.evaluate(() => JSON.parse(localStorage.getItem("neon.rivals") ?? "{}"));
+	check("neon.rivals holds both personas, per game", rivals.connect4?.NOVA?.[0] === 3 && rivals.connect4?.REX?.[0] === 1, rivals);
+} finally {
+	await browser.close();
+	SITE.stop();
+}
+if (failures) {
+	console.error(`\n${failures} failed`);
+	process.exit(1);
+}
+console.log("\nok");

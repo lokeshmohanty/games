@@ -11,8 +11,32 @@ rather than making every session pay for it.*
 act → record → clear the item. This is the single inbox — do not create a
 separate `TODO.md`.*
 
-(empty — the Tug of War item was processed 2026-11-15; its block is in
-`STATUS-archive.md`)
+(empty — the 2026-12-31 retention queue was all built; see "Now (2026-12-31)")
+
+## Now (2026-12-31)
+
+**Streaks, bot levels, retention (arcade #99; card-games #17; web-games #31–#34).**
+- Stats: solved/failed + solve streak for puzzles/coop (results carry `solved`),
+  day streaks (decay on read; arcade-wide one with ❄ freezes), leaving a live
+  match = loss/fail (per-page marker, reversible after sleep), display fixes.
+- Bots: Easy/Medium/Hard everywhere with bots (`"botLevels": true`,
+  `opts.botLevel`, default Medium, remembered per game; bots named by level).
+  29 bot rewritten (card memory, trump play, sampled search); Five in a Row
+  Hard threat search; Connect 4 Hard iterative deepening.
+- Retention: public daily + all-time boards for the five solo dailies
+  (DAILY tab on Leaderboards; opt-out in profile), share button, personal
+  bests, nearest achievement, rival bots, Try Hard?/Easy? offer, CONTINUE tile,
+  welcome-back sheet, opt-in streak reminder (Worker cron), Pixel Logic
+  gallery, Guess the Word word book + themed weeks (daily unchanged), ghosts,
+  Zen/Sprint, mastery ladders.
+- **Waiting on Lokesh: Worker deploy** — `wrangler d1 migrations apply arcade
+  --remote` (0010_solo_boards, 0011_streak_reminder), then `just
+  deploy-worker`; optional `BOARDS_ADMIN_KEY` secret to hide board entries.
+  Until then board results queue on the device; new stats fields stay local.
+- Local test-taps/test-inputs/test-bots failures on main were Chrome 159
+  (frame viewport ÷ DPR); use Chrome 148 (memory playwright-traps).
+- Open: a daily abandoned with no result can't reach the boards (needs games
+  to announce dailyDate at start); previews not re-recorded yet.
 
 ## Now (2026-12-30)
 

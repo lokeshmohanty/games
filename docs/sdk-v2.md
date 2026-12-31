@@ -131,7 +131,7 @@ arcade.managed({
   view({ seat }) { return … },                // what this seat may see; seat null = a spectator
   turn() { return [ids…] },                   // whose move it is: drives bots and the turn-wait banner
   bot({ seat }) { return action },            // a bot's move (null: none)
-  result() { return null | { kind, ranking, scores?, title?, details?, names?, facts?, seatFacts? } },   // platform.md "Results"; title, details, names: the end card's (below); facts, seatFacts: what achievements read (platform.md "Achievements and records")
+  result() { return null | { kind, ranking, scores?, solved?, title?, details?, share?, names?, facts?, seatFacts? } },   // platform.md "Results"; title, details, names: the end card's (below); facts, seatFacts: what achievements read (platform.md "Achievements and records")
   snapshot() { return state },                // for the heir
   restore({ snapshot }) { … },
   skip({ seat }) { … return true },           // optional: the host chose SKIP TURN
@@ -372,6 +372,14 @@ How it runs:
     (label ≤ 32 characters, value ≤ 40; anything else is dropped), drawn
     as a small table. Connect 4 gives moves played and the winning line;
     Neon Survival the time survived and each player's gems and time.
+  - **Your own share block:** an optional `share`, a string, the game's
+    spoiler-free picture of the result for the card's SHARE button (Guess
+    the Word's coloured squares, never the word). It goes inside the shared
+    text, between the streak line and the link, after the platform cleans it by
+    an allowlist (letters, numbers, punctuation, symbols, emoji; links and
+    addresses removed; at most 8 lines and 400 characters).
+    Without one, SHARE sends the title, the result, the time and the streak.
+    docs/platform.md "The end card's extras".
   - **Names for bot seats:** an optional `names`, `{ id: name }`, renames
     bot seats on the card (≤ 24 characters; a real member's name is never
     replaced). For people sharing the host's phone, which the platform
@@ -512,7 +520,9 @@ come from, which the shell now runs:
   bytes or text. A frame cannot load a `blob:` URL that the shell made, so to
   get a URL, make one in the frame from the bytes.
 - **`result`** is the outcome (platform.md, "Results"). Every peer may
-  send it, and it counts once.
+  send it, and it counts once. A co-op or solo game adds `solved: true` or
+  `false` so the platform can count solves and fails; it is passed through
+  unchanged.
 
 ### The theme, as values
 
@@ -682,6 +692,7 @@ These fields add to the base `game.json` (platform.md, "`game.json`"):
 | `"leaderboard"` | retired 2026-11-25: accepted, read by nothing (no boards; platform.md "`game.json`") |
 | `"options"` | the host's choices on the pre-game page, today's rule each one's default (below, "Options") |
 | `"turnTimer"` | `true`: a managed game with turns (no `tick`) offers the platform's turn timer (below, "The turn timer") |
+| `"botLevels"` | `true`: the platform's bot level (Easy / Medium / Hard) is offered on the pre-game page; read it as `opts.botLevel` (below, "The bot level") |
 | `"achievements"`, `"records"` | what a player earns and keeps in this game, as data-only conditions on the result (a base field, platform.md "Achievements and records"); the result carries what they read in `facts` and `seatFacts` |
 
 **Rules** (Lokesh, 2026-11-15: "the first time the user opens it, a
@@ -760,6 +771,28 @@ the picks live, disabled. No UI of the game's own.
   played on one phone, keeps its options on its own setup screen (its
   discussion timer: off / 60 s / 90 s). `just test-rules`
   (scripts/test-options.mjs, test-neon-bid.mjs) plays every non-default.
+
+**The bot level** (2026-12-31). A game that says `"botLevels": true` gets
+one more platform option on its pre-game page, after the manifest's own and
+the turn timer: **Bots** Easy / Medium (the default) / Hard, id `botLevel`
+(lib/games.js `NeonArcade.BOT_LEVEL`). One level for every bot at the table.
+- **What the game gets:** `"easy" | "medium" | "hard"`: a managed game as
+  `opts.botLevel` in `init`, a protocol game as `options.botLevel` in the
+  `init` message. Missing or unknown (an older shell, a stale value) means
+  `"medium"`: read it with that fallback, and keep it in the game's state so
+  a reload keeps the level.
+- **Where it is set:** only on the pre-game page, before the first match
+  (the host picks, everyone else sees it read-only); PLAY AGAIN keeps it.
+  Remembered per game on the host's device in `neon.options`, like any
+  option: pick Hard once and Hard is preselected next time. The picker is
+  shown for every opted-in game, whether or not a seat is a bot yet.
+- **Manifest:** `"botLevels"` is a boolean (scripts/manifest.mjs); `true`
+  is refused for `"bots": false` and `"kind": "shared"`. The id `botLevel`
+  is reserved, like `turnTimer`.
+- **The arcade's own** (all four with bots): Connect 4 (search depth and
+  blunders), Neon Fission (noise, candidates, a reply check), Neon Bid
+  (valuation noise and tightness), Neon Survival (danger radius, speed cap,
+  reaction time). `just test-rules` has each play hard against easy.
 
 **The turn timer** (Lokesh, 2026-12-10: "add timers (optional) to turn
 based games"). A managed game with turns (no `tick`) that says

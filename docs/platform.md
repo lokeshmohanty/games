@@ -79,6 +79,7 @@ game's own scripts and stylesheets.
 | `seats` | `{ min, max }`, 1 ≤ min ≤ max ≤ 16 |
 | `players` | `{ min, max }`: the people at the table, for a `local` game |
 | `bots` | `true`/`false`: can the host fill seats with bots |
+| `botLevels` | `true`: the pre-game page offers the platform's bot level, Easy / Medium (default) / Hard, one for every bot; the game reads `opts.botLevel` (managed) or `options.botLevel` (protocol) and treats missing or unknown as `"medium"`. Refused with `"bots": false` or `kind` `shared` ([sdk-v2.md](sdk-v2.md) "The bot level") |
 | `sameDevice` | a bot seat may be a person on the host's phone — SINGLE PLAYER's quick table offers BOT / PERSON per seat, the card says SINGLE PLAYER / SAME DEVICE, and the seat is marked `local` and named "Player <n>" ([sdk-v2.md](sdk-v2.md) "People on the host's phone"). `true`: the game plays those seats itself (Neon Fission, Guess What, managed; Neon Bid, Layer 1). `"open"`: the platform plays them in a managed turn-based game — the host's phone acts for its seat on turn and shows that seat's view (Connect 4, every Tic Tac Toe, Five in a Row, Ludo, Snakes & Ladders; 2026-12-08). `"private"`: the same, with the pass-the-phone cover between people (for hidden information). The validator needs bots and refuses kind `local` or `shared`; `"open"` and `"private"` need `"state": "managed"` and no `tick` |
 | `kind` (results) | a game reports results of its manifest `kind`; the room server's table (`scripts/build-games-table.mjs` `EXTRA_KINDS`) lists the few that report more — Bubble Rush and Ludo (`ffa`) also report `teams` from their teams modes — all on the game's one board. A later manifest field, `"kinds"`, would replace that table |
 | `colors` | `false`: the game colours no players, so the party and the quick table offer no colour picker for it (Undercover, Tic Tac Toe, Draw & Guess, Sudoku). Left out, the game has the eight player colours. A `shared` web app never has them (and may not say `true`) |
@@ -143,22 +144,196 @@ arcade.result({
   match: 3,                // which match of this run: count up on a rematch
   ranking: [["a"], ["b"]], // places; ranking[0] won; a slot of several = tie/team
   scores: { a: 12, b: 7 }, // optional
+  solved: true,            // optional, co-op / solo: did the player(s) solve it?
 });
 ```
 
-A draw is everyone in one slot; co-op is one slot (played, with scores);
-`local` (one phone) counts as played. Leave out seats that emptied. A
-managed game's result may also carry `title`, `details` and `names` for the
-end card (sdk-v2.md).
+A draw is everyone in one slot; co-op is one slot (with scores);
+`local` (one phone) counts as played. Leave out seats that emptied.
+
+**`solved`** (optional boolean, 2026-12-31) says whether a puzzle or co-op
+match was solved. It is read for a `coop` result, and for a result where the
+player is alone (nobody else, or only bot seats) whatever its `kind`; a
+competitive result ignores it. `true` is **solved**, `false` is **failed**;
+absent, the result is only **played** (older games), which touches neither
+streak. The platform passes it through unchanged (sdk/v2/runtime.js,
+lib/sdk-host.js, lib/sdk-managed.js `decided`) and lib/stats.js reads it.
+
+What a result becomes on the player's device (lib/stats.js):
+
+| Result | Counted as | Streak |
+|---|---|---|
+| duel, ffa, teams | won / lost / drawn | win streak (best kept) |
+| coop, or alone with `solved` | solved / failed | solved in a row (`solveStreak`, best `bestSolve`) |
+| coop with no `solved`, local | played | neither |
+| a live match left | lost (competitive) or failed (solo / co-op), `abandoned` too | ends the win or solved streak |
+
+Every counted result, abandons included, also counts the day: per game
+(`dayStreak`, `bestDays`) and across games (`neon.daily`), consecutive local
+days. A run of days **reads 0 once a day is missed**, on read, not only on the
+next write (`NeonArcade.stats.dayStreak`, `.daily`). The per-bot win rate
+(`byBots`) counts competitive results only.
+
+**Leaving a match** (2026-12-31). A match going live (a managed game's
+`start`, an unmanaged game's start; not the pre-game page, not the gap after a
+result) writes this page's marker in `neon.pending`, `{ [page]: { gameId, run,
+match, kind, bots, people, solo, me, at } }` (`page`: a random token per page
+load; renewed every 30 s). Only a game that has **reported a result before**
+(its record's `played` beyond `abandoned`) is marked: a game that never sends
+one would cost a phantom loss on every leave; a new game's first match is not
+tracked. A result for that run and match clears it (a late result for match N
+leaves N+1's). LEAVE PARTY (`leaveParty`) or the host ending or switching the
+game counts it left at once, this page's marker only, locally only (never
+`onResult`, so the server's own leave count is not doubled), with the same
+`seen` guard as a result. What it counts follows `outcome()`: a game whose
+results carry a boolean `solved` (its record's `puzzle`), played alone, with
+co-op seats or against bots only, **fails** (`failed`, ends the solved-in-a-row);
+the same without `solved` only **plays** and **abandons**; anything with
+people, or a competitive game, is a **loss** (counted against its bots or
+people as a played loss would be). A guest whose host ended the game, a closed
+party or a lost connection is not counted. A closed tab or a crash is found
+later: another page's marker not renewed for 3 hours is counted left by the
+sweep, which waits for the party to rejoin (`sweepLater`, or at once when the
+party closes) and is **reversible**: `neon.swept` keeps what it changed, and a
+real result for that run and match takes it back before it counts itself (a
+phone that slept and rejoined its match ends with a win, not a win and a
+loss). A swept abandon fires no achievements. The same run going live again (a
+reload resuming it, an heir) takes the old page's marker over: not an abandon.
+A game that runs its own matches marks only its first match (the platform
+cannot see the next begin). `neon.daily` is this device's only (it also holds the streak freezes, below); a clock moved
+back never moves a day streak's `last` backwards.
 
 Two optional fields carry what the game's achievements and records read
 (below): `facts`, the match's (`{ level: "hard", daily: true }`), and
 `seatFacts`, each player's own (`{ "<id>": { mistakes: 0, notes: 3 } }`).
 Each is at most 16 keys of `a-z A-Z 0-9 _` (starting with a lower-case
 letter), each value text of at most 40 characters, a finite number, true,
-false or null; anything else is dropped. A result may also say how long the
+false or null; anything else is dropped. (The shell's solo boards read two
+more facts, raw, that conditions never see: a solo daily's `facts.dailyDate`
+("YYYY-MM-DD", local) and `facts.board`, the player's own fields — `solved`
+or `cleared`, `ms` and the game's count — docs/accounts.md "Solo boards".)
+A result may also say how long the
 match took in `ms`; a managed game's comes from the host's clock without
 asking.
+
+### The end card's extras
+
+Retention items on a managed game's end card (lib/sdk-managed.js `retain`,
+`shareResult`; lib/history.js, lib/retention.js). All of it is this device's
+own memory, nothing is sent anywhere, and nothing ranks you against other
+people (casual, not competitive).
+
+- **SHARE.** `navigator.share` when the browser has it, else the text is
+  copied with a "Copied" toast. The text is spoiler-free: the game's title,
+  how it went ("Solved in 1:23", "Won", "Lost"), a streak line ("🔥 4 in a
+  row", else "📅 3 days in a row" when there is one), the game's own
+  optional `share` block (result field `share: string`, sdk-v2.md), and the
+  link `<arcade>?game=<id>`. No tracking parameters. `share` and the title are
+  cleaned by an **allowlist** (`cleanShare`, `cleanTitle`): letters, numbers,
+  punctuation, symbols, emoji (a joiner or selector only inside an emoji
+  sequence) and plain spaces stay; every control, format (zero-width, bidi,
+  soft hyphen, tag, separator) and private-use character goes, and so does any
+  word that looks like a link or an address (something, then `.` `:` `/` or
+  `@`, then something), unless it is only a number, time or score (3:21, 4/6,
+  12.5). At most 8 lines and 400 characters.
+- **Against your history.** After a solo or puzzle result (solved, failed or
+  played, not a one-phone game), up to two lines from the last 50 results in
+  the game and its options (`neon.history`, keyed by the game plus a short stable hash of its
+  non-bot options, so a 5x5 time is never set beside a 9x9; the bots' level is
+  not one; `{ game: [[ms, solved 1/0/null, score]…] }`):
+  "Your best time", "Faster than your last 10", "3rd best of 41" (times
+  compare among solves only; a failed attempt's score is no score to beat), "Your best score". A first result says nothing.
+  The guess histogram is the game's to show, later.
+- **Closest achievement.** The one unearned achievement of the game that is
+  at least half done: "2 more to go for Sharp Eye", "1 more in a row for Hat
+  Trick". From the game's declared rules and its records state; nothing when
+  none is close. (The platform's cross-game achievements are not offered.)
+- **Rival bots.** Bots-only tables only, never with people (a person on the
+  host's phone counts as a person). In a game with `"botLevels": true` the
+  host names the bot seats from the level at the start of every match (and so
+  again after CHANGE PLAYERS or a level offer taken): `room.renameBot`, so the
+  roster, the board and the end card say the same name. Easy PIP, DOT, BEAN,
+  MOSS; Medium NOVA, VEGA, ECHO, JUNO; Hard REX, TITAN, BLAZE, ORION (a fifth
+  is "PIP 2"). A game without `botLevels` keeps the party's bot names
+  (lib/net.js `BOT_NAMES`). The record against each bot, by its name, is kept
+  per game in `neon.rivals` (`{ game: { NAME: [you, them] } }`, wins and
+  losses; a draw or a shared slot counts for neither). After a competitive
+  match the card shows the bot at the table you have played most: "Nova leads
+  7–5", "You lead Rex 3–1".
+- **Try another level.** In a bots-only match of a game with `"botLevels":
+  true`: after 3 wins in a row at Easy or Medium the card offers the next
+  level up ("TRY HARD?", from Easy "TRY MEDIUM?"); after 3 losses in a row at
+  Medium or Hard, one step down ("TRY EASY?"). Streaks are kept per game in
+  `neon.adapt`; a draw, a competitive result against people, a match left
+  (seen as the record's `abandoned` going up, at the next result) or a level
+  changed on the pre-game page ends it, and an offer is made once for a streak. Tapping sets `botLevel` in
+  `neon.options` (as the pre-game page would) and starts the rematch at once
+  at that level: the one rematch that follows a choice. Only the host sees
+  it (a bots-only table has no one else).
+
+Unmanaged games draw their own end screen (the platform has no card for
+them), so none of this appears there.
+
+## The home screen's retention (Lokesh, 2026-12-31)
+
+Casual, local, no service. All of it is the device's localStorage, read when
+the home screen draws (`src/views/HomeTop.tsx`, `lib/portal.js`).
+
+**Day streak.** The arcade-wide run (`NeonArcade.stats.daily()`) shows under
+the title as "🔥 6 days", and each game's card shows its own ("🔥 3 days" in
+its "You:" line). Nothing is shown at 0; a run reads 0 on read once it has
+lapsed.
+
+**Streak freezes** (arcade-wide streak only; a game's own stays strict).
+`neon.daily` = `{ cur, best, last, freezes, froze?, ack? }`. One freeze is
+earned each time the run reaches a multiple of 7 (7, 14, 21...), at most 2
+held (`FREEZE_EVERY`, `FREEZE_MAX`). A freeze is spent **by the first counted
+result after exactly one missed day** (`last` = today - 2): the run goes on
+(+1 for today; the missed day adds nothing) and `froze` is set. Two missed
+days reset to 1, the freezes kept. **Decay on read agrees with the write**
+(`dailyNow`): with a freeze held, a run last played two days ago still reads
+alive (`saving: true`), at three days it reads 0. The home screen shows
+"❄ 1" beside the flame while one is held, and says "A freeze kept your
+streak" once (`froze`, then `ackFreeze()` sets `ack`; a later use clears
+`ack`). `neon.daily` is **this device's only**: never synced, never merged
+with an account's records (`mergeIn` leaves it be), so freezes are per device
+too. Pure: `nextDaily`, `dailyNow`; tests in `scripts/test-stats.mjs`.
+
+**Reminder.** Optional, in Settings; the client and Worker are in
+docs/accounts.md "Streak reminders".
+
+**CONTINUE tile.** Above the party banner, "Continue Sudoku · 3 min ago",
+✕ to dismiss (until that game is saved again). Only where resuming really
+works (`lib/home.js` `RESUMABLE`): a sandboxed game's state is only its own
+store (`neon.g.<id>`), so the shell offers a game only if it keeps a
+resumable save there and shows its own CONTINUE / RESUME for it:
+`lokeshmohanty/sudoku` (`store.current`, one-player table) and
+`lokeshmohanty/stack-up` (`store.resume`, alone). The tile opens the game's
+usual solo table; the game's own CONTINUE / RESUME is one tap more (a frame
+cannot be told to resume from outside), and the tile says so ("Then tap
+CONTINUE in the game"). It goes when the store shows the game finished (a
+Sudoku `current` whose `entries` equal its `solution`, or null; Stack Up's
+`resume` null or not in play), also when another tab changes it. The time is `neon.home.saved`, which
+`lib/sdk-host.js` stamps on each `store.set` of a resumable key (Stack Up's
+own `at` is used). Not offered: a managed game's match in progress (the
+snapshot is in memory, for the heir's handover only: a reload deals a fresh
+bots game), and a `neon.pending` marker (it exists to count a left match as a
+loss, not to resume it). To make another game eligible, add it to
+`RESUMABLE` once its pre-game page offers a resume of that save.
+
+**Welcome back.** `neon.visit` holds the last visit. It is stamped (on load,
+and when the page is hidden) only by a **plain home visit**: a deep link
+(an invite, a game's address) after a long absence does not use it up. After 7 or more days away (`welcomeDue`; a first
+visit is not away) a plain visit opens **one** sheet (`src/WhatsNew.tsx`,
+`sheetPlan`): "Welcome back!", the games with a daily (sudoku, five-letters,
+pixel-logic, tile-trail, defuse) as links, your best day streak, and the top
+3 changes (the unseen ones, else those dated since the visit). It is the
+What's new sheet with that heading, so the two never stack; What's new alone
+is as before. Same dismissal: everything is marked seen.
+
+Tests: `scripts/test-home.mjs` (continue eligibility, welcome trigger, one
+sheet), `scripts/test-home-screen.mjs` (390x844 layout: the flame and freeze,
+the tile, the sheet, the Settings row; taps >= 44px, no sideways scroll).
 
 ## Achievements and records
 
@@ -196,7 +371,7 @@ build, `validate-game`, the PR check) and the Worker all run.
 
 | Field | |
 |---|---|
-| `outcome` | `"won"`, `"lost"`, `"drawn"` or `"played"` (co-op, one phone), as lib/stats.js reads it |
+| `outcome` | `"won"`, `"lost"`, `"drawn"`, `"solved"`, `"failed"` or `"played"` (co-op without `solved`, one phone), as lib/stats.js reads it |
 | `won` | true when `outcome` is `"won"`. A game alone with one seat in an `ffa` result counts as won (Bubble Rush alone): require `"seats": { ">=": 2 }` for a win over someone |
 | `place` | 1 for first; null for a one-phone game |
 | `kind` | the result's kind |
@@ -205,6 +380,7 @@ build, `validate-game`, the PR check) and the Worker all run.
 | `ms` | how long the match took: the host's clock for a managed game, else the result's `ms`, else this device's time from the game's start or last result (at most 90 minutes) |
 | `match` | which match of the run, from 0 |
 | `streak` | this game's win streak after this result |
+| `solveStreak` | this game's solved-in-a-row after this result |
 | `facts.<name>` | your `seatFacts` entry, else the match's `facts` |
 
 **A condition** is an object of fields, all of which must hold. A field's

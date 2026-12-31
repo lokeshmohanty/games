@@ -19,3 +19,11 @@
   padding: 0 4px;
   color: var(--accent);
 }
+.view-leaderboards .party-mini.board-toggle {
+  min-height: 44px;
+  min-width: 44px;
+}
+.view-leaderboards .board-gap {
+  margin: 0;
+  text-align: center;
+}

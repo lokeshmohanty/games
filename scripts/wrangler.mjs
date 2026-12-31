@@ -50,7 +50,7 @@ export async function startWrangler(vars = {}) {
 	}
 	const port = await freePort();
 	const inspector = await freePort();
-	const args = ["dev", "--port", String(port), "--ip", "127.0.0.1", "--inspector-port", String(inspector), "--persist-to", state];
+	const args = ["dev", "--port", String(port), "--ip", "127.0.0.1", "--inspector-port", String(inspector), "--persist-to", state, "--test-scheduled"];
 	for (const [k, v] of Object.entries(vars)) args.push("--var", `${k}:${v}`);
 	let log = "";
 	let exited = false;

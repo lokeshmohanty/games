@@ -195,6 +195,8 @@ export async function sendPush(env, sub, text, { ttl = 600, topic = null, urgenc
 			...(topic ? { Topic: topic } : {}),
 		},
 		body,
+		// A push service that hangs must not hold the rest of a batch (or the cron's snapshot) behind it.
+		signal: AbortSignal.timeout(8000),
 	});
 	await res.body?.cancel();
 	return { status: res.status, gone: res.status === 404 || res.status === 410 };

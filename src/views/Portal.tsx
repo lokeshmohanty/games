@@ -17,6 +17,7 @@ import { createEffect, on, onCleanup, onMount } from "solid-js";
 import "../../lib/portal.js";
 import "../../lib/my-games.js";
 import { openJoinCode } from "../JoinCode";
+import HomeTop from "./HomeTop";
 import { askNameOnce } from "../NamePrompt";
 import { currentUrl, navigate, portalTab, viewOf } from "../router";
 import "./portal.css";
@@ -86,6 +87,8 @@ export default function Portal() {
 			</p>
 			{/* Filled in only when this browser can actually install the app. */}
 			<div class="install-slot" data-install-slot />
+			{/* The day streak (🔥, ❄ freezes) and CONTINUE: src/views/HomeTop.tsx. */}
+			<HomeTop />
 
 			<div
 				class="party-banner"

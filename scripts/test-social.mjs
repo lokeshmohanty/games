@@ -654,13 +654,13 @@ try {
 		const outCtx = await browser.newContext(phone);
 		const op = await outCtx.newPage();
 		op.on("pageerror", (e) => check(`no page error signed out (${e.message})`, false));
-		await op.goto(page("?page=leaderboards"));
+		await op.goto(page("?page=leaderboards&tab=groups"));
 		check("signed out, Leaderboards says what it is and offers SIGN IN", await op.locator('.view-leaderboards [data-section="signin"] button', { hasText: "SIGN IN" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
 		await outCtx.close();
 
 		// Lee: no group yet (a person of their own, so Ana's groups below are untouched).
 		const lee = await device("Lee");
-		await lee.p.goto(page("?page=leaderboards"));
+		await lee.p.goto(page("?page=leaderboards&tab=groups"));
 		const tab = lee.p.locator('[data-nav] .site-tab[data-tab="leaderboards"]');
 		await tab.waitFor({ timeout: TIMEOUT });
 		// Measured once laid out: while the view's chunk lands the row can
@@ -693,7 +693,7 @@ try {
 		await lee.p.locator('[data-section="board"] [data-board-toggle]').waitFor({ timeout: TIMEOUT });
 		await lee.p.waitForTimeout(300);
 		check("the picker switches groups: that group's board, its address, remembered on this device", boards.at(-1) === `/api/groups/${clubId}/board` && new URL(lee.p.url()).searchParams.get("group") === clubId && (await lee.p.evaluate(() => localStorage.getItem("neon.board.group"))) === clubId, { boards, url: lee.p.url() });
-		await lee.p.goto(page("?page=leaderboards"));
+		await lee.p.goto(page("?page=leaderboards&tab=groups"));
 		await pick.waitFor({ timeout: TIMEOUT });
 		check("…and opened again with no group named, it shows the one last picked", (await pick.inputValue()) === clubId);
 		await lee.p.setViewportSize({ width: 1280, height: 800 });
