@@ -16,6 +16,7 @@
     "max": 8
   },
   "bots": true,
+  "botLevels": true,
   "options": [
     {
       "id": "lives",

@@ -169,12 +169,13 @@ export function validateManifest(m) {
 function validateOptions(m) {
 	const p = [];
 	if (m.turnTimer != null && (typeof m.turnTimer !== "boolean" || (m.turnTimer && (m.state !== "managed" || m.tick)))) p.push('"turnTimer" is true or false, and true needs "state": "managed" and turns (no "tick")');
+	if (m.botLevels != null && (typeof m.botLevels !== "boolean" || (m.botLevels && (m.bots === false || m.kind === "shared")))) p.push('"botLevels" is true or false, and true needs a game with bots (not "bots": false, not "kind": "shared")');
 	if (m.options == null) return p;
 	if (!Array.isArray(m.options) || m.options.length > 6) return [...p, '"options" is a list of at most 6'];
 	const ids = new Set();
 	for (const o of m.options) {
-		if (!o || typeof o !== "object" || !/^[a-z][a-zA-Z0-9-]{0,23}$/.test(o.id ?? "") || o.id === "turnTimer" || ids.has(o.id)) {
-			p.push('each option needs its own "id" (a-z first, then a-z, A-Z, 0-9, -; not "turnTimer")');
+		if (!o || typeof o !== "object" || !/^[a-z][a-zA-Z0-9-]{0,23}$/.test(o.id ?? "") || o.id === "turnTimer" || o.id === "botLevel" || ids.has(o.id)) {
+			p.push('each option needs its own "id" (a-z first, then a-z, A-Z, 0-9, -; not "turnTimer" or "botLevel")');
 			continue;
 		}
 		ids.add(o.id);

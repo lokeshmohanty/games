@@ -280,6 +280,33 @@ console.log("\nthe bot");
 }
 
 // ---------------------------------------------------------------------------
+console.log("\nthe bot's levels (game.json botLevels)");
+{
+	check("a missing or unknown level is medium", R.levelOf(undefined) === "medium" && R.levelOf("nightmare") === "medium" && R.levelOf("hard") === "hard");
+	// Hard v easy on a 2-player board, seats swapped each game, seeded.
+	const N = 30;
+	let hard = 0;
+	let worst = 0;
+	for (let seed = 1; seed <= N; seed++) {
+		const rng = mulberry32(5000 + seed);
+		const b = R.newGame(2);
+		const hardSeat = seed % 2;
+		while (b.winner === null && b.moves < 3000) {
+			const hs = b.turn === hardSeat;
+			const t0 = performance.now();
+			const c = R.botMove(b, rng, hs ? "hard" : "easy");
+			if (hs) worst = Math.max(worst, performance.now() - t0);
+			if (!R.legal(b, c)) throw new Error(`illegal ${hs ? "hard" : "easy"} move ${c}`);
+			R.play(b, c);
+		}
+		if (b.winner === hardSeat) hard++;
+	}
+	console.log(`  hard won ${hard} of ${N} against easy; hard's slowest move ${worst.toFixed(1)} ms`);
+	check("hard beats easy at least 80% of seeded games", hard / N >= 0.8, `${hard}/${N}`);
+	check("hard's move stays under 50 ms on a laptop at 6 x 9", worst < 50, `${worst.toFixed(1)} ms`);
+}
+
+// ---------------------------------------------------------------------------
 console.log("\nwhole games, bots only");
 {
 	let stuck = 0;

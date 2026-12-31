@@ -245,7 +245,9 @@ function flatBid(game, id, rng) {
 	return Math.min(me.credits, Math.round((me.credits / left) * (0.85 + 0.3 * rng())));
 }
 
-const strategies = { bot: botBid, random: randomBid, flat: flatBid };
+/** The bot at a level (game.json botLevels): the platform gives one level per match; here one per seat, to compare them. */
+const atLevel = (level) => (game, id, rng) => botBid({ ...game, rules: { ...game.rules, botLevel: level } }, id, rng);
+const strategies = { bot: botBid, random: randomBid, flat: flatBid, easy: atLevel("easy"), hard: atLevel("hard"), medium: atLevel("medium") };
 
 /** Play one game; returns each seat's share of the win (shared wins split). */
 function play(kinds, rng) {
@@ -380,7 +382,7 @@ console.log("\nthe hot colour (the setup's option)");
 console.log("\nthe host's options (2026-12-10)");
 {
 	const R2 = R;
-	check("the defaults are today's rules", JSON.stringify(R2.rulesOf({})) === JSON.stringify({ price: "second", credits: 100, tie: "none", reveal: "all" }));
+	check("the defaults are today's rules", JSON.stringify(R2.rulesOf({})) === JSON.stringify({ price: "second", credits: 100, tie: "none", reveal: "all", botLevel: "medium" }));
 	check("anything unknown is its default", JSON.stringify(R2.rulesOf({ price: "x", credits: 7, tie: 1, reveal: null })) === JSON.stringify(R2.rulesOf({})));
 	// a) the winner pays the highest bid
 	const first = resolveLot({ a: 30, b: 12 }, { price: "first" });
@@ -432,4 +434,32 @@ console.log("\nthe host's options (2026-12-10)");
 }
 
 console.log(failures ? `\n${failures} neon bid check${failures > 1 ? "s" : ""} failed` : "\nall neon bid checks passed");
+// ---------------------------------------------------------------------------
+console.log("\nthe bot's levels");
+{
+	check("a missing or unknown level is medium", R.levelOf(undefined) === "medium" && R.levelOf("x") === "medium" && R.levelOf("hard") === "hard");
+	check("the level travels with the rules, so a reload keeps it", R.newGame(["a", "b"], Math.random, { botLevel: "hard" }).rules.botLevel === "hard" && R.newGame(["a", "b"]).rules.botLevel === "medium");
+	const rng = mulberry32(77);
+	let illegal = 0;
+	const duel = (a, b, games) => {
+		let wins = 0;
+		for (let n = 0; n < games; n++) {
+			const flip = n % 2;
+			const r = play(flip ? [b, a] : [a, b], rng);
+			illegal += r.illegal;
+			wins += r.share[flip ? 1 : 0];
+		}
+		return wins / games;
+	};
+	const G = 1000;
+	const he = duel("hard", "easy", G);
+	const hm = duel("hard", "medium", G);
+	const me = duel("medium", "easy", G);
+	console.log(`  ·    hard v easy ${(he * 100).toFixed(1)}%, hard v medium ${(hm * 100).toFixed(1)}%, medium v easy ${(me * 100).toFixed(1)}% (of ${G}, shared wins split)`);
+	check("hard beats easy", he >= 0.6, `${(he * 100).toFixed(1)}%`);
+	check("medium beats easy", me >= 0.55, `${(me * 100).toFixed(1)}%`);
+	check("hard is no weaker than medium", hm >= 0.5, `${(hm * 100).toFixed(1)}%`);
+	check("no level bids more than it has", illegal === 0, `${illegal}`);
+}
+
 process.exit(failures ? 1 : 0);

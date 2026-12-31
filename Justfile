@@ -78,7 +78,7 @@ serve-lan: install
 # community games, so it runs after them, not in test-static.
 
 # Every suite, in the order they get slower.
-test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device
+test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-bot-level test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
 test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-records test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
@@ -99,7 +99,7 @@ test-shard n:
     @[ "${NEON_BUILT:-}" = 1 ] || {{just}} pyodide community check-games build
     {{just}} _shard-{{n}}
 
-_shard-1: test-bots
+_shard-1: test-bots test-bot-level
 _shard-2: test-room test-party test-scan test-theme test-same-device test-external
 _shard-3: test-pwa test-devkit test-managed test-portal test-protocol test-webapp test-rules-screen test-conformance
 _shard-4: test-wrangler
@@ -195,6 +195,8 @@ test-rules:
     node scripts/test-neon-bid.mjs
     node scripts/test-undercover.mjs
     node scripts/test-neon-fission.mjs
+    node scripts/test-connect4.mjs
+    node scripts/test-neon-survival.mjs
     node scripts/test-who-starts.mjs
     node scripts/test-options.mjs
     node scripts/test-randomness.mjs
@@ -227,6 +229,10 @@ test-conformance *lanes: (_not-recipes "test-conformance" lanes) pyodide
 # Every game playable by one person, and the mobile layouts at 390x844.
 test-bots:
     node scripts/test-bots.mjs
+
+# The bots' Easy / Medium / Hard on the pre-game page, at 390x844, remembered across a reload.
+test-bot-level:
+    node scripts/test-bot-level.mjs
 
 # People beside you on your phone (PERSON seats): every game that takes them, both people playing, Neon Bid's pass cover.
 test-same-device:

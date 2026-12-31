@@ -684,6 +684,7 @@ These fields add to the base `game.json` (platform.md, "`game.json`"):
 | `"leaderboard"` | retired 2026-11-25: accepted, read by nothing (no boards; platform.md "`game.json`") |
 | `"options"` | the host's choices on the pre-game page, today's rule each one's default (below, "Options") |
 | `"turnTimer"` | `true`: a managed game with turns (no `tick`) offers the platform's turn timer (below, "The turn timer") |
+| `"botLevels"` | `true`: the platform's bot level (Easy / Medium / Hard) is offered on the pre-game page; read it as `opts.botLevel` (below, "The bot level") |
 | `"achievements"`, `"records"` | what a player earns and keeps in this game, as data-only conditions on the result (a base field, platform.md "Achievements and records"); the result carries what they read in `facts` and `seatFacts` |
 
 **Rules** (Lokesh, 2026-11-15: "the first time the user opens it, a
@@ -762,6 +763,28 @@ the picks live, disabled. No UI of the game's own.
   played on one phone, keeps its options on its own setup screen (its
   discussion timer: off / 60 s / 90 s). `just test-rules`
   (scripts/test-options.mjs, test-neon-bid.mjs) plays every non-default.
+
+**The bot level** (2026-12-31). A game that says `"botLevels": true` gets
+one more platform option on its pre-game page, after the manifest's own and
+the turn timer: **Bots** Easy / Medium (the default) / Hard, id `botLevel`
+(lib/games.js `NeonArcade.BOT_LEVEL`). One level for every bot at the table.
+- **What the game gets:** `"easy" | "medium" | "hard"`: a managed game as
+  `opts.botLevel` in `init`, a protocol game as `options.botLevel` in the
+  `init` message. Missing or unknown (an older shell, a stale value) means
+  `"medium"`: read it with that fallback, and keep it in the game's state so
+  a reload keeps the level.
+- **Where it is set:** only on the pre-game page, before the first match
+  (the host picks, everyone else sees it read-only); PLAY AGAIN keeps it.
+  Remembered per game on the host's device in `neon.options`, like any
+  option: pick Hard once and Hard is preselected next time. The picker is
+  shown for every opted-in game, whether or not a seat is a bot yet.
+- **Manifest:** `"botLevels"` is a boolean (scripts/manifest.mjs); `true`
+  is refused for `"bots": false` and `"kind": "shared"`. The id `botLevel`
+  is reserved, like `turnTimer`.
+- **The arcade's own** (all four with bots): Connect 4 (search depth and
+  blunders), Neon Fission (noise, candidates, a reply check), Neon Bid
+  (valuation noise and tightness), Neon Survival (danger radius, speed cap,
+  reaction time). `just test-rules` has each play hard against easy.
 
 **The turn timer** (Lokesh, 2026-12-10: "add timers (optional) to turn
 based games"). A managed game with turns (no `tick`) that says

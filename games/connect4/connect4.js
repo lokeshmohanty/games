@@ -79,7 +79,7 @@ function winLine(board, row, col, player) {
 // SLICE_MS, continued on the next macrotask, and `bot()` returns a promise
 // of its move, which the runtime awaits (docs/sdk-v2.md "Managed state").
 // The search and its answer are unchanged; only when it runs is.
-let BOT_DEPTH = 5; // 4 on the bigger boards: more columns, a wider tree
+let BOT_DEPTH = 4; // set per move from the level (`levelOf`); one less on the bigger boards: more columns, a wider tree
 const SLICE_MS = 8; // the longest stretch the search keeps the frame
 let sliceEnd = Infinity; // when the running slice should yield
 // The clock is read at every position searched: read every 64th, the first
@@ -112,7 +112,6 @@ function setDims({ cols, rows, need }) {
 	NEED = need;
 	const mid = (COLS - 1) / 2;
 	BOT_ORDER = [...Array(COLS).keys()].sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid) || a - b);
-	BOT_DEPTH = COLS > 7 ? 4 : 5;
 	WINDOWS = windows();
 	return true;
 }
@@ -180,6 +179,18 @@ function* search(board, depth, alpha, beta, turn, me) {
 // exactly as before. MARGIN is one "two in a line" (evaluate's 8): 11 of 12
 // seeds open a bots-only game differently over eight moves (6 gave 4).
 const MARGIN = 8;
+// The bot's level (2026-12-31, game.json "botLevels"; `opts.botLevel`, one for
+// every bot, "medium" when missing or unknown). depth: plies searched (one
+// less on the bigger boards, never under 2); margin: how far from the best
+// a column may be and still be drawn; blunder: the chance of a random column
+// that does not hand over a win, instead of the search's; block: the chance
+// that an immediate win of the opponent's is still blocked when it blunders.
+const LEVELS = {
+	easy: { depth: 2, margin: 48, blunder: 0.2, block: 0.85 },
+	medium: { depth: 4, margin: MARGIN, blunder: 0, block: 1 },
+	hard: { depth: 6, margin: 4, blunder: 0, block: 1 },
+};
+const levelOf = (v) => (Object.hasOwn(LEVELS, v) ? v : "medium");
 const DECIDED = 5000; // a search value past this is a forced win or loss
 
 /** A small seeded generator (mulberry32) whose whole state is one number, so it travels in a snapshot. */
@@ -200,9 +211,40 @@ function rng(seed) {
  * `search`. `pick` (0..1) chooses among the near-best columns; 0 is the
  * first of them in centre-out order.
  */
-function* columnFor(board0, me, pick = 0) {
+function* columnFor(board0, me, pick = 0, level = "medium", dice = null) {
+	const L = LEVELS[levelOf(level)];
+	// One less on the bigger boards, and for hard's first few discs (an empty
+	// board at six plies took 0.9 s a move here, 98 ms once it fills; the opening is not where it is won).
+	const discs = board0.reduce((n, row) => n + row.filter(Boolean).length, 0);
+	BOT_DEPTH = Math.max(2, L.depth - (L.depth > 2 && (COLS > 7 || (L.depth > 5 && discs < 8)) ? 1 : 0));
 	const board = board0.map((row) => [...row]);
 	const cols = BOT_ORDER.filter((c) => board[0][c] === 0);
+	// A mistake (easy): a random column that does not give the opponent a win
+	// on top of it; the opponent's immediate win is still blocked `block` of the time.
+	if (dice && L.blunder && dice.next() < L.blunder) {
+		const foe = me === RED ? YELLOW : RED;
+		const wins = (who) => cols.filter((c) => {
+			const r = dropRowIn(board, c);
+			board[r][c] = who;
+			const w = checkWin(board, r, c, who);
+			board[r][c] = 0;
+			return w;
+		});
+		const mine = wins(me);
+		const theirs = wins(foe);
+		if (mine.length) return mine[0];
+		if (theirs.length && dice.next() < L.block) return theirs[0];
+		const safe = cols.filter((c) => {
+			const r = dropRowIn(board, c);
+			board[r][c] = me;
+			const ok = r === 0 || (board[r - 1][c] = foe, !checkWin(board, r - 1, c, foe));
+			if (r > 0) board[r - 1][c] = 0;
+			board[r][c] = 0;
+			return ok;
+		});
+		const from = safe.length ? safe : cols;
+		return from[Math.min(from.length - 1, Math.floor(dice.next() * from.length))];
+	}
 	const values = [];
 	for (const c of cols) {
 		const r = dropRowIn(board, c);
@@ -212,7 +254,7 @@ function* columnFor(board0, me, pick = 0) {
 		values.push(value);
 	}
 	const best = Math.max(...values);
-	const near = cols.filter((_, i) => (best >= DECIDED ? values[i] === best : values[i] >= best - MARGIN && values[i] > -DECIDED));
+	const near = cols.filter((_, i) => (best >= DECIDED ? values[i] === best : values[i] >= best - L.margin && values[i] > -DECIDED));
 	if (!near.length) return cols[values.indexOf(best)]; // every column loses: the longest resistance, as before
 	return near[Math.min(near.length - 1, Math.floor(pick * near.length))];
 }
@@ -245,7 +287,7 @@ function sliced(gen) {
 }
 
 /** The column the side `me` plays, without holding the frame: a promise. */
-const chooseColumn = (board, me, pick) => sliced(columnFor(board, me, pick));
+const chooseColumn = (board, me, pick, level, dice) => sliced(columnFor(board, me, pick, level, dice));
 
 let s = null; // { match, board, turn, winner, started, red, yellow, moves, line, last, rng }
 const colourOf = (id) => (id === s.red ? RED : id === s.yellow ? YELLOW : 0);
@@ -254,10 +296,11 @@ const idOf = (colour) => (colour === RED ? s.red : s.yellow);
 arcade.managed({
 	init({ seats, match, first, seed, opts }) {
 		const dims = dimsOf(opts);
+		const level = levelOf(opts?.botLevel); // in the snapshot: a reload keeps it
 		setDims(dims);
 		const team = (t, i) => (seats.find((p) => p.team === t) ?? seats[i])?.id ?? null;
 		// `rng`: the bot's generator, from the match's seed (a run replays); in the snapshot, not the view.
-		s = { match: match + 1, ...dims, board: emptyBoard(), turn: RED, winner: null, started: true, red: team("A", 0), yellow: team("B", 1), moves: 0, line: null, last: null, rng: (Math.abs(Math.floor(Number(seed) || 0)) ^ 0xc0ec4) >>> 0 };
+		s = { match: match + 1, ...dims, level, board: emptyBoard(), turn: RED, winner: null, started: true, red: team("A", 0), yellow: team("B", 1), moves: 0, line: null, last: null, rng: (Math.abs(Math.floor(Number(seed) || 0)) ^ 0xc0ec4) >>> 0 };
 		// Who drops first: the platform's `first`, which takes turns between
 		// rematches (docs/sdk-v2.md "Who starts"). Red stays red; only the
 		// opening move changes hands. An older shell sends none: red starts.
@@ -291,8 +334,9 @@ arcade.managed({
 	bot: async () => {
 		const r = rng(s.rng ?? 0);
 		const pick = r.next();
-		s.rng = r.state();
-		return { col: await chooseColumn(s.board, s.turn, pick) };
+		const col = await chooseColumn(s.board, s.turn, pick, s.level, r);
+		s.rng = r.state(); // after the extra draws a mistake takes
+		return { col };
 	},
 	result() {
 		if (s.winner === null) return null;
