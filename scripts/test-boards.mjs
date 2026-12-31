@@ -46,12 +46,12 @@ async function player(name, { hide_boards = 0, hide_public = 0 } = {}) {
 const NOW = Date.parse("2026-12-31T12:00:00Z");
 const TODAY = "2026-12-31";
 /** One request through the router, the clock pinned to NOW. */
-async function call(method, path, { token, body, headers = {} } = {}) {
+async function call(method, path, { token, body, headers = {}, now = NOW, raw } = {}) {
 	const res = await api(
 		new Request(`http://127.0.0.1:8787${path}`, {
 			method,
-			headers: { "X-Test-Now": String(NOW), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
-			body: body ? JSON.stringify(body) : undefined,
+			headers: { "X-Test-Now": String(now), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body || raw ? { "Content-Type": "application/json" } : {}), ...headers },
+			body: raw ?? (body ? JSON.stringify(body) : undefined),
 		}),
 		env,
 	);
@@ -93,6 +93,10 @@ console.log("\nboards: what is impossible");
 	refused({ dailyDate: "2026-02-30" }, "…and one that is no date");
 	refused({ dailyDate: undefined }, "…or none");
 	refused({ variant: "Easy Mode!" }, "a variant that is no name");
+	refused({ variant: "zzz-junk" }, "a level the game does not have");
+	refused({ variant: "" }, "…no level at all, for a game that has levels");
+	refused({ variant: undefined }, "…or none given");
+	refused({ game: "defuse", variant: "easy", board: { cleared: true, ms: 9000, hits: 0 } }, "another game's level");
 	refused({ game: "five-letters", variant: "easy", board: { solved: false, guesses: 6 } }, "a variant for a game that has none");
 	check("a date one day either side of the server's UTC date is fine", dateOk("2026-12-30", NOW) && dateOk("2027-01-01", NOW) && !dateOk("2026-12-29", NOW));
 	check("five-letters: a solve needs at least one guess, six is the most", (() => {
@@ -105,6 +109,7 @@ console.log("\nboards: what is impossible");
 		};
 		return f(0) === null && f(1) && f(6) && f(7) === null && f(0, false);
 	})());
+	check("a count that never arrived (Sudoku's marks) is the least, 0", checkRun({ ...ok, board: { solved: true, ms: 90_000 } }, NOW).score === 0 && checkRun({ ...ok, board: { solved: false } }, NOW).score === 0);
 	check("an unsolved run needs no time, and may have one", checkRun({ ...ok, board: { solved: false, mistakes: 3 } }, NOW).ms === null && checkRun({ ...ok, board: { solved: false, mistakes: 3, ms: 500 } }, NOW).ms === 500);
 	check("`at` is clamped to the last 3 days and a minute ahead", checkRun({ ...ok, at: 0 }, NOW).at === NOW - 3 * 86_400_000 && checkRun({ ...ok, at: NOW + 1e9 }, NOW).at === NOW + 60_000);
 	check("every game has the field the web-games result() writes", ["sudoku:solved:mistakes", "five-letters:solved:guesses", "pixel-logic:solved:slips", "tile-trail:cleared:shuffled", "defuse:cleared:hits"].every((x) => {
@@ -146,6 +151,7 @@ console.log("\nboards: ranking, first attempt, all-time");
 	const b2 = await daily();
 	check("…the daily board is unchanged (Ana still 2 mistakes in 120 s)", names(b2) === "Bo,Cy,Ana,Di" && b2.rows[2].score === 2 && b2.rows[2].ms === 120_000);
 	check("…but her all-time best is the better run", again.body.best === true && (await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.find((r) => r.name === "Ana").ms === 60_000);
+	check("(a later `at` never replaces the first, however often it is sent)", (await send(ana, { ...sudoku(0, 50_000), at: NOW + 9000 })).body.daily === false && (await daily()).rows.find((r) => r.name === "Ana").ms === 120_000);
 	// A queue flushed out of order: the earlier `at` is the first attempt.
 	const eve = await player("Eve");
 	await send(eve, { ...sudoku(0, 40_000), at: NOW - 1000 + 500 });
@@ -179,6 +185,8 @@ console.log("\nboards: who can read, and who is listed");
 	const anon = await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=easy`);
 	check("anyone can read (no sign-in), cacheable, open to every origin", anon.status === 200 && anon.body.you === null && /max-age/.test(anon.headers.get("cache-control")) && anon.headers.get("access-control-allow-origin") === "*");
 	check("a date outside the last week, or none, is a 400", (await call("GET", "/api/boards/sudoku/daily?date=2026-12-01")).status === 400 && (await call("GET", "/api/boards/sudoku/daily")).status === 400);
+	check("a read of a level the game does not have is a 400; none asked is the first level", (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=zzz`)).status === 400 && (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}`)).body.variant === "easy" && (await call("GET", `/api/boards/five-letters/best?variant=easy`)).status === 400);
+	check("`variants` lists only the game's own levels that have rows", (await daily()).variants.join() === "easy,hard" || (await daily()).variants.join() === "easy", (await daily()).variants);
 	check("an unknown game or kind is a 404", (await call("GET", "/api/boards/chess/daily?date=" + TODAY)).status === 404 && (await call("GET", "/api/boards/sudoku/weekly")).status === 404);
 	check("the old /api/lb/ still answers 410", (await call("GET", "/api/lb/global")).status === 410);
 	// Opting out.
@@ -240,6 +248,8 @@ console.log("\nboards: the owner hides an entry");
 	await hide("owner-secret", { ...target, hidden: false });
 	await hide("owner-secret", { game: "sudoku", account: ana.id, variant: "easy", hidden: false });
 	check("and can be shown again", names(await daily()).includes("Ana") && (await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.some((x) => x.name === "Ana"));
+	check("a body of `null`, an array or a string is a 400, not a 500", (await call("POST", "/api/admin/boards/hide", { token: "owner-secret", raw: "null" })).status === 400 && (await call("POST", "/api/admin/boards/hide", { token: "owner-secret", raw: "[]" })).status === 400 && (await call("POST", "/api/admin/boards/hide", { token: "owner-secret", raw: '"x"' })).status === 400);
+	check("…and a submit of `null` is a 400", (await call("POST", "/api/boards/submit", { token: bo.token, raw: "null" })).status === 400);
 	check("a bad game or account in the request is a 400", (await hide("owner-secret", { ...target, game: "chess" })).status === 400 && (await hide("owner-secret", { game: "sudoku" })).status === 400);
 }
 
@@ -251,11 +261,16 @@ console.log("\nboards: rate limit, export, deletion");
 	for (let i = 0; i < 5; i++) codes.push((await send(fast, { ...sudoku(0, 90_000 + i), variant: "expert", at: NOW + i })).status);
 	check("a player's writes are limited per window (3 here, 40 deployed): 200 ×3, then 429", codes.join() === "200,200,200,429,429", codes.join());
 	check("…another player is not held up by it", (await send(await player("Slow"), sudoku(0, 90_000))).status === 200);
+	const rows = () => db.prepare("SELECT k FROM kv WHERE k LIKE ?").all(`boards:rl:${fast.id}:%`).length;
+	check("one counter row for the window", rows() === 1, rows());
 	delete env.BOARD_RATE_MAX;
+	await call("POST", "/api/boards/submit", { token: fast.token, body: { ...sudoku(0, 90_000), variant: "expert", at: NOW + 50 }, now: NOW + 11 * 60_000 });
+	check("a later window's first write drops the old counter row", rows() === 1, rows());
 	const exp = (await call("GET", "/api/me/export", { token: ana.token })).body;
 	check("the export carries her rows", exp.soloBoards.daily.length >= 4 && exp.soloBoards.best.length >= 1 && exp.account.hideBoards === false);
 	await call("DELETE", "/api/me", { token: ana.token });
-	check("deleting the account deletes its rows", db.prepare("SELECT COUNT(*) n FROM solo_daily WHERE account = ?").get(ana.id).n === 0 && db.prepare("SELECT COUNT(*) n FROM solo_best WHERE account = ?").get(ana.id).n === 0);
+	await call("DELETE", "/api/me", { token: fast.token });
+	check("deleting the account deletes its rows and rate counter", rows() === 0 && db.prepare("SELECT COUNT(*) n FROM solo_daily WHERE account = ?").get(ana.id).n === 0 && db.prepare("SELECT COUNT(*) n FROM solo_best WHERE account = ?").get(ana.id).n === 0);
 }
 
 // ------------------------------------------------------------- the submit queue
@@ -327,6 +342,24 @@ console.log("\nboards: the submit queue (lib/solo-boards.js)");
 	await tick();
 	check("a result the server calls impossible (400) is dropped", Q.queued().length === 0);
 
+	// Anything but 400/422 is kept: a Worker not deployed yet answers 404.
+	outcome = () => ({ status: 404 });
+	Q.result({ game: "sudoku", result: result() });
+	await tick();
+	for (const status of [404, 503, 403, 405, 408, 410, 413]) {
+		outcome = () => ({ status });
+		await Q.flush();
+		check(`a ${status} keeps the entry`, Q.queued().length === 1, status);
+	}
+	outcome = () => ({ status: 422 });
+	await Q.flush();
+	check("a 422 (impossible) drops it", Q.queued().length === 0);
+	outcome = () => null;
+
+	// A daily ended unsolved (three mistakes, left, BOOM) is still the day's first attempt.
+	const left = Q.entryOf("lokeshmohanty/defuse", result({ solved: false, facts: { size: "small", dailyDate: "2026-12-31", board: { cleared: false, hits: 2, left: true } } }));
+	check("a left or failed daily is sent as unsolved, with its count and no time", left && left.board.cleared === false && left.board.hits === 2 && left.board.ms === undefined && left.board.left === undefined, left);
+
 	// Order and several entries.
 	outcome = () => ({ message: "offline" });
 	Q.result({ game: "sudoku", result: result() });
@@ -374,7 +407,11 @@ console.log("\nboards: the submit queue (lib/solo-boards.js)");
 	outcome = () => ({ message: "offline" });
 	localStorage.setItem("neon.boardq", JSON.stringify([{ account: "me1", game: "sudoku", dailyDate: "2026-12-25", variant: "easy", board: { solved: true, ms: 9000, mistakes: 0 }, at: Date.now() - 4 * 86_400_000 }]));
 	await Q.flush();
-	check("an entry nobody could deliver in three days is dropped", Q.queued().length === 0);
+	localStorage.setItem("neon.boardq", JSON.stringify([{ account: "me1", game: "sudoku", dailyDate: "2026-12-30", variant: "easy", board: { solved: true, ms: 9000, mistakes: 0 }, at: Date.now() - 86_400_000 }]));
+	const kept = (await Q.flush(), Q.queued().length === 1);
+	localStorage.setItem("neon.boardq", JSON.stringify([{ account: "me1", game: "sudoku", dailyDate: "2026-12-25", variant: "easy", board: { solved: true, ms: 9000, mistakes: 0 }, at: Date.now() - 3 * 86_400_000 }]));
+	await Q.flush();
+	check("an entry older than two days is dropped, one from yesterday is kept", kept && Q.queued().length === 0);
 	localStorage.setItem("neon.boardq", "not json");
 	check("a damaged queue is an empty one", Q.queued().length === 0);
 	for (let i = 0; i < 40; i++) {

@@ -137,6 +137,7 @@ export async function deleteMe(env, me) {
 		env.DB.prepare("DELETE FROM records WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM solo_daily WHERE account = ?").bind(id),
 		env.DB.prepare("DELETE FROM solo_best WHERE account = ?").bind(id),
+		env.DB.prepare("DELETE FROM kv WHERE k LIKE ?").bind(`boards:rl:${id}:%`),
 		env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(id),
 	]);
 	return { deleted: true };

@@ -85,13 +85,15 @@ export function check(b, t) {
 	const g = GAMES[game];
 	if (!dateOk(b.dailyDate, t, 1)) throw new HttpError(400, "dailyDate is a date within a day of today");
 	const variant = b.variant === undefined || b.variant === null ? "" : String(b.variant);
-	if (variant !== "" && !VARIANT.test(variant)) throw new HttpError(400, "variant is a level, size or layout name");
-	if (!g.variants.length && variant !== "") throw new HttpError(400, "that game has no variants");
+	// A game with levels takes only its own (no "" and no made-up names); one without takes none.
+	if (g.variants.length ? !g.variants.includes(variant) : variant !== "") throw new HttpError(400, g.variants.length ? `variant is one of ${g.variants.join(", ")}` : "that game has no variants");
 	const r = b.board;
 	if (!r || typeof r !== "object" || Array.isArray(r)) throw new HttpError(400, "board is the result's facts.board");
 	const solved = r[g.solved];
 	if (typeof solved !== "boolean") throw new HttpError(400, `board.${g.solved} is true or false`);
-	const score = r[g.count];
+	// A count the page never got (Sudoku's marks report from the player's phone can miss) is the
+	// least there can be: the device's word is taken, and a lost run is worse than a generous one.
+	const score = r[g.count] === undefined ? g.min ?? 0 : r[g.count];
 	if (!Number.isInteger(score) || score < 0 || score > g.max) throw new HttpError(400, `board.${g.count} is a count from 0 to ${g.max}`);
 	if (solved && score < (g.min ?? 0)) throw new HttpError(400, `board.${g.count} is at least ${g.min}`);
 	let ms = r.ms ?? null;
@@ -112,7 +114,7 @@ async function charge(env, account, t) {
 	const win = Math.floor(t / RATE_MS);
 	const k = `boards:rl:${account}:${win}`;
 	const n = (await env.DB.prepare("INSERT INTO kv (k, v) VALUES (?, '1') ON CONFLICT (k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 RETURNING v").bind(k).first()).v;
-	if (n === 1) await env.DB.prepare("DELETE FROM kv WHERE k LIKE ? AND k != ?").bind(`boards:rl:${account}:%`, k).run();
+	if (Number(n) === 1) await env.DB.prepare("DELETE FROM kv WHERE k LIKE ? AND k != ?").bind(`boards:rl:${account}:%`, k).run();
 	if (Number(n) > max) throw new HttpError(429, "too many results from this player; wait a few minutes");
 }
 
@@ -120,19 +122,18 @@ const isListed = (a) => !a.hide_boards && !a.hide_public;
 
 export async function submit(env, me, request) {
 	const t = requestNow(env, request);
-	const s = check(await body(request, 2048), t);
+	const s = check((await body(request, 2048)) ?? {}, t);
 	await charge(env, me.id, t);
 	const out = { daily: false, best: false, listed: isListed(me) };
 	const ms = s.ms;
-	const have = await env.DB.prepare("SELECT at FROM solo_daily WHERE account = ? AND game = ? AND day = ? AND variant = ?").bind(me.id, s.game, s.day, s.variant).first();
-	// The first attempt: the earliest `at` for the day. The same run sent twice (a retry) changes nothing.
-	if (!have || s.at < have.at) {
-		await env.DB.prepare(
-			`INSERT INTO solo_daily (account, game, day, variant, solved, score, ms, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			 ON CONFLICT (account, game, day, variant) DO UPDATE SET solved = excluded.solved, score = excluded.score, ms = excluded.ms, at = excluded.at`,
-		).bind(me.id, s.game, s.day, s.variant, s.solved ? 1 : 0, s.score, ms, s.at).run();
-		out.daily = true;
-	}
+	// The first attempt: the earliest `at` for the day, decided in one statement (two writers cannot
+	// both win). The same run sent twice (a retry) changes nothing.
+	const put = await env.DB.prepare(
+		`INSERT INTO solo_daily (account, game, day, variant, solved, score, ms, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (account, game, day, variant) DO UPDATE SET solved = excluded.solved, score = excluded.score, ms = excluded.ms, at = excluded.at
+		 WHERE excluded.at < solo_daily.at`,
+	).bind(me.id, s.game, s.day, s.variant, s.solved ? 1 : 0, s.score, ms, s.at).run();
+	out.daily = (put.meta?.changes ?? 0) > 0;
 	if (s.solved) {
 		const best = await env.DB.prepare("SELECT score, ms FROM solo_best WHERE account = ? AND game = ? AND variant = ?").bind(me.id, s.game, s.variant).first();
 		if (!best || better({ solved: true, score: s.score, ms }, { solved: true, score: best.score, ms: best.ms })) {
@@ -174,7 +175,7 @@ export async function board(env, game, kind, { date = null, variant = "", limit 
 	const out = rows.map((r, i) => shape(r, i + 1));
 	// Variants that have a board in this scope, in the game's own order.
 	const seen = new Set((await all(env.DB.prepare(`SELECT DISTINCT s.variant AS v ${scope}`).bind(...scopeArgs))).map((r) => r.v));
-	const variants = [...new Set([...g.variants.filter((v) => seen.has(v)), ...[...seen].sort()])];
+	const variants = g.variants.filter((v) => seen.has(v));
 	let you = null;
 	let listed = null;
 	if (viewer) {
@@ -206,8 +207,10 @@ export async function read(env, request, seg) {
 		// Today and the past week: a day's board is browsed, never searched.
 		if (!dateOk(date ?? "", t, 8)) throw new HttpError(400, "date is a day within the last week (YYYY-MM-DD)");
 	}
-	const variant = q.get("variant") ?? "";
-	if (variant !== "" && !VARIANT.test(variant)) throw new HttpError(400, "variant is a level, size or layout name");
+	const g = GAMES[game];
+	// No variant asked for: the game's first level (or none, for a game without).
+	const variant = q.get("variant") ?? g.variants[0] ?? "";
+	if (g.variants.length ? !g.variants.includes(variant) : variant !== "") throw new HttpError(400, g.variants.length ? `variant is one of ${g.variants.join(", ")}` : "that game has no variants");
 	const limit = Math.min(Math.max(Number.parseInt(q.get("limit") ?? "", 10) || LIMIT, 1), LIMIT_MAX);
 	const viewer = request.headers.has("Authorization") ? await sessionOf(env, request) : null;
 	return { body: await board(env, game, kind, { date, variant, limit, viewer }, t), viewer: !!viewer };
@@ -219,7 +222,8 @@ export async function hide(env, request) {
 	if (!key) throw new HttpError(404, "not found");
 	const auth = request.headers.get("Authorization") ?? "";
 	if (!same(auth.startsWith("Bearer ") ? auth.slice(7).trim() : "", key)) throw new HttpError(401, "not the owner");
-	const b = await body(request, 2048);
+	const b = (await body(request, 2048)) ?? {};
+	if (typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "the body is an object");
 	const game = gameOf(b.game);
 	if (!game) throw new HttpError(400, "no board for that game");
 	if (typeof b.account !== "string" || !b.account) throw new HttpError(400, "account is a player's id");

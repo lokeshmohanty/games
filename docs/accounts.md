@@ -289,14 +289,29 @@ anti-cheat — the device is trusted).*
   each game's `result()` in web-games). `lib/solo-boards.js` queues it in
   `localStorage` (`neon.boardq`, 30 at most, for the account that played it,
   even while the profile cannot be fetched) and `POST`s
-  `/api/boards/submit`; offline, a busy server (5xx), 429 and 401 keep it
-  and it goes on `online`, on the next account load and on a backoff (30 s,
-  2, 10, 30 min); a 4xx the server calls impossible drops it, and so does
-  an entry three days old.
+  `/api/boards/submit`; anything but a 400/422 keeps it (offline, 5xx, 429,
+  401, and a 404 or 403 from a Worker not deployed yet or a gateway) and it
+  goes on `online`, on the next account load and on a backoff (30 s, 2, 10,
+  30 min); a 400/422 (an impossible value) drops it. An entry older than two
+  days is dropped too: the server takes a daily only within a day of its UTC
+  date, so **an offline daily must be sent within a day**.
+- **A left daily**: a daily that was played and ended with a result that
+  says it was not solved (three mistakes, out of guesses, BOOM, stuck, or
+  `left`) is sent as unsolved, and counts as the day's first attempt
+  (Lokesh, 2026-12-31: consistent with "leaving is a fail"). A daily
+  abandoned with no result at all (the page closed or LEAVE before the
+  game ended) is **not** sent: the shell's live marker (lib/stats.js
+  `matchLive`) does not know the game is a daily or its level, and the
+  game does not announce it. Doing that needs the game to say so at the
+  start (open).
 - **Trust**: the device's word is taken. The Worker refuses only what is
   impossible (400): an unknown game (the registry's `lokeshmohanty/<id>`
   or the bare id; no other owner's), a count outside its range (guesses
-  1–6 when solved, Tile Trail 0–99, the rest 0–999), a solved run under
+  1–6 when solved, Tile Trail 0–99, the rest 0–999; a count that is missing
+  — Sudoku's mistakes when the phone's report never arrived — is taken as
+  the least, 0), a level that is not the game's own (Sudoku easy, medium,
+  hard, expert; Pixel Logic 5, 10, 15; Defuse small, medium, large; Tile
+  Trail pond, lantern, hills; Guess the Word none), a solved run under
   3 s or over a day, a `dailyDate` not within one day of the server's UTC
   date, a solved flag that is not a boolean. A player may write 40 results
   a 10 minutes (429; `BOARD_RATE_MAX`; a counter row per player and

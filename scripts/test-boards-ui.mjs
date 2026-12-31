@@ -78,6 +78,7 @@ try {
 		await p.goto(page("page=leaderboards"));
 		await p.locator("[data-board-rows] .board-row").first().waitFor({ timeout: TIMEOUT });
 		check("with no group in the address Leaderboards opens on Daily", (await p.locator('[data-tab="daily"]').getAttribute("aria-pressed")) === "true");
+		check("the first paint leaves the address alone (only a change of yours writes it)", new URL(p.url()).search.replace(/&?rs=[^&]*/, "") === "?page=leaderboards" || [...new URL(p.url()).searchParams.keys()].join() === "rs,page" || [...new URL(p.url()).searchParams.keys()].sort().join() === "page,rs", p.url());
 		check("signed out, the board is read with no sign-in", seen.boards.length === 1 && seen.boards[0].signed === false && seen.boards[0].kind === "daily", seen.boards);
 		check("it asks for today's board (the first level of the first game)", seen.boards[0].game === "sudoku" && seen.boards[0].variant === "easy" && /^\d{4}-\d{2}-\d{2}$/.test(seen.boards[0].date), seen.boards[0]);
 		check("20 rows and the head says how many play", (await p.locator("[data-board-rows] .board-row").count()) === 20 && (await p.locator("[data-section=solo] h3").textContent()).startsWith("Sudoku · Easy · daily") && (await p.locator("[data-section=solo]").textContent()).includes("31 players"));
