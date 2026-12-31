@@ -5,7 +5,7 @@
   "name": "CONNECT 4",
   "title": "Connect 4",
   "blurb": "Drop discs, get four in a row. One against one.",
-  "description": "Drop your discs, line up four in a row. On Hard the bot searches six moves ahead, so it will punish a lazy one.",
+  "description": "Drop your discs, line up four in a row. On Hard the bot keeps searching deeper for a quarter of a second a move, further as the board fills, so it will punish a lazy one.",
   "entry": "index.html",
   "rules": "RULES.md",
   "shape": "teams",

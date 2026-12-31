@@ -9,6 +9,7 @@
   "shape": "free",
   "seats": { "min": 2, "max": 4 },
   "bots": true,
+  "botLevels": true,
   "state": "managed",
   "license": "MIT",
   "author": "lokeshmohanty",

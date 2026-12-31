@@ -1,13 +1,13 @@
 // scripts/fixtures/turns-game — who starts each match, for
 // scripts/test-managed.mjs (docs/sdk-v2.md "Who starts"). The view says which
-// match this is, its seats and the `first` init was given; `{ end: true }`
+// match this is, its seats and the `first` and `opts` init was given; `{ end: true }`
 // from anyone ends the match, won by whoever started it. Nobody is on turn,
 // so a bot never moves.
 
 let s = null;
 arcade.managed({
-	init({ seats, match, first }) {
-		s = { match, first: first ?? null, seats: seats.map((p) => p.id), over: false };
+	init({ seats, match, first, opts }) {
+		s = { match, first: first ?? null, opts: opts ?? null, seats: seats.map((p) => p.id), over: false };
 	},
 	apply({ action }) {
 		if (!action?.end) return "no such move";

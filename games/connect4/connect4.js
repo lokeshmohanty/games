@@ -79,9 +79,11 @@ function winLine(board, row, col, player) {
 // SLICE_MS, continued on the next macrotask, and `bot()` returns a promise
 // of its move, which the runtime awaits (docs/sdk-v2.md "Managed state").
 // The search and its answer are unchanged; only when it runs is.
-let BOT_DEPTH = 4; // set per move from the level (`levelOf`); one less on the bigger boards: more columns, a wider tree
 const SLICE_MS = 8; // the longest stretch the search keeps the frame
-let sliceEnd = Infinity; // when the running slice should yield
+// Each search has its own context, { end, deadline, abort }: `end` is when its
+// running slice should yield, `deadline` when an iterative-deepening search
+// gives up the iteration it is in. Two overlapping bot calls (the 5 s retry)
+// cannot interleave through globals.
 // The clock is read at every position searched: read every 64th, the first
 // slice of a game ran 33 ms at 4x CPU (the search's code still cold, 2026-11-25)
 // and 175 ms on a loaded machine, past the 50 ms of a long task. Read at every
@@ -123,12 +125,15 @@ function evaluate(board, me) {
 	let score = 0;
 	const centre = Math.floor(COLS / 2);
 	for (let r = 0; r < ROWS; r++) if (board[r][centre] === me) score += 6; // the centre takes part in most lines
-	for (const w of WINDOWS) {
+	const n = WINDOWS.length;
+	for (let i = 0; i < n; i++) {
+		const w = WINDOWS[i];
 		let mine = 0;
 		let theirs = 0;
-		for (const [r, c] of w) {
-			if (board[r][c] === me) mine++;
-			else if (board[r][c] === foe) theirs++;
+		for (let k = 0; k < NEED; k++) {
+			const v = board[w[k][0]][w[k][1]];
+			if (v === me) mine++;
+			else if (v === foe) theirs++;
 		}
 		if (mine && theirs) continue; // a line both colours sit in is dead
 		if (mine === NEED - 1) score += 50;
@@ -144,8 +149,11 @@ function evaluate(board, me) {
  * place. A generator: it pauses (yield) when the slice is spent, and returns
  * the value.
  */
-function* search(board, depth, alpha, beta, turn, me) {
-	if (performance.now() >= sliceEnd) yield;
+function* search(ctx, board, depth, alpha, beta, turn, me) {
+	const now = performance.now();
+	if (now >= ctx.deadline) ctx.abort = true;
+	if (ctx.abort) return 0;
+	if (now >= ctx.end) yield;
 	const cols = BOT_ORDER.filter((c) => board[0][c] === 0);
 	if (!cols.length) return 0;
 	const maximising = turn === me;
@@ -158,8 +166,9 @@ function* search(board, depth, alpha, beta, turn, me) {
 		// postponed rather than walked into.
 		if (checkWin(board, r, c, turn)) value = maximising ? 10000 + depth : -10000 - depth;
 		else if (depth === 0) value = evaluate(board, me);
-		else value = yield* search(board, depth - 1, alpha, beta, turn === RED ? YELLOW : RED, me);
+		else value = yield* search(ctx, board, depth - 1, alpha, beta, turn === RED ? YELLOW : RED, me);
 		board[r][c] = 0;
+		if (ctx.abort) return 0;
 		if (maximising) {
 			best = Math.max(best, value);
 			alpha = Math.max(alpha, best);
@@ -181,14 +190,17 @@ function* search(board, depth, alpha, beta, turn, me) {
 const MARGIN = 8;
 // The bot's level (2026-12-31, game.json "botLevels"; `opts.botLevel`, one for
 // every bot, "medium" when missing or unknown). depth: plies searched (one
-// less on the bigger boards, never under 2); margin: how far from the best
+// less on the bigger boards, never under 2; medium is the bot as it was before
+// there were levels); budget (hard): once that depth is done, it deepens one
+// ply at a time while this many ms of search remain, so it sees further as the
+// board fills; margin: how far from the best
 // a column may be and still be drawn; blunder: the chance of a random column
 // that does not hand over a win, instead of the search's; block: the chance
 // that an immediate win of the opponent's is still blocked when it blunders.
 const LEVELS = {
 	easy: { depth: 2, margin: 48, blunder: 0.2, block: 0.85 },
-	medium: { depth: 4, margin: MARGIN, blunder: 0, block: 1 },
-	hard: { depth: 6, margin: 4, blunder: 0, block: 1 },
+	medium: { depth: 5, margin: MARGIN, blunder: 0, block: 1 },
+	hard: { depth: 5, margin: 4, blunder: 0, block: 1, budget: 250 },
 };
 const levelOf = (v) => (Object.hasOwn(LEVELS, v) ? v : "medium");
 const DECIDED = 5000; // a search value past this is a forced win or loss
@@ -211,12 +223,9 @@ function rng(seed) {
  * `search`. `pick` (0..1) chooses among the near-best columns; 0 is the
  * first of them in centre-out order.
  */
-function* columnFor(board0, me, pick = 0, level = "medium", dice = null) {
+function* columnFor(ctx, board0, me, pick = 0, level = "medium", dice = null) {
 	const L = LEVELS[levelOf(level)];
-	// One less on the bigger boards, and for hard's first few discs (an empty
-	// board at six plies took 0.9 s a move here, 98 ms once it fills; the opening is not where it is won).
-	const discs = board0.reduce((n, row) => n + row.filter(Boolean).length, 0);
-	BOT_DEPTH = Math.max(2, L.depth - (L.depth > 2 && (COLS > 7 || (L.depth > 5 && discs < 8)) ? 1 : 0));
+	const depth = Math.max(2, L.depth - (L.depth > 2 && COLS > 7 ? 1 : 0)); // one less on the bigger boards
 	const board = board0.map((row) => [...row]);
 	const cols = BOT_ORDER.filter((c) => board[0][c] === 0);
 	// A mistake (easy): a random column that does not give the opponent a win
@@ -245,13 +254,30 @@ function* columnFor(board0, me, pick = 0, level = "medium", dice = null) {
 		const from = safe.length ? safe : cols;
 		return from[Math.min(from.length - 1, Math.floor(dice.next() * from.length))];
 	}
-	const values = [];
-	for (const c of cols) {
-		const r = dropRowIn(board, c);
-		board[r][c] = me;
-		const value = checkWin(board, r, c, me) ? Infinity : yield* search(board, BOT_DEPTH - 1, -Infinity, Infinity, me === RED ? YELLOW : RED, me);
-		board[r][c] = 0;
-		values.push(value);
+	// Every column's value at `d` plies, or null when the deadline cut the iteration short.
+	function* valuesAt(d) {
+		const out = [];
+		for (const c of cols) {
+			const r = dropRowIn(board, c);
+			board[r][c] = me;
+			const value = checkWin(board, r, c, me) ? Infinity : yield* search(ctx, board, d - 1, -Infinity, Infinity, me === RED ? YELLOW : RED, me);
+			board[r][c] = 0;
+			if (ctx.abort) return null;
+			out.push(value);
+		}
+		return out;
+	}
+	let values = yield* valuesAt(depth); // never cut short: the deadline is not set yet
+	if (L.budget) {
+		// Iterative deepening: the last finished iteration answers. Stops at a
+		// forced result or when the board has no more plies to look.
+		const empties = board.reduce((n, row) => n + row.filter((x) => !x).length, 0);
+		ctx.deadline = performance.now() + L.budget;
+		for (let d = depth + 1; d <= empties && Math.max(...values) < DECIDED && Math.min(...values) > -DECIDED; d++) {
+			const v = yield* valuesAt(d);
+			if (!v) break;
+			values = v;
+		}
 	}
 	const best = Math.max(...values);
 	const near = cols.filter((_, i) => (best >= DECIDED ? values[i] === best : values[i] >= best - L.margin && values[i] > -DECIDED));
@@ -264,11 +290,11 @@ function* columnFor(board0, me, pick = 0, level = "medium", dice = null) {
  * MessageChannel message: no setTimeout's 4 ms clamp), so the frame can draw
  * and take taps between them. Resolves to what it returns.
  */
-function sliced(gen) {
+function sliced(gen, ctx) {
 	return new Promise((done, fail) => {
 		const ch = new MessageChannel();
 		const step = () => {
-			sliceEnd = performance.now() + SLICE_MS;
+			ctx.end = performance.now() + SLICE_MS;
 			try {
 				const r = gen.next();
 				if (!r.done) return ch.port2.postMessage(0);
@@ -278,7 +304,7 @@ function sliced(gen) {
 				ch.port1.close();
 				fail(err);
 			} finally {
-				sliceEnd = Infinity;
+				ctx.end = Infinity;
 			}
 		};
 		ch.port1.onmessage = step;
@@ -287,7 +313,10 @@ function sliced(gen) {
 }
 
 /** The column the side `me` plays, without holding the frame: a promise. */
-const chooseColumn = (board, me, pick, level, dice) => sliced(columnFor(board, me, pick, level, dice));
+const chooseColumn = (board, me, pick, level, dice) => {
+	const ctx = { end: Infinity, deadline: Infinity, abort: false };
+	return sliced(columnFor(ctx, board, me, pick, level, dice), ctx);
+};
 
 let s = null; // { match, board, turn, winner, started, red, yellow, moves, line, last, rng }
 const colourOf = (id) => (id === s.red ? RED : id === s.yellow ? YELLOW : 0);

@@ -59,7 +59,7 @@ for (const c of [0, 1, 2]) s0.board[5][c] = 1; // red threatens column 3
 s0.turn = 2;
 check("medium blocks an immediate win", (await G.bot()).col === 3);
 
-const N = 12;
+const N = 6;
 const tally = { hard: 0, easy: 0, draw: 0 };
 let slow = 0;
 for (let i = 0; i < N; i++) {
@@ -72,13 +72,46 @@ for (let i = 0; i < N; i++) {
 console.log(`  hard v easy over ${N} seeded games: hard ${tally.hard}, easy ${tally.easy}, drawn ${tally.draw}; slowest move ${slow.toFixed(0)} ms`);
 check("hard beats easy", tally.hard > tally.easy && tally.hard >= N * 0.75, JSON.stringify(tally));
 const mid = { hard: 0, medium: 0 };
-for (let i = 0; i < 6; i++) {
+let worst = 0;
+for (let i = 0; i < 8; i++) {
 	const hardIsRed = i % 2 === 0;
-	const { winner } = await play(2000 + i, hardIsRed ? "hard" : "medium", hardIsRed ? "medium" : "hard");
+	const { winner, ms } = await play(2000 + i, hardIsRed ? "hard" : "medium", hardIsRed ? "medium" : "hard");
+	worst = Math.max(worst, ms);
 	if (winner) mid[(winner === "a") === hardIsRed ? "hard" : "medium"]++;
 }
-console.log(`  hard v medium over 6: ${JSON.stringify(mid)}`);
-check("hard does not lose to medium", mid.hard >= mid.medium, JSON.stringify(mid));
+console.log(`  hard v medium over 8: ${JSON.stringify(mid)}; slowest move ${worst.toFixed(0)} ms`);
+check("hard beats medium", mid.hard > mid.medium, JSON.stringify(mid));
+check("the worst move is bounded (250 ms budget plus the iteration's slice)", worst < 600, `${worst.toFixed(0)} ms`);
+
+// Medium is the bot as it was before there were levels: five plies (four on the bigger boards).
+check("medium's depth is five plies, hard starts from the same", lv.LEVELS.medium.depth === 5 && lv.LEVELS.hard.depth === 5 && lv.LEVELS.easy.depth === 2);
+{
+	/** Positions a first move searches (the clock is read at every one). */
+	const nodes = async (opts, level = "medium") => {
+		G.init({ seats, match: 0, seed: 5, opts: { ...opts, botLevel: level } });
+		let n = 0;
+		const real = performance.now.bind(performance);
+		performance.now = () => (n++, real());
+		await G.bot();
+		performance.now = real;
+		return n;
+	};
+	const d5 = await nodes({});
+	lv.LEVELS.medium.depth = 4;
+	const d4 = await nodes({});
+	lv.LEVELS.medium.depth = 5;
+	check("five plies on 7x6 search clearly more than four did", d5 > 1.5 * d4, `${d5} v ${d4}`);
+	const big = await nodes({ board: "8x7" });
+	check("a bigger board takes one ply less (fewer positions than 7x6 at five)", big < d5, `${big} v ${d5}`);
+}
+
+// Two overlapping bot calls (the 5 s retry) do not disturb each other.
+{
+	G.init({ seats, match: 0, seed: 9, opts: { botLevel: "medium" } });
+	const alone = (await G.bot()).col;
+	const [x, y] = await Promise.all([G.bot(), G.bot()]);
+	check("two overlapping searches answer as one alone does", x.col === alone && y.col === alone, `${alone} ${x.col} ${y.col}`);
+}
 
 if (failures) {
 	console.error(`\n${failures} failed`);

@@ -418,6 +418,11 @@ try {
 		for (const m of r.getMembers()) r.setTeam(m.id, m.id === r.selfId ? "spectator" : "A");
 		NeonArcade.firstDraw = () => 0.99;
 	});
+	// The host plays this game on Hard; a rematch after a handover must too.
+	await wh.evaluate(() => {
+		const g = NeonArcade.listGames().find((x) => x.name === "TURNS CHECK");
+		localStorage.setItem("neon.options", JSON.stringify({ [g.id]: { botLevel: "hard" } }));
+	});
 	await pickGame(wh, wh.locator(".party-game", { hasText: "TURNS CHECK" }), TIMEOUT);
 	const [, x2, x3] = await Promise.all(W.pages.map((p) => gameFrame(p, TIMEOUT)));
 	const firsts = [];
@@ -451,6 +456,7 @@ try {
 	check("PLAY AGAIN: the next seat opens match 2 (after the last, the first)", m1?.first === order1b[0], { first: m1?.first, seats: order1b });
 	// Mid-match 2 the host leaves; the heir has the copy, with who opened it.
 	const copy1b = await w2.waitForFunction(() => window.__heirCopy?.m === 1 && window.__heirCopy.f, null, { timeout: TIMEOUT }).then(() => w2.evaluate(() => window.__heirCopy), () => null);
+	check("the heir's copy carries the host's options (the bot level)", copy1b?.o?.botLevel === "hard", copy1b?.o);
 	check("the heir's copy says who opened this match", copy1b?.f === order1b[0] && copy1b.fi === 0, copy1b && { m: copy1b.m, f: copy1b.f, fi: copy1b.fi });
 	const crowned = w2.locator(".neon-toast", { hasText: "You are the host now" }).first().waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
 	await W.collect();
@@ -458,6 +464,7 @@ try {
 	check("the host leaves mid-series: the heir takes the crown", await crowned);
 	const m2 = await again(x2, w2, 2);
 	firsts.push(m2?.first);
+	check("a rematch started by the new host keeps the host's bot level", m2?.opts?.botLevel === "hard", m2?.opts);
 	check("the heir's PLAY AGAIN goes on round the table: the seat after match 2's opener", m2?.first === order1b[1], { first: m2?.first, seats: order1b });
 	const m3 = await again(x3, w2, 3);
 	firsts.push(m3?.first);
