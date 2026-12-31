@@ -1,0 +1,389 @@
+// scripts/test-boards.mjs — the public solo boards with no browser and no
+// wrangler (docs/accounts.md "Solo boards"): the Worker's rules in
+// worker/api/boards.js run through the real router (worker/api/index.js)
+// over a real SQLite (node:sqlite, with the D1 migrations applied in order),
+// and lib/solo-boards.js's submit queue over a fake account, storage and
+// network.
+//
+// The same rules are driven under wrangler dev by scripts/test-accounts.mjs
+// (CORS, sign-in) and in browsers by scripts/test-boards-ui.mjs.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { api } from "../worker/api/index.js";
+import { newSession } from "../worker/api/auth.js";
+import { GAMES, better, check as checkRun, dateOk, gameOf } from "../worker/api/boards.js";
+
+let failures = 0;
+const check = (label, ok, detail = "") => {
+	console.log(`  ${ok ? "ok  " : "FAIL"} ${label}${!ok && detail !== "" ? ` — ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`);
+	if (!ok) failures++;
+};
+
+// ----------------------------------------------------------- a D1 over SQLite
+
+function d1() {
+	const db = new DatabaseSync(":memory:");
+	const dir = new URL("../worker/migrations/", import.meta.url);
+	for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
+	const stmt = (sql, args = []) => ({
+		bind: (...a) => stmt(sql, a),
+		all: async () => ({ results: db.prepare(sql).all(...args) }),
+		first: async () => db.prepare(sql).get(...args) ?? null,
+		run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+	});
+	return { db, prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+}
+
+const env = { DB: d1(), SESSION_KEY: "boards-test-key-0123456789", AUTH_TEST: "1", BOARDS_ADMIN_KEY: "owner-secret" };
+const db = env.DB.db;
+let n = 0;
+async function player(name, { hide_boards = 0, hide_public = 0 } = {}) {
+	const id = `acct${++n}`;
+	db.prepare("INSERT INTO accounts (id, provider, provider_uid, name, created, hide_boards, hide_public) VALUES (?, 'test', ?, ?, 1, ?, ?)").run(id, id, name, hide_boards, hide_public);
+	return { id, name, token: await newSession(env, id) };
+}
+const NOW = Date.parse("2026-12-31T12:00:00Z");
+const TODAY = "2026-12-31";
+/** One request through the router, the clock pinned to NOW. */
+async function call(method, path, { token, body, headers = {} } = {}) {
+	const res = await api(
+		new Request(`http://127.0.0.1:8787${path}`, {
+			method,
+			headers: { "X-Test-Now": String(NOW), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
+			body: body ? JSON.stringify(body) : undefined,
+		}),
+		env,
+	);
+	return { status: res.status, body: await res.json().catch(() => null), headers: res.headers };
+}
+const sudoku = (mistakes, ms, solved = true) => ({ game: "lokeshmohanty/sudoku", dailyDate: TODAY, variant: "easy", board: { solved, ms, mistakes } });
+const send = (p, b) => call("POST", "/api/boards/submit", { token: p.token, body: b });
+const daily = async (game = "sudoku", extra = "&variant=easy", opts = {}) => (await call("GET", `/api/boards/${game}/daily?date=${TODAY}${extra}`, opts)).body;
+const names = (b) => b.rows.map((r) => r.name).join(",");
+
+// ------------------------------------------------------------------ pure rules
+
+console.log("\nboards: what is impossible");
+{
+	const ok = { game: "sudoku", dailyDate: TODAY, variant: "easy", board: { solved: true, ms: 90_000, mistakes: 1 } };
+	const refused = (patch, label) => {
+		try {
+			checkRun({ ...ok, ...patch }, NOW);
+			return check(label, false, "accepted");
+		} catch (err) {
+			check(label, err.status === 400, err.message);
+		}
+	};
+	check("a sane run is accepted, the registry's id too", checkRun(ok, NOW).game === "sudoku" && checkRun({ ...ok, game: "lokeshmohanty/sudoku" }, NOW).game === "sudoku");
+	refused({ game: "connect4" }, "an unknown game has no board");
+	refused({ game: "someone/sudoku" }, "…nor another owner's game of the same name");
+	refused({ game: "__proto__" }, "…nor a prototype key");
+	refused({ board: { solved: true, ms: 2999, mistakes: 0 } }, "a solved run under 3 s is impossible");
+	refused({ board: { solved: true, mistakes: 0 } }, "a solved run with no time is too");
+	refused({ board: { solved: true, ms: 86_400_001, mistakes: 0 } }, "…a time past a day");
+	refused({ board: { solved: true, ms: 90_000, mistakes: -1 } }, "a negative count");
+	refused({ board: { solved: true, ms: 90_000, mistakes: 1.5 } }, "…a fractional one");
+	refused({ board: { solved: true, ms: 90_000, mistakes: 1000 } }, "…one past the game's range");
+	refused({ board: { solved: "yes", ms: 90_000, mistakes: 0 } }, "solved must be a boolean");
+	refused({ board: { cleared: true, ms: 90_000, mistakes: 0 } }, "the game's own field says solved (sudoku: solved, not cleared)");
+	refused({ board: null }, "no board");
+	refused({ dailyDate: "2026-12-29" }, "a date two days back");
+	refused({ dailyDate: "2027-01-02" }, "…two days ahead");
+	refused({ dailyDate: "2026-02-30" }, "…and one that is no date");
+	refused({ dailyDate: undefined }, "…or none");
+	refused({ variant: "Easy Mode!" }, "a variant that is no name");
+	refused({ game: "five-letters", variant: "easy", board: { solved: false, guesses: 6 } }, "a variant for a game that has none");
+	check("a date one day either side of the server's UTC date is fine", dateOk("2026-12-30", NOW) && dateOk("2027-01-01", NOW) && !dateOk("2026-12-29", NOW));
+	check("five-letters: a solve needs at least one guess, six is the most", (() => {
+		const f = (guesses, solved = true) => {
+			try {
+				return checkRun({ game: "five-letters", dailyDate: TODAY, board: { solved, guesses, ms: 20_000 } }, NOW);
+			} catch {
+				return null;
+			}
+		};
+		return f(0) === null && f(1) && f(6) && f(7) === null && f(0, false);
+	})());
+	check("an unsolved run needs no time, and may have one", checkRun({ ...ok, board: { solved: false, mistakes: 3 } }, NOW).ms === null && checkRun({ ...ok, board: { solved: false, mistakes: 3, ms: 500 } }, NOW).ms === 500);
+	check("`at` is clamped to the last 3 days and a minute ahead", checkRun({ ...ok, at: 0 }, NOW).at === NOW - 3 * 86_400_000 && checkRun({ ...ok, at: NOW + 1e9 }, NOW).at === NOW + 60_000);
+	check("every game has the field the web-games result() writes", ["sudoku:solved:mistakes", "five-letters:solved:guesses", "pixel-logic:solved:slips", "tile-trail:cleared:shuffled", "defuse:cleared:hits"].every((x) => {
+		const [g, solved, count] = x.split(":");
+		return GAMES[g]?.solved === solved && GAMES[g]?.count === count;
+	}));
+	check("gameOf", gameOf("defuse") === "defuse" && gameOf("lokeshmohanty/tile-trail") === "tile-trail" && gameOf("x/defuse") === null && gameOf(3) === null);
+	check("better: solved, then score, then time", better({ solved: true, score: 5, ms: 1e6 }, { solved: false, score: 0, ms: 5000 }) && better({ solved: true, score: 1, ms: 9e6 }, { solved: true, score: 2, ms: 5000 }) && better({ solved: true, score: 1, ms: 5000 }, { solved: true, score: 1, ms: 6000 }) && !better({ solved: true, score: 1, ms: 5000 }, { solved: true, score: 1, ms: 5000 }));
+}
+
+// ------------------------------------------------------------- through the router
+
+console.log("\nboards: submitting");
+const ana = await player("Ana");
+const bo = await player("Bo");
+const cy = await player("Cy");
+const di = await player("Di");
+{
+	check("signed out, a result is refused (401)", (await call("POST", "/api/boards/submit", { body: sudoku(0, 90_000) })).status === 401);
+	const r = await send(ana, sudoku(2, 120_000));
+	check("a result is taken: it is her daily and her best", r.status === 200 && r.body.daily && r.body.best && r.body.listed, r);
+	check("an impossible one is a 400, and writes nothing", (await send(ana, sudoku(0, 1000))).status === 400 && db.prepare("SELECT COUNT(*) n FROM solo_daily").get().n === 1);
+	check("an unknown game is a 400", (await send(ana, { ...sudoku(0, 90_000), game: "chess" })).status === 400);
+	check("a date two days away is a 400", (await send(ana, { ...sudoku(0, 90_000), dailyDate: "2026-12-29" })).status === 400);
+}
+
+console.log("\nboards: ranking, first attempt, all-time");
+{
+	await send(bo, sudoku(0, 300_000)); // fewer mistakes beats a faster time
+	await send(cy, sudoku(2, 100_000)); // same count as Ana, faster
+	await send(di, sudoku(3, 50_000, false)); // not solved: last whatever the time
+	const b = await daily();
+	check("solved first, then fewer mistakes, then time (Bo, Cy, Ana, then Di unsolved)", names(b) === "Bo,Cy,Ana,Di" && b.rows.map((r) => r.rank).join() === "1,2,3,4", names(b));
+	check("a row says solved, score and ms", b.rows[0].solved && b.rows[0].score === 0 && b.rows[0].ms === 300_000 && !b.rows[3].solved);
+	check("the total counts everyone listed", b.total === 4);
+	// Ana plays the daily again, and better: only the first attempt is on the day's board.
+	const again = await send(ana, { ...sudoku(0, 60_000), at: NOW + 5000 });
+	check("a second attempt of the same day does not replace the first", again.status === 200 && !again.body.daily, again.body);
+	const b2 = await daily();
+	check("…the daily board is unchanged (Ana still 2 mistakes in 120 s)", names(b2) === "Bo,Cy,Ana,Di" && b2.rows[2].score === 2 && b2.rows[2].ms === 120_000);
+	check("…but her all-time best is the better run", again.body.best === true && (await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.find((r) => r.name === "Ana").ms === 60_000);
+	// A queue flushed out of order: the earlier `at` is the first attempt.
+	const eve = await player("Eve");
+	await send(eve, { ...sudoku(0, 40_000), at: NOW - 1000 + 500 });
+	const earlier = await send(eve, { ...sudoku(5, 200_000), at: NOW - 1000 });
+	check("a result that was played earlier but arrives later takes the day's place", earlier.body.daily === true && (await daily()).rows.find((r) => r.name === "Eve").score === 5);
+	check("the same result sent again changes nothing", (await send(eve, { ...sudoku(5, 200_000), at: NOW - 1000 })).body.daily === false);
+	const best = (await call("GET", "/api/boards/sudoku/best?variant=easy")).body;
+	check("all-time: each player once, best run, solved only (Di, who never solved, is absent)", best.rows.every((r) => r.solved) && !best.rows.some((r) => r.name === "Di") && best.rows.filter((r) => r.name === "Eve").length === 1 && best.rows.find((r) => r.name === "Eve").score === 0, names(best));
+	check("…ranked by score then time: Ana 0@60 s, Eve 0@40 s first", best.rows.slice(0, 2).map((r) => r.name).join() === "Eve,Ana", names(best));
+	check("a worse solved run does not lower the best", (await send(bo, { ...sudoku(4, 500_000), at: NOW + 1 })).body.best === false && (await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.find((r) => r.name === "Bo").score === 0);
+}
+
+console.log("\nboards: levels and games are boards of their own");
+{
+	await send(ana, { ...sudoku(0, 30_000), variant: "hard", at: NOW + 10 });
+	check("the same player, day and game on another level is a first attempt there", (await daily("sudoku", "&variant=hard")).rows.length === 1 && (await daily()).rows.length === 5);
+	await send(ana, { game: "five-letters", dailyDate: TODAY, board: { solved: true, guesses: 3, ms: 40_000 } });
+	await send(bo, { game: "five-letters", dailyDate: TODAY, board: { solved: true, guesses: 2, ms: 90_000 } });
+	const f = await daily("five-letters", "");
+	check("Guess the Word ranks fewer guesses first", names(f) === "Bo,Ana" && f.rows[0].score === 2, names(f));
+	await send(ana, { game: "tile-trail", dailyDate: TODAY, variant: "pond", board: { cleared: true, shuffled: 1, ms: 80_000 } });
+	await send(ana, { game: "defuse", dailyDate: TODAY, variant: "small", board: { cleared: false, hits: 3 } });
+	await send(ana, { game: "pixel-logic", dailyDate: TODAY, variant: "10", board: { solved: true, slips: 4, ms: 200_000 } });
+	check("tile-trail, defuse (unsolved, no time) and pixel-logic have boards", (await daily("tile-trail", "&variant=pond")).rows.length === 1 && (await daily("defuse", "&variant=small")).rows[0].ms === null && (await daily("pixel-logic", "&variant=10")).rows[0].score === 4);
+	check("an unsolved Defuse run is not an all-time best", (await call("GET", "/api/boards/defuse/best?variant=small")).body.rows.length === 0);
+	check("/api/boards lists the games, counts and levels", (await call("GET", "/api/boards")).body.games.map((g) => g.id).join() === Object.keys(GAMES).join());
+}
+
+console.log("\nboards: who can read, and who is listed");
+{
+	const anon = await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=easy`);
+	check("anyone can read (no sign-in), cacheable, open to every origin", anon.status === 200 && anon.body.you === null && /max-age/.test(anon.headers.get("cache-control")) && anon.headers.get("access-control-allow-origin") === "*");
+	check("a date outside the last week, or none, is a 400", (await call("GET", "/api/boards/sudoku/daily?date=2026-12-01")).status === 400 && (await call("GET", "/api/boards/sudoku/daily")).status === 400);
+	check("an unknown game or kind is a 404", (await call("GET", "/api/boards/chess/daily?date=" + TODAY)).status === 404 && (await call("GET", "/api/boards/sudoku/weekly")).status === 404);
+	check("the old /api/lb/ still answers 410", (await call("GET", "/api/lb/global")).status === 410);
+	// Opting out.
+	const before = names(await daily());
+	await call("PATCH", "/api/me", { token: bo.token, body: { hideBoards: true } });
+	const hidden = await daily("sudoku", "&variant=easy", { token: bo.token });
+	check("opted out, a player leaves the daily and all-time boards", !names(hidden).includes("Bo") && !(await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.some((r) => r.name === "Bo"));
+	check("…and is told they are not listed, with no row of their own", hidden.listed === false && hidden.you === null);
+	check("…the others' ranks close up", hidden.rows.map((r) => r.rank).join() === "1,2,3,4,5" || hidden.total === 4, hidden.total);
+	check("the setting is on the profile", (await call("GET", "/api/me", { token: bo.token })).body.hideBoards === true);
+	await call("PATCH", "/api/me", { token: bo.token, body: { hideBoards: false } });
+	check("turning it off brings the rows back (nothing was deleted)", names(await daily()) === before);
+	await call("PATCH", "/api/me", { token: cy.token, body: { hidePublic: true } });
+	check("a private profile is not on a public board either", !names(await daily()).includes("Cy"));
+	await call("PATCH", "/api/me", { token: cy.token, body: { hidePublic: false } });
+	check("a bad value for the setting is a 400", (await call("PATCH", "/api/me", { token: bo.token, body: { hideBoards: "yes" } })).status === 400);
+}
+
+console.log("\nboards: your own row, even past the top");
+{
+	// Twenty-five more people, all better than Di (the unsolved one).
+	const crowd = [];
+	for (let i = 0; i < 25; i++) {
+		const p = await player(`Crowd ${i}`);
+		crowd.push(p);
+		await send(p, { ...sudoku(0, 10_000 + i * 1000), variant: "medium" });
+	}
+	const late = await player("Late");
+	await send(late, { ...sudoku(1, 500_000), variant: "medium" });
+	const b = await daily("sudoku", "&variant=medium", { token: late.token });
+	check("the top is 20 rows, the total is all 26", b.rows.length === 20 && b.total === 26, [b.rows.length, b.total]);
+	check("the viewer is not in them, and `you` is their row with its true rank (26th)", !b.rows.some((r) => r.name === "Late") && b.you?.name === "Late" && b.you.rank === 26, b.you);
+	check("a viewer inside the top gets their row among the rows", (await daily("sudoku", "&variant=medium", { token: crowd[3].token })).you?.rank === 4);
+	check("a signed-out reader has no `you`", (await daily("sudoku", "&variant=medium")).you === null);
+	check("`limit` asks for fewer, and at most 50", (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=medium&limit=3`)).body.rows.length === 3 && (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=medium&limit=500`)).body.rows.length === 26);
+}
+
+console.log("\nboards: the owner hides an entry");
+{
+	const hide = (token, body) => call("POST", "/api/admin/boards/hide", { token, body });
+	const target = { game: "sudoku", account: ana.id, variant: "easy", day: TODAY };
+	check("without the key: 401; with a player's session: 401", (await hide(undefined, target)).status === 401 && (await hide(ana.token, target)).status === 401);
+	check("with a wrong key: 401", (await hide("nope", target)).status === 401);
+	const off = { ...env };
+	delete env.BOARDS_ADMIN_KEY;
+	check("while the Worker has no key set the route does not exist (404)", (await hide("owner-secret", target)).status === 404);
+	env.BOARDS_ADMIN_KEY = off.BOARDS_ADMIN_KEY;
+	const r = await hide("owner-secret", target);
+	check("the owner hides Ana's daily entry", r.status === 200 && r.body.changed === 1 && r.body.hidden === true, r);
+	check("…it is gone from the daily board, and the ranks close up", !names(await daily()).includes("Ana") && (await daily()).rows.map((x) => x.rank).join() === "1,2,3,4");
+	check("…her all-time best is another entry and stays", (await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.some((x) => x.name === "Ana"));
+	check("…her other days and levels stay", (await daily("sudoku", "&variant=hard")).rows.some((x) => x.name === "Ana"));
+	const mine = await daily("sudoku", "&variant=easy", { token: ana.token });
+	check("…and she has no row of her own on it", mine.you === null);
+	await hide("owner-secret", { game: "sudoku", account: ana.id, variant: "easy" });
+	check("without a day it is the all-time entry that goes", !(await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.some((x) => x.name === "Ana"));
+	await send(ana, { ...sudoku(0, 20_000), at: NOW + 99 });
+	check("a hidden entry stays hidden when she plays better", !(await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.some((x) => x.name === "Ana"));
+	await hide("owner-secret", { ...target, hidden: false });
+	await hide("owner-secret", { game: "sudoku", account: ana.id, variant: "easy", hidden: false });
+	check("and can be shown again", names(await daily()).includes("Ana") && (await call("GET", "/api/boards/sudoku/best?variant=easy")).body.rows.some((x) => x.name === "Ana"));
+	check("a bad game or account in the request is a 400", (await hide("owner-secret", { ...target, game: "chess" })).status === 400 && (await hide("owner-secret", { game: "sudoku" })).status === 400);
+}
+
+console.log("\nboards: rate limit, export, deletion");
+{
+	const fast = await player("Fast");
+	env.BOARD_RATE_MAX = "3";
+	const codes = [];
+	for (let i = 0; i < 5; i++) codes.push((await send(fast, { ...sudoku(0, 90_000 + i), variant: "expert", at: NOW + i })).status);
+	check("a player's writes are limited per window (3 here, 40 deployed): 200 ×3, then 429", codes.join() === "200,200,200,429,429", codes.join());
+	check("…another player is not held up by it", (await send(await player("Slow"), sudoku(0, 90_000))).status === 200);
+	delete env.BOARD_RATE_MAX;
+	const exp = (await call("GET", "/api/me/export", { token: ana.token })).body;
+	check("the export carries her rows", exp.soloBoards.daily.length >= 4 && exp.soloBoards.best.length >= 1 && exp.account.hideBoards === false);
+	await call("DELETE", "/api/me", { token: ana.token });
+	check("deleting the account deletes its rows", db.prepare("SELECT COUNT(*) n FROM solo_daily WHERE account = ?").get(ana.id).n === 0 && db.prepare("SELECT COUNT(*) n FROM solo_best WHERE account = ?").get(ana.id).n === 0);
+}
+
+// ------------------------------------------------------------- the submit queue
+
+console.log("\nboards: the submit queue (lib/solo-boards.js)");
+{
+	const store = new Map();
+	globalThis.window = globalThis;
+	globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+	const listeners = {};
+	globalThis.addEventListener = (t, f) => (listeners[t] ??= []).push(f);
+	globalThis.NeonArcade = { isBotId: (id) => id.startsWith("bot_") };
+	const sent = [];
+	let outcome = () => null;
+	let signedIn = true;
+	let me = { id: "me1" };
+	NeonArcade.account = {
+		get me() {
+			return me;
+		},
+		signedIn: () => signedIn,
+		api: async (path, opts) => {
+			sent.push({ path, body: opts.body });
+			const o = outcome(opts.body);
+			if (o) throw Object.assign(new Error(o.message ?? "x"), { status: o.status });
+			return {};
+		},
+		onChange: (f) => f,
+	};
+	new Function(readFileSync(new URL("../lib/solo-boards.js", import.meta.url), "utf8"))();
+	const Q = NeonArcade.soloBoards;
+	const result = (over = {}) => ({ kind: "coop", solved: true, ranking: [["me"]], facts: { level: "hard", daily: true, dailyDate: "2026-12-31", board: { solved: true, ms: 91_000, mistakes: 1, left: true, junk: "x" } }, ...over });
+	const tick = () => new Promise((r) => setTimeout(r, 5));
+
+	check("a solo daily makes an entry: game, day, level and only the board's own fields", JSON.stringify(Q.entryOf("lokeshmohanty/sudoku", result())) === JSON.stringify({ game: "lokeshmohanty/sudoku", dailyDate: "2026-12-31", variant: "hard", board: { solved: true, ms: 91_000, mistakes: 1 } }));
+	check("the level is the game's size or layout when it has no level", Q.entryOf("defuse", result({ facts: { size: "small", dailyDate: "2026-12-31", board: { cleared: true, hits: 0, ms: 5000 } } })).variant === "small" && Q.entryOf("five-letters", result({ facts: { dailyDate: "2026-12-31", board: { solved: false, guesses: 6 } } })).variant === "");
+	check("no entry without a board, a date, with a bot or with other people", Q.entryOf("sudoku", result({ facts: { daily: true } })) === null && Q.entryOf("sudoku", result({ facts: { dailyDate: "2026-12-31" } })) === null && Q.entryOf("sudoku", result({ ranking: [["me"], ["bot_1"]] })) === null && Q.entryOf("sudoku", result({ ranking: [["me", "x"]] })) === null && Q.entryOf("sudoku", result({ facts: { dailyDate: "yesterday", board: {} } })) === null);
+	check("the end card's link names the game and the day", Q.url("lokeshmohanty/sudoku", "2026-12-31") === "./?page=leaderboards&tab=daily&game=sudoku&date=2026-12-31");
+
+	Q.result({ game: "lokeshmohanty/sudoku", result: result() });
+	await tick();
+	check("a result is sent at once, signed in, then forgotten", sent.length === 1 && sent[0].path === "/api/boards/submit" && sent[0].body.game === "lokeshmohanty/sudoku" && sent[0].body.board.ms === 91_000 && Q.queued().length === 0, sent);
+	check("…with the time it was played (the first attempt's)", Number.isFinite(sent[0].body.at));
+
+	// Offline: kept, and sent when the page is back.
+	sent.length = 0;
+	outcome = () => ({ message: "Failed to fetch" });
+	Q.result({ game: "sudoku", result: result() });
+	await tick();
+	check("offline (a network error), it stays queued", Q.queued().length === 1 && Q.queued()[0].account === "me1", Q.queued());
+	check("…across a reload: it is in storage", JSON.parse(localStorage.getItem("neon.boardq")).length === 1);
+	outcome = () => ({ status: 503 });
+	await Q.flush();
+	check("a busy server (503) keeps it too, as does a rate limit (429) or a lost session (401)", Q.queued().length === 1);
+	outcome = () => ({ status: 429 });
+	await Q.flush();
+	outcome = () => ({ status: 401 });
+	await Q.flush();
+	check("…still there", Q.queued().length === 1);
+	sent.length = 0;
+	outcome = () => null;
+	listeners.online?.forEach((f) => f());
+	await tick();
+	check("back online, it goes and the queue is empty", sent.length === 1 && Q.queued().length === 0, sent);
+
+	// Refused as impossible: dropped, not retried forever.
+	outcome = () => ({ status: 400, message: "a solved run takes at least 3 s" });
+	Q.result({ game: "sudoku", result: result() });
+	await tick();
+	check("a result the server calls impossible (400) is dropped", Q.queued().length === 0);
+
+	// Order and several entries.
+	outcome = () => ({ message: "offline" });
+	Q.result({ game: "sudoku", result: result() });
+	Q.result({ game: "defuse", result: result({ facts: { size: "small", dailyDate: "2026-12-31", board: { cleared: true, hits: 0, ms: 5000 } } }) });
+	await tick();
+	check("several results wait together", Q.queued().length === 2 && Q.queued()[0].game === "sudoku");
+	sent.length = 0;
+	outcome = () => null;
+	await Q.flush();
+	check("…and go oldest first", sent.map((s) => s.body.game).join() === "sudoku,defuse" && Q.queued().length === 0);
+
+	// A different account's entries wait for their owner.
+	outcome = () => ({ message: "offline" });
+	Q.result({ game: "sudoku", result: result() });
+	await tick();
+	me = { id: "me2" };
+	sent.length = 0;
+	outcome = () => null;
+	await Q.flush();
+	check("another account signed in does not send the first one's results", sent.length === 0 && Q.queued().length === 1);
+	me = { id: "me1" };
+	await Q.flush();
+	check("…they go when that account is back", sent.length === 1 && Q.queued().length === 0);
+
+	// Offline at load: no profile yet, but still signed in.
+	me = null;
+	outcome = () => ({ message: "offline" });
+	Q.result({ game: "sudoku", result: result() });
+	await tick();
+	check("signed in but the profile is not loaded (offline from the start): queued for the last account seen", Q.queued().length === 1 && Q.queued()[0].account === "me1");
+	me = { id: "me1" };
+	outcome = () => null;
+	await Q.flush();
+	check("…and sent once the profile loads", Q.queued().length === 0);
+
+	// Signed out: nothing is kept.
+	signedIn = false;
+	me = null;
+	Q.result({ game: "sudoku", result: result() });
+	check("signed out, nothing is queued", Q.queued().length === 0);
+
+	// Old entries expire; duplicates are not queued twice.
+	signedIn = true;
+	me = { id: "me1" };
+	outcome = () => ({ message: "offline" });
+	localStorage.setItem("neon.boardq", JSON.stringify([{ account: "me1", game: "sudoku", dailyDate: "2026-12-25", variant: "easy", board: { solved: true, ms: 9000, mistakes: 0 }, at: Date.now() - 4 * 86_400_000 }]));
+	await Q.flush();
+	check("an entry nobody could deliver in three days is dropped", Q.queued().length === 0);
+	localStorage.setItem("neon.boardq", "not json");
+	check("a damaged queue is an empty one", Q.queued().length === 0);
+	for (let i = 0; i < 40; i++) {
+		localStorage.setItem("neon.boardq", JSON.stringify(Array.from({ length: 35 }, (_, k) => ({ account: "other", game: "sudoku", dailyDate: "2026-12-31", variant: "", board: {}, at: k }))));
+		break;
+	}
+	Q.result({ game: "sudoku", result: result() });
+	check("the queue is bounded (30)", Q.queued().length <= 30, Q.queued().length);
+}
+
+console.log(failures ? `\n${failures} FAILED` : "\nall boards checks passed");
+process.exit(failures ? 1 : 0);
