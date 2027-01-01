@@ -106,7 +106,9 @@ token lives in the party page's localStorage only.
    with `roster` — party member id → account id, read from each member's
    `acct` meta (which `attach` publishes), or from the start for a member who
    has gone — `seats` (how many the match began with) and `left` (who of them
-   left the party for good).
+   left the party for good). The start (who was seated, their accounts) is kept in
+   `sessionStorage` (`neon.started`), so a reloaded reporter's digest still
+   matches the others'.
 4. The server (`worker/api/match.js`) keys the match by
    `sha256(game|run|match)` and **commits** it when the rules below say so:
    `matches` and `match_players`, in one batch. A pending reporter re-sends

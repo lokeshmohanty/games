@@ -418,7 +418,9 @@ How it runs:
   - **Views are re-sent on every roster change.** A link that drops and
     returns without a reload fires no join, so a view sent into the outage
     would otherwise be lost.
-  - **Late joiners** get the end card too.
+  - **Late joiners** get the end card too, and so does a guest whose link
+    dropped and came back without a join: the host sends a decided match's
+    result again on a roster change (`decided` ignores a repeat).
   - **Ticking inputs** are pruned to the seated players, and cleared on a
     rematch.
   - **The turn-wait banner** shows on every phone; only the host has its

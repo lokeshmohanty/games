@@ -164,6 +164,7 @@ What a result becomes on the player's device (lib/stats.js):
 | Result | Counted as | Streak |
 |---|---|---|
 | duel, ffa, teams | won / lost / drawn | win streak (best kept) |
+| duel, ffa, teams with nobody else anywhere in the ranking (the others left and the game played on alone), no `solved` | played | neither |
 | coop, or alone with `solved` | solved / failed | solved in a row (`solveStreak`, best `bestSolve`) |
 | coop with no `solved`, local | played | neither |
 | a live match left | lost (competitive) or failed (solo / co-op), `abandoned` too | ends the win or solved streak |
@@ -172,7 +173,7 @@ Every counted result, abandons included, also counts the day: per game
 (`dayStreak`, `bestDays`) and across games (`neon.daily`), consecutive local
 days. A run of days **reads 0 once a day is missed**, on read, not only on the
 next write (`NeonArcade.stats.dayStreak`, `.daily`). The per-bot win rate
-(`byBots`) counts competitive results only.
+(`byBots`) counts competitive results only. A result the protocol's game sends with no `match` is numbered by the shell (lib/party.js `reportResult`, a count per mount), so a rematch with the same ranking counts, here and in the account's report.
 
 **Leaving a match** (2026-12-31). A match going live (a managed game's
 `start`, an unmanaged game's start; not the pre-game page, not the gap after a
@@ -197,7 +198,14 @@ sweep, which waits for the party to rejoin (`sweepLater`, or at once when the
 party closes) and is **reversible**: `neon.swept` keeps what it changed, and a
 real result for that run and match takes it back before it counts itself (a
 phone that slept and rejoined its match ends with a win, not a win and a
-loss). A swept abandon fires no achievements. The same run going live again (a
+loss). The restore never touches `neon.daily`: a swept abandon counted only a
+day the player was really there (its last beat), and a played day stands. A swept abandon fires no achievements. An
+abandon by choice (LEAVE PARTY) is final: the result of that run and match
+re-sent after rejoining does not count again (quit = loss). A "played" leave
+(co-op without `solved`) counts nothing on the platform (`records.count` is not
+called). Forgetting or abandoning a match also drops the dead page's marker of
+the same game, run and match (a quick reload), so the sweep never counts a
+phantom loss. The same run going live again (a
 reload resuming it, an heir) takes the old page's marker over: not an abandon.
 A game that runs its own matches marks only its first match (the platform
 cannot see the next begin). `neon.daily` is this device's only (it also holds the streak freezes, below); a clock moved
@@ -297,7 +305,9 @@ alive (`saving: true`), at three days it reads 0. The home screen shows
 streak" once (`froze`, then `ackFreeze()` sets `ack`; a later use clears
 `ack`). `neon.daily` is **this device's only**: never synced, never merged
 with an account's records (`mergeIn` leaves it be), so freezes are per device
-too. Pure: `nextDaily`, `dailyNow`; tests in `scripts/test-stats.mjs`.
+too. The home screen reads the flame again at the next local midnight and
+when the tab becomes visible, and says the freeze note only to a visible page.
+Pure: `nextDaily`, `dailyNow`; tests in `scripts/test-stats.mjs`.
 
 **Reminder.** Optional, in Settings; the client and Worker are in
 docs/accounts.md "Streak reminders".
@@ -431,7 +441,8 @@ outside the table: nothing in it can run.
 played, won (and the rate), the best win streak, the wins against each
 number of bots and the time played (lib/stats.js); and across games,
 **Regular** (10 games), **Veteran** (100), **Seven Days** (a game on 7 days
-in a row) and **Explorer** (every listed game you can play alone — bots or
+in a row; a day a streak freeze bridged counts, as it does for the flame:
+`stepPlatform` raises the run to the flame's `cur`, never lowers it) and **Explorer** (every listed game you can play alone — bots or
 one seat, whatever its section, so Tic Tac Toe (JS) counts; the SDK
 example's other language lanes are unlisted and do not — played once).
 
