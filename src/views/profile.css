@@ -275,3 +275,70 @@
   color: var(--accent);
   font-weight: 600;
 }
+/* A row is a link to the player's profile (lib/board-names.js row): avatar,
+   name, result. The name ellipsizes; the #tag, "(you)" and the result never
+   shrink, so a long name cannot push them off a 354px screen. */
+.view-profile a.item.board-row {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.view-profile a.item.board-row:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.view-profile a.item.board-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.view-profile .bn-who {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  white-space: nowrap;
+}
+.view-profile .bn-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.view-profile .bn-tag,
+.view-profile .bn-you {
+  flex: none;
+}
+.view-profile .bn-tag {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: normal;
+}
+.view-profile .item.board-row > .n:last-child {
+  flex: none;
+}
+/* A fixed box: the initial is always under the picture, so a slow or broken
+   image shifts nothing and never shows a broken icon. */
+.view-profile .bn-av {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--border);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.view-profile .bn-av::after {
+  content: attr(data-initial);
+}
+.view-profile .bn-av img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--bg);
+  z-index: 1;
+}

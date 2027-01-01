@@ -1259,7 +1259,7 @@ try {
 		check("…Lou, friends with nobody here, sees everyone's but the private member's", (await names(lou)) === "Lb Lev,Lb Lia,Lb Lou");
 		check("…a private member's bests: to their friend (Lev)", (await names(lev)) === "Lb Lev,Lb Lia,Lb Lou,Lb Lux");
 		check("…and to themselves", (await names(lux)) === "Lb Lev,Lb Lia,Lb Lou,Lb Lux");
-		check("…and nothing private comes with it (no achievements or stats)", !JSON.stringify(s).includes("first-win") && nf?.players.every((p) => Object.keys(p).sort().join() === "id,name,r"), nf);
+		check("…and nothing private comes with it (no achievements or stats; the avatar is the public one)", !JSON.stringify(s).includes("first-win") && nf?.players.every((p) => Object.keys(p).sort().join() === "avatar,id,name,r"), nf);
 		check("GET /api/groups/<id> still has no `games` (the board is its own call)", (await call("GET", `/api/groups/${g.id}`, { token: lia.token })).body.games === undefined);
 	}
 

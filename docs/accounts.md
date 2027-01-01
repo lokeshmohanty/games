@@ -319,6 +319,33 @@ anti-cheat — the device is trusted).*
   a 10 minutes (429; `BOARD_RATE_MAX`; a counter row per player and
   window in `kv`, `boards:rl:…`), on top of the address limit every write
   already has.
+- **Who a row is** (Lokesh, 2027-01-01; the same on a group's board —
+  "The group's leaderboard"): names are not unique, so every row is a
+  **link** (`<a>`, 44 px or taller, keyboard-focusable, an `aria-label`
+  with the player, place and result) to that player's public profile,
+  `./?page=profile&u=<id>` (your own row opens your own), and carries a
+  32 px **avatar**. Rows of `GET /api/boards/<game>/daily|best` (and
+  `you`) are `{ rank, id, name, avatar, solved, score, ms }`; a group
+  board's players carry `avatar` too. `avatar` is **only** the account's
+  stored provider picture (`accounts.avatar`, null when there is none) —
+  already public on a profile ("What is stored, and what is public"); the
+  players who are left off (`hide_boards`, `hide_public`, hidden entries)
+  are excluded from the query, so their avatars never leave. The picture
+  loads `loading="lazy"`, `decoding="async"`, `referrerpolicy="no-referrer"`;
+  with none, or one that fails, the box shows the name's initial (fixed
+  size: nothing shifts, no broken icon). The shell sends no CSP, so any
+  https provider host loads; the public snapshot publishes no boards
+  ("No boards"), so avatars are not in it. **A tag on a clash only**: when
+  two or more rows of one rendered board share a name (trimmed, whitespace
+  collapsed, NFKC, case-folded), each gets ` · #3F2A`: the first 4
+  characters of the account id, uppercased (letters and digits only),
+  lengthened only as far as the clashing ids need to differ. Unique names
+  show clean; your row says "(you)" and gets the tag too when it clashes.
+  A group's board tags across the whole view shown (together, or solo
+  bests), so a member has one tag throughout it. One pure helper,
+  `lib/board-names.js` (`tags`, and `row` the shared row), tested in
+  `scripts/test-boards.mjs`; layout in `scripts/test-boards-ui.mjs` at
+  390x844 and 354x696 (the name ellipsizes; tag, "(you)" and result stay).
 - **The owner hides an entry**: `POST /api/admin/boards/hide` `{ game,
   account, variant?, day?, hidden? }` — `day` (a date) hides that daily
   entry, without it the all-time entry; `hidden: false` shows it again. A
@@ -594,6 +621,9 @@ group's members see it (`GET /api/groups/<id>/board`, 403 for anyone
 else), it ranks only them, and nothing is computed or stored ahead — one
 call when the page opens.
 
+- **Rows** are the same as the solo boards' ("Solo boards" › Who a row
+  is): a link to the member's profile, their avatar, a #tag on a clash.
+  `players[]` of both views carry `avatar`; a hidden member stays out.
 - **The games played together** (the default view). A match is the group's
   when at least two of its members are recorded in it (`match_players`:
   so confirmed matches only, "Who a match counts for"); others at the table

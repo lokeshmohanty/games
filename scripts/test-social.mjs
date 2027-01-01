@@ -757,6 +757,7 @@ try {
 		lb.pressed === "false" && lb.view === "together" && !!c4 && lb.games.some((g) => g.game === "neon-fission") && !!cyId && lb.games.every((g) => g.rows.every((r) => r.id === anaId || r.id === boId)) && c4.rows[0]?.id === anaId && /^[1-9]\d* \/ [1-9]\d*$/.test(c4.rows[0]?.value ?? ""),
 		lb,
 	);
+	check("…each row is a link to that member's profile with a fixed 32px avatar box, and unique names carry no #tag", await ana.p.evaluate(() => [...document.querySelectorAll('[data-section="board"] .board-row')].every((r) => r.tagName === "A" && r.getAttribute("href") === `./?page=profile&u=${r.dataset.player}` && r.querySelector(".bn-av")?.getBoundingClientRect().width === 32 && !r.querySelector(".bn-tag"))));
 	check("…rows 44px tall, 12px text or more, inside the gutter at 390x844, no sideways scroll", lb.short === 0 && lb.small === 0 && lb.outside === 0 && (await noSideScroll(ana.p)), lb);
 	await board.locator("[data-board-toggle]").click();
 	lb = await boardRead();

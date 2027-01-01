@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { api } from "../worker/api/index.js";
 import { newSession } from "../worker/api/auth.js";
+import { groupBoard } from "../worker/api/social.js";
 import { GAMES, better, check as checkRun, dateOk, gameOf } from "../worker/api/boards.js";
 
 let failures = 0;
@@ -212,16 +213,16 @@ console.log("\nboards: your own row, even past the top");
 	for (let i = 0; i < 25; i++) {
 		const p = await player(`Crowd ${i}`);
 		crowd.push(p);
-		await send(p, { ...sudoku(0, 10_000 + i * 1000), variant: "medium" });
+		await send(p, { ...sudoku(0, 10_000 + i * 1000), variant: "expert" });
 	}
 	const late = await player("Late");
-	await send(late, { ...sudoku(1, 500_000), variant: "medium" });
-	const b = await daily("sudoku", "&variant=medium", { token: late.token });
+	await send(late, { ...sudoku(1, 500_000), variant: "expert" });
+	const b = await daily("sudoku", "&variant=expert", { token: late.token });
 	check("the top is 20 rows, the total is all 26", b.rows.length === 20 && b.total === 26, [b.rows.length, b.total]);
 	check("the viewer is not in them, and `you` is their row with its true rank (26th)", !b.rows.some((r) => r.name === "Late") && b.you?.name === "Late" && b.you.rank === 26, b.you);
-	check("a viewer inside the top gets their row among the rows", (await daily("sudoku", "&variant=medium", { token: crowd[3].token })).you?.rank === 4);
-	check("a signed-out reader has no `you`", (await daily("sudoku", "&variant=medium")).you === null);
-	check("`limit` asks for fewer, and at most 50", (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=medium&limit=3`)).body.rows.length === 3 && (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=medium&limit=500`)).body.rows.length === 26);
+	check("a viewer inside the top gets their row among the rows", (await daily("sudoku", "&variant=expert", { token: crowd[3].token })).you?.rank === 4);
+	check("a signed-out reader has no `you`", (await daily("sudoku", "&variant=expert")).you === null);
+	check("`limit` asks for fewer, and at most 50", (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=expert&limit=3`)).body.rows.length === 3 && (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=expert&limit=500`)).body.rows.length === 26);
 }
 
 console.log("\nboards: the owner hides an entry");
@@ -271,6 +272,42 @@ console.log("\nboards: rate limit, export, deletion");
 	await call("DELETE", "/api/me", { token: ana.token });
 	await call("DELETE", "/api/me", { token: fast.token });
 	check("deleting the account deletes its rows and rate counter", rows() === 0 && db.prepare("SELECT COUNT(*) n FROM solo_daily WHERE account = ?").get(ana.id).n === 0 && db.prepare("SELECT COUNT(*) n FROM solo_best WHERE account = ?").get(ana.id).n === 0);
+}
+
+// -------------------------------------------------------------------- avatars
+
+console.log("\nboards: rows carry the stored avatar, and hidden players stay off");
+{
+	const pic = await player("Pia");
+	const bare = await player("Bare");
+	const ghost = await player("Ghost", { hide_public: 1 });
+	const off = await player("Off", { hide_boards: 1 });
+	db.prepare("UPDATE accounts SET avatar = ? WHERE id = ?").run("https://avatars.example/pia.png", pic.id);
+	db.prepare("UPDATE accounts SET avatar = ? WHERE id = ?").run("https://avatars.example/ghost.png", ghost.id);
+	db.prepare("UPDATE accounts SET avatar = ? WHERE id = ?").run("https://avatars.example/off.png", off.id);
+	for (const [i, p] of [pic, bare, ghost, off].entries()) await send(p, { ...sudoku(0, 70_000 + i * 1000), dailyDate: TODAY, variant: "hard" });
+	const d = (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=hard`)).body;
+	const best = (await call("GET", "/api/boards/sudoku/best?variant=hard")).body;
+	for (const [label, b] of [["daily", d], ["all-time", best]]) {
+		const row = (id) => b.rows.find((r) => r.id === id);
+		check(`${label}: a row carries the stored avatar, or null`, row(pic.id)?.avatar === "https://avatars.example/pia.png" && row(bare.id)?.avatar === null, b.rows);
+		check(`${label}: a private profile and an opted-out player are still absent (and so their avatars)`, !row(ghost.id) && !row(off.id) && !JSON.stringify(b).includes("ghost.png") && !JSON.stringify(b).includes("off.png"), b.rows);
+	}
+	const mine = (await call("GET", `/api/boards/sudoku/daily?date=${TODAY}&variant=hard&limit=1`, { token: bare.token })).body;
+	check("your own row past the limit carries the avatar field too", mine.you && "avatar" in mine.you && mine.you.id === bare.id, mine.you);
+
+	// The group's board: members' avatars, a hidden member still out.
+	const mem = await player("Gia");
+	db.prepare("UPDATE accounts SET avatar = ? WHERE id = ?").run("https://avatars.example/gia.png", mem.id);
+	const hid = await player("Hal", { hide_public: 1 });
+	db.prepare("UPDATE accounts SET avatar = ? WHERE id = ?").run("https://avatars.example/hal.png", hid.id);
+	db.prepare("INSERT INTO groups (id, name, owner, code, created) VALUES ('g1', 'G', ?, 'CODE1', 1)").run(mem.id);
+	for (const a of [mem, bare, hid]) db.prepare("INSERT INTO group_members (grp, account, joined) VALUES ('g1', ?, 1)").run(a.id);
+	for (const a of [mem, bare, hid]) db.prepare("INSERT INTO records (account, game, data, at) VALUES (?, 'sudoku', ?, 1)").run(a.id, JSON.stringify({ r: { best: { b: "min", v: 5 } } }));
+	const gb = await groupBoard(env, { id: mem.id }, "g1");
+	const ps = gb.records.flatMap((g) => g.players);
+	check("a group's board rows carry the avatar (null when none)", ps.find((p) => p.id === mem.id)?.avatar === "https://avatars.example/gia.png" && ps.find((p) => p.id === bare.id)?.avatar === null, ps);
+	check("…and a hidden member (not a friend) is absent with their avatar", !ps.some((p) => p.id === hid.id) && !JSON.stringify(gb).includes("hal.png"), ps);
 }
 
 // ------------------------------------------------------------- the submit queue
@@ -420,6 +457,33 @@ console.log("\nboards: the submit queue (lib/solo-boards.js)");
 	}
 	Q.result({ game: "sudoku", result: result() });
 	check("the queue is bounded (30)", Q.queued().length <= 30, Q.queued().length);
+}
+
+// ------------------------------------------------------- who a row is (tags)
+
+console.log("\nboards: the clash tag (lib/board-names.js, pure)");
+{
+	new Function(readFileSync(new URL("../lib/board-names.js", import.meta.url), "utf8"))();
+	const { tags, norm } = NeonArcade.boardNames;
+	const P = (id, name) => ({ id, name });
+	check("unique names get no tag", tags([P("a1b2c3", "Ann"), P("d4e5f6", "Bo")]).size === 0);
+	const t = tags([P("3f2aXyz", "Alex"), P("9c11Qrs", "Alex"), P("zzzz", "Bo")]);
+	check("a clash tags both, the first 4 characters of the id uppercased; Bo stays clean", t.get("3f2aXyz") === "#3F2A" && t.get("9c11Qrs") === "#9C11" && t.size === 2, [...t]);
+	check("names clash case-insensitively, trimmed, whitespace collapsed", tags([P("aaaa1", "  alex  b"), P("bbbb2", "ALEX B")]).size === 2);
+	check("…and look-alikes clash (NFKC: fullwidth letters, ligatures)", tags([P("aaaa1", "Alex"), P("bbbb2", "Ａｌｅｘ")]).size === 2 && norm("ﬁsh") === "fish");
+	check("a different name does not clash", tags([P("aaaa1", "Alex"), P("bbbb2", "Alexa")]).size === 0);
+	const l = tags([P("3f2aAAA1", "Sam"), P("3f2aBBB2", "Sam"), P("3f2aBBB3", "Sam")]);
+	check("ids sharing the prefix: the tag lengthens until the clashing ids differ", new Set(l.values()).size === 3 && [...l.values()].every((v) => v.length > 5), [...l]);
+	check("the lengthening is only as long as needed, per name", tags([P("3f2aAAA1", "Sam"), P("3f2aBBB2", "Sam"), P("1111ZZZZ", "Bo"), P("2222YYYY", "Bo")]).get("1111ZZZZ") === "#1111", "");
+	check("the same player twice (a row and 'you') is no clash", tags([P("aaaa1", "Alex"), P("aaaa1", "Alex")]).size === 0);
+	check("non-alphanumeric id characters (base64url - and _) are left out of a tag", tags([P("-_ab12", "Al"), P("cd34ef", "Al")]).get("-_ab12") === "#AB12", "");
+	const imp = tags([P("3f2a9", "Alex"), P("77bb1", "alex"), P("99cc", "Alex · #3F2A")]);
+	check("impersonation: a name ending in a tag clashes with the real one, and is tagged itself", imp.get("3f2a9") === "#3F2A" && imp.get("77bb1") === "#77BB" && imp.get("99cc") === "#99CC", [...imp]);
+	check("…\"Alex #77BB\" (no dot) and repeated suffixes too", tags([P("77bb1", "Alex"), P("99cc", "Alex #77BB"), P("aa11x", "Alex · #1a · #2b")]).size === 3);
+	check("a lone tag-looking name is always tagged; a plain lone name is not", tags([P("99cc", "Alex · #3F2A")]).get("99cc") === "#99CC" && tags([P("99cc", "Alex")]).size === 0);
+	const same = tags([P("b_a", "Zed"), P("b-a", "Zed"), P("b-c", "Zed")]);
+	check("ids equal in letters and digits (a-b / a_b) still end distinct, by id order", new Set(same.values()).size === 3 && same.get("b-a") === "#BA" && same.get("b_a") === "#BA-2", [...same]);
+	check("the tag depends on the id only, not on who else is on the board", tags([P("3f2aXyz", "Alex"), P("9c11Qrs", "Alex")]).get("3f2aXyz") === tags([P("3f2aXyz", "Alex"), P("9c11Qrs", "alex")]).get("3f2aXyz"));
 }
 
 console.log(failures ? `\n${failures} FAILED` : "\nall boards checks passed");

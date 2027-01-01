@@ -536,8 +536,8 @@ const GAME_LIST = JSON.stringify(Object.keys(GAMES));
 
 /**
  * GET /api/groups/<id>/board, members only:
- *   { games: [{ game, last, players: [{ id, name, wins, played }] }],
- *     records: [{ game, players: [{ id, name, r: { [record]: { b, v } } }] }] }
+ *   { games: [{ game, last, players: [{ id, name, avatar, wins, played }] }],
+ *     records: [{ game, players: [{ id, name, avatar, r: { [record]: { b, v } } }] }] }
  * `games`: the matches at least two members were recorded in together (others
  * at the table fine; co-op never — as head-to-head), per game the members in
  * them, most recently played game first. A win is first place in a match with
@@ -552,7 +552,7 @@ const GAME_LIST = JSON.stringify(Object.keys(GAMES));
 export async function groupBoard(env, me, id) {
 	const members = await all(
 		env.DB.prepare(
-			`SELECT a.id, a.name, a.hide_public AS hidden,
+			`SELECT a.id, a.name, a.avatar, a.hide_public AS hidden,
 			   (a.id = ? OR (EXISTS (SELECT 1 FROM friends f WHERE f.state = 'friends' AND ((f.a = ? AND f.b = a.id) OR (f.b = ? AND f.a = a.id)))
 			     AND NOT EXISTS (SELECT 1 FROM friends f WHERE f.state = 'blocked' AND ((f.a = ? AND f.b = a.id) OR (f.b = ? AND f.a = a.id))))) AS close
 			 FROM group_members gm JOIN accounts a ON a.id = gm.account WHERE gm.grp = ?`,
@@ -581,7 +581,7 @@ export async function groupBoard(env, me, id) {
 		if (!m || (m.hidden && !m.close)) continue;
 		const g = games.get(r.game) ?? { game: r.game, last: 0, players: [] };
 		g.last = Math.max(g.last, r.last);
-		g.players.push({ id: m.id, name: m.name, wins: r.wins ?? 0, played: r.played });
+		g.players.push({ id: m.id, name: m.name, avatar: m.avatar ?? null, wins: r.wins ?? 0, played: r.played });
 		games.set(r.game, g);
 	}
 	const byWins = (x, y) => y.wins - x.wins || x.played - y.played || x.name.localeCompare(y.name);
@@ -608,7 +608,7 @@ export async function groupBoard(env, me, id) {
 		}
 		if (!r || typeof r !== "object" || Array.isArray(r) || !Object.keys(r).length) continue;
 		const g = solo.get(row.game) ?? { game: row.game, players: [] };
-		g.players.push({ id: row.account, name: who.get(row.account).name, r });
+		g.players.push({ id: row.account, name: who.get(row.account).name, avatar: who.get(row.account).avatar ?? null, r });
 		solo.set(row.game, g);
 	}
 	const records = [...solo.values()].sort((x, y) => y.players.length - x.players.length || x.game.localeCompare(y.game)).slice(0, BOARD_GAMES);
