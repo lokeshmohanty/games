@@ -477,6 +477,12 @@ console.log("\nboards: the clash tag (lib/board-names.js, pure)");
 	check("the lengthening is only as long as needed, per name", tags([P("3f2aAAA1", "Sam"), P("3f2aBBB2", "Sam"), P("1111ZZZZ", "Bo"), P("2222YYYY", "Bo")]).get("1111ZZZZ") === "#1111", "");
 	check("the same player twice (a row and 'you') is no clash", tags([P("aaaa1", "Alex"), P("aaaa1", "Alex")]).size === 0);
 	check("non-alphanumeric id characters (base64url - and _) are left out of a tag", tags([P("-_ab12", "Al"), P("cd34ef", "Al")]).get("-_ab12") === "#AB12", "");
+	const imp = tags([P("3f2a9", "Alex"), P("77bb1", "alex"), P("99cc", "Alex · #3F2A")]);
+	check("impersonation: a name ending in a tag clashes with the real one, and is tagged itself", imp.get("3f2a9") === "#3F2A" && imp.get("77bb1") === "#77BB" && imp.get("99cc") === "#99CC", [...imp]);
+	check("…\"Alex #77BB\" (no dot) and repeated suffixes too", tags([P("77bb1", "Alex"), P("99cc", "Alex #77BB"), P("aa11x", "Alex · #1a · #2b")]).size === 3);
+	check("a lone tag-looking name is always tagged; a plain lone name is not", tags([P("99cc", "Alex · #3F2A")]).get("99cc") === "#99CC" && tags([P("99cc", "Alex")]).size === 0);
+	const same = tags([P("b_a", "Zed"), P("b-a", "Zed"), P("b-c", "Zed")]);
+	check("ids equal in letters and digits (a-b / a_b) still end distinct, by id order", new Set(same.values()).size === 3 && same.get("b-a") === "#BA" && same.get("b_a") === "#BA-2", [...same]);
 	check("the tag depends on the id only, not on who else is on the board", tags([P("3f2aXyz", "Alex"), P("9c11Qrs", "Alex")]).get("3f2aXyz") === tags([P("3f2aXyz", "Alex"), P("9c11Qrs", "alex")]).get("3f2aXyz"));
 }
 
