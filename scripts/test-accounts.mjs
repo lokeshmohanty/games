@@ -1517,6 +1517,36 @@ try {
 		check("delete: the records go with the account", left === 0, left);
 	}
 
+	console.log("\naccounts: the arcade-wide day streak (0012) — one per account, the later day wins");
+	{
+		const [dee, dan] = [await person("Dee"), await person("Dan")];
+		const D = (cur, last, extra = {}) => ({ cur, best: cur, last, freezes: 0, ...extra });
+		check("none yet: null", JSON.stringify((await call("GET", "/api/me/daily", { token: dee.token })).body) === '{"daily":null}');
+		check("signed in only", (await call("GET", "/api/me/daily")).status === 401 && (await call("PUT", "/api/me/daily", { body: { daily: D(1, 20000) } })).status === 401);
+		let r = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: { ...D(3, 20000, { freezes: 1, froze: 19999 }), ack: true, junk: "x" } } });
+		check("a device's streak is kept: the known fields only (no ack, no junk)", r.status === 200 && JSON.stringify(r.body.daily) === JSON.stringify({ cur: 3, best: 3, last: 20000, freezes: 1, froze: 19999 }), r.body);
+		check("GET answers it", JSON.stringify((await call("GET", "/api/me/daily", { token: dee.token })).body.daily) === JSON.stringify(r.body.daily));
+		r = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(9, 19990) } });
+		check("an older last day never replaces it, however long the run (the answer is what is kept)", r.body.daily.last === 20000 && r.body.daily.cur === 3 && r.body.daily.best === 9, r.body);
+		r = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(4, 20001) } });
+		check("a later day replaces it; best never lowered", r.body.daily.last === 20001 && r.body.daily.cur === 4 && r.body.daily.best === 9, r.body);
+		r = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(2, 20001) } });
+		check("the same day: the larger cur", r.body.daily.cur === 4, r.body);
+		r = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(6, 20001) } });
+		check("…either way round", r.body.daily.cur === 6 && r.body.daily.best === 9, r.body);
+		for (const bad of [null, {}, { cur: 1, best: 1 }, { cur: -1, best: 1, last: 5 }, { cur: 1.5, best: 1, last: 5 }, { cur: 1, best: 1, last: "5" }, [1], { cur: 1e9, best: 1, last: 5 }]) {
+			const x = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: bad } });
+			if (x.status !== 400) check(`a malformed streak is refused (${JSON.stringify(bad)})`, false, x.body);
+		}
+		check("…malformed streaks are refused (400)", (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: { cur: -1, best: 1, last: 5 } } })).status === 400);
+		check("another account has its own", (await call("GET", "/api/me/daily", { token: dan.token })).body.daily === null);
+		const ex = await call("GET", "/api/me/export", { token: dee.token });
+		check("the export has it", ex.body.dailyStreak?.cur === 6 && ex.body.dailyStreak.last === 20001, ex.body.dailyStreak);
+		check("(the streak is a column of the account: deleting the account deletes it)", (await w.sql(`SELECT daily FROM accounts WHERE id = '${dee.id}'`))[0][0].daily?.includes('"cur":6') === true);
+		await call("DELETE", "/api/me", { token: dee.token });
+		check("deleting the account deletes it", (await w.sql(`SELECT COUNT(*) AS n FROM accounts WHERE id = '${dee.id}'`))[0][0].n === 0);
+	}
+
 	console.log("\naccounts: the public solo boards (0010) — under real D1; the rules are scripts/test-boards.mjs");
 	{
 		const day = new Date().toISOString().slice(0, 10);
