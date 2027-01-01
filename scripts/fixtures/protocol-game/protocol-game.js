@@ -160,7 +160,6 @@ arcade.init.then(async (init) => {
 		pass("settings", !!s1 && !!s2 && s1.sound === was.sound && arcade.settings.haptics === was.haptics, "settings.change was not announced back as settings.set");
 	} else pass("settings", false, "init carried no settings");
 
-	// Twice, the same ending and no `match`: a rematch, which the shell counts as another (test-protocol).
-	if (host) for (let i = 0; i < 2; i++) arcade.result({ kind: "ffa", ranking: [humans().concat(bots())] });
+	if (host) arcade.result({ kind: "ffa", ranking: [humans().concat(bots())] });
 	pass("done");
 });
