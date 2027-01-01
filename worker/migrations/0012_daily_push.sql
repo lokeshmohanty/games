@@ -17,3 +17,5 @@ ALTER TABLE push_subs ADD COLUMN ping_tz TEXT;     -- IANA time zone: the local 
 ALTER TABLE push_subs ADD COLUMN ping_games TEXT;  -- JSON ["sudoku", ...]: the daily games this device asked to hear about
 ALTER TABLE push_subs ADD COLUMN ping_played TEXT; -- JSON { game: "YYYY-MM-DD" }: the daily date last played, as the page knows it (covers a result whose board submit is still queued)
 ALTER TABLE push_subs ADD COLUMN ping_sent INTEGER; -- the local day a "ready" notification was last sent for
+ALTER TABLE push_subs ADD COLUMN ping_at INTEGER;   -- when (ms) it was last sent: never twice within 20 h, whatever the zone says (travel)
+ALTER TABLE push_subs ADD COLUMN ping_try INTEGER;  -- when (ms) a send was last tried, sent or not: a failing device goes to the back of the queue

@@ -39,7 +39,7 @@
 // "Daily-ready notifications"): PUT /api/push/daily { endpoint, tz, games,
 // played } sets which daily games this device asked to hear about and the
 // time zone it lives in; the hourly cron (sendDailyReady) sends one
-// notification, at local 09:xx, "Today's <game> is ready" (several games in
+// notification, at local 09:00-11:59, "Today's <game> is ready" (several games in
 // one), for games not played yet that day.
 //
 // Table push_subs (0006). The export lists a player's devices by push
@@ -92,7 +92,9 @@ export async function subscribe(env, me, request) {
 			   ping_tz = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_tz END,
 			   ping_games = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_games END,
 			   ping_played = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_played END,
-			   ping_sent = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_sent END`,
+			   ping_sent = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_sent END,
+			   ping_at = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_at END,
+			   ping_try = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_try END`,
 		).bind(endpoint, me.id, p256dh, auth, fp, t, t),
 		// Devices made with an older key cannot be sent to any more.
 		env.DB.prepare("DELETE FROM push_subs WHERE account = ? AND vapid != ?").bind(me.id, fp),
@@ -309,8 +311,10 @@ export async function sendStreakReminders(env, ms = now(), { loopback = env.AUTH
 
 // ------------------------------------------------- daily-ready notifications
 
-export const DAILY_HOUR = 9; // local 09:00 … 09:59 (the cron runs once an hour)
-export const DAILY_PER_RUN = 12; // sends in one cron run (a Worker invocation's CPU, above)
+export const DAILY_FROM_HOUR = 9; // local 09:00 …
+export const DAILY_TO_HOUR = 11; // … 11:59: a crowd over the cap at 09:xx is served by the next runs, still once a local day
+export const DAILY_PER_RUN = 30; // sends in one cron run: a push is one subrequest each, and the free plan allows 50 an invocation, the streak reminders' up to 12 among them
+const DAILY_GAP_MS = 20 * 3_600_000; // never twice within 20 h, whatever the zone says (travel)
 /** The daily games' names in the notification (the catalog's titles). */
 export const DAILY_TITLES = { sudoku: "Sudoku", "five-letters": "Five Letters", "pixel-logic": "Pixel Logic", "tile-trail": "Tile Trail", defuse: "Defuse" };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -325,7 +329,7 @@ const parseJson = (text, fallback) => {
 
 /**
  * The daily games to say are ready for this device row at `ms`: [] unless it
- * is 09:xx local and none was sent today. Opted-in games that are played
+ * is 09:00–11:59 local and none was sent today (nor within 20 h). Opted-in games that are played
  * today already are left out — `played` is what the server knows (solo_daily
  * rows of the account for that local date); the row's own `ping_played` (what
  * the page told) adds to it. Pure.
@@ -333,7 +337,8 @@ const parseJson = (text, fallback) => {
 export function dailyDue(row, ms, played = []) {
 	if (!row.ping_tz) return [];
 	const t = localParts(row.ping_tz, ms);
-	if (!t || t.hour !== DAILY_HOUR || row.ping_sent === t.day) return [];
+	if (!t || t.hour < DAILY_FROM_HOUR || t.hour > DAILY_TO_HOUR || row.ping_sent === t.day) return [];
+	if (row.ping_at != null && ms - row.ping_at < DAILY_GAP_MS) return [];
 	const games = parseJson(row.ping_games, []);
 	if (!Array.isArray(games)) return [];
 	const today = isoOf(t.day);
@@ -360,7 +365,7 @@ export async function setDaily(env, getMe, request) {
 	const wanted = [...new Set(wantedIds.map((g) => gameOf(g)))];
 	if (wanted.includes(null)) throw new HttpError(400, "games are daily games: " + Object.keys(DAILY_GAMES).join(", "));
 	if (!wanted.length) {
-		await env.DB.prepare("UPDATE push_subs SET ping_tz = NULL, ping_games = NULL, ping_played = NULL, ping_sent = NULL WHERE endpoint = ?").bind(endpoint).run();
+		await env.DB.prepare("UPDATE push_subs SET ping_tz = NULL, ping_games = NULL, ping_played = NULL, ping_sent = NULL, ping_at = NULL, ping_try = NULL WHERE endpoint = ?").bind(endpoint).run();
 		return { games: [] };
 	}
 	const me = await getMe();
@@ -388,14 +393,15 @@ export async function sendDailyReady(env, ms = now(), { loopback = env.AUTH_TEST
 		const fp = await vapidFingerprint(env);
 		const rows = (
 			await env.DB.prepare(
-				"SELECT endpoint, account, p256dh, auth, vapid, ping_tz, ping_games, ping_played, ping_sent FROM push_subs WHERE ping_tz IS NOT NULL AND ping_games IS NOT NULL AND vapid = ? ORDER BY ping_sent, endpoint",
+				"SELECT endpoint, account, p256dh, auth, vapid, ping_tz, ping_games, ping_played, ping_sent, ping_at, ping_try FROM push_subs WHERE ping_tz IS NOT NULL AND ping_games IS NOT NULL AND vapid = ? ORDER BY ping_try, endpoint",
 			).bind(fp).all()
 		).results ?? [];
 		const cap = Number(env.DAILY_PER_RUN ?? DAILY_PER_RUN);
 		const due = [];
 		for (const row of rows) {
 			const t = localParts(row.ping_tz, ms);
-			if (!t || t.hour !== DAILY_HOUR || row.ping_sent === t.day) continue;
+			if (!t || t.hour < DAILY_FROM_HOUR || t.hour > DAILY_TO_HOUR || row.ping_sent === t.day) continue;
+			if (row.ping_at != null && ms - row.ping_at < DAILY_GAP_MS) continue;
 			const known = ((await env.DB.prepare("SELECT DISTINCT game FROM solo_daily WHERE account = ? AND day = ?").bind(row.account, isoOf(t.day)).all()).results ?? []).map((r) => r.game);
 			const games = dailyDue(row, ms, known);
 			if (games.length) due.push({ row, games, day: t.day });
@@ -408,7 +414,10 @@ export async function sendDailyReady(env, ms = now(), { loopback = env.AUTH_TEST
 					try {
 						// Until the local day is half over: a morning message at supper is no use.
 						const n = await sendAll(env, row.account, [row], JSON.stringify(dailyMessage(games)), { ttl: 6 * 3600, topic: "daily", urgency: "low", loopback });
-						if (n) await env.DB.prepare("UPDATE push_subs SET ping_sent = ? WHERE endpoint = ?").bind(day, row.endpoint).run();
+						// Tried, sent or not: a device that fails goes behind the others next run, and never holds a slot for good.
+						await env.DB.prepare("UPDATE push_subs SET ping_try = ?, ping_sent = CASE WHEN ? THEN ? ELSE ping_sent END, ping_at = CASE WHEN ? THEN ? ELSE ping_at END WHERE endpoint = ?")
+							.bind(ms, n > 0 ? 1 : 0, day, n > 0 ? 1 : 0, ms, row.endpoint)
+							.run();
 						return n;
 					} catch (err) {
 						console.error("daily ready", err);

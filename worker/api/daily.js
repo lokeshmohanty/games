@@ -12,25 +12,33 @@
 // The device's word is taken (memory casual-not-competitive); only shape and
 // size are checked. Column accounts.daily (migration 0012).
 
-import { HttpError, body } from "./http.js";
+import { HttpError, body, now } from "./http.js";
 
-const MAX_DAY = 1_000_000; // days since 1970: year 4700
-const MAX_RUN = 100_000;
+const MAX_RUN = 10_000; // days in a row: 27 years
+const AHEAD = 2; // days: a local date can be a day ahead of UTC's (and a little more for a clock a bit off)
 const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+/** Today's UTC day number (days since 1970-01-01). */
+const todayOf = (ms = now()) => Math.floor(ms / 86_400_000);
 
-/** A streak as kept: only the known fields, each an in-range integer; null when it is not one. Pure. */
-export function cleanDaily(d) {
+/**
+ * A streak as kept: only the known fields, each an in-range integer; null
+ * when it is not one. A `last` (or `froze`) more than AHEAD days after
+ * `today` is null too: a device with a wrong clock would otherwise win every
+ * merge for good. A run cannot be longer than the days there have been. Pure.
+ */
+export function cleanDaily(d, today = todayOf()) {
 	if (!d || typeof d !== "object" || Array.isArray(d)) return null;
-	if (!int(d.last, MAX_DAY) || !int(d.cur, MAX_RUN) || !int(d.best, MAX_RUN)) return null;
+	const max = today + AHEAD;
+	if (!int(d.last, max) || !int(d.cur, Math.min(MAX_RUN, d.last + 1)) || !int(d.best, Math.min(MAX_RUN, d.last + 1))) return null;
 	const out = { cur: d.cur, best: Math.max(d.best, d.cur), last: d.last, freezes: int(d.freezes, 2) ? d.freezes : 0 };
-	if (int(d.froze, MAX_DAY)) out.froze = d.froze;
+	if (int(d.froze, max)) out.froze = d.froze;
 	return out;
 }
 
 /** The kept streak when `mine` (held) and `theirs` (sent) meet. Pure. */
-export function mergeDaily(mine, theirs) {
-	const a = cleanDaily(mine);
-	const b = cleanDaily(theirs);
+export function mergeDaily(mine, theirs, today = todayOf()) {
+	const a = cleanDaily(mine, today);
+	const b = cleanDaily(theirs, today);
 	if (!a || !b) return a ?? b;
 	const win = b.last !== a.last ? (b.last > a.last ? b : a) : b.cur > a.cur || (b.cur === a.cur && b.best > a.best) ? b : a;
 	return { ...win, best: Math.max(a.best, b.best) };
@@ -52,7 +60,7 @@ export async function getDaily(env, me) {
 export async function putDaily(env, me, request) {
 	const b = await body(request, 2048);
 	const sent = cleanDaily(b.daily);
-	if (!sent) throw new HttpError(400, "daily is { cur, best, last, freezes } (whole numbers)");
+	if (!sent) throw new HttpError(400, "daily is { cur, best, last, freezes } (whole numbers; last is not in the future)");
 	// Compare-and-set on what was read: two devices PUTting at once never lose the later day.
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const row = await env.DB.prepare("SELECT daily FROM accounts WHERE id = ?").bind(me.id).first();

@@ -1539,9 +1539,22 @@ try {
 			if (x.status !== 400) check(`a malformed streak is refused (${JSON.stringify(bad)})`, false, x.body);
 		}
 		check("…malformed streaks are refused (400)", (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: { cur: -1, best: 1, last: 5 } } })).status === 400);
+		// A wrong clock (a last far in the future) must never lock the streak.
+		const noon = Math.floor(Date.now() / 86_400_000);
+		check("a last in the future is refused (400), and what is kept stays", (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(1, 999_999) } })).status === 400 && (await call("GET", "/api/me/daily", { token: dee.token })).body.daily.last === 20001);
+		check("…so is a run longer than the days there have been, or than 10 000", (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(20_001, 20_000) } })).status === 400 && (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(10_001, noon) } })).status === 400);
+		r = await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(5, noon) } });
+		check("a real PUT still advances it (today is accepted)", r.status === 200 && r.body.daily.last === noon && r.body.daily.cur === 5, r.body);
+		check("…a day or two ahead (a clock a little fast, a zone ahead of UTC) too, not three", (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(6, noon + 1) } })).status === 200 && (await call("PUT", "/api/me/daily", { token: dee.token, body: { daily: D(7, noon + 3) } })).status === 400);
+		{
+			const { mergeDaily } = await import("../worker/api/daily.js");
+			const m = mergeDaily({ cur: 40, best: 40, last: 20000, freezes: 0 }, { cur: 1, best: 1, last: 999_999, freezes: 0 }, 20_010);
+			check("mergeDaily: a future last does not win (the held streak stays)", m.last === 20000 && m.cur === 40, m);
+			check("…and a held row that is already in the future is replaced by a real one", mergeDaily({ cur: 3, best: 3, last: 999_999, freezes: 0 }, { cur: 2, best: 2, last: 20_009, freezes: 0 }, 20_010).last === 20_009);
+		}
 		check("another account has its own", (await call("GET", "/api/me/daily", { token: dan.token })).body.daily === null);
 		const ex = await call("GET", "/api/me/export", { token: dee.token });
-		check("the export has it", ex.body.dailyStreak?.cur === 6 && ex.body.dailyStreak.last === 20001, ex.body.dailyStreak);
+		check("the export has it", ex.body.dailyStreak?.cur === 6 && ex.body.dailyStreak.last === noon + 1, ex.body.dailyStreak);
 		check("(the streak is a column of the account: deleting the account deletes it)", (await w.sql(`SELECT daily FROM accounts WHERE id = '${dee.id}'`))[0][0].daily?.includes('"cur":6') === true);
 		await call("DELETE", "/api/me", { token: dee.token });
 		check("deleting the account deletes it", (await w.sql(`SELECT COUNT(*) AS n FROM accounts WHERE id = '${dee.id}'`))[0][0].n === 0);

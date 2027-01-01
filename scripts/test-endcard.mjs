@@ -246,10 +246,21 @@ try {
 	await page.locator(".managed-over .managed-ping button", { hasText: /^YES$/ }).click();
 	await page.locator("dialog[open] button", { hasText: "WITH GITHUB" }).waitFor({ timeout: TIMEOUT });
 	const st = await page.evaluate(() => ({ pending: localStorage.getItem("neon.dailyping.pending"), ping: localStorage.getItem("neon.dailyping") }));
-	check("YES signed out: the sign-in sheet opens, the game waits as pending, nothing is turned on yet", st.pending === "sudoku" && st.ping === null, st);
+	check("YES signed out: the sign-in sheet opens, the game waits as pending, nothing is turned on yet", JSON.parse(st.pending ?? "{}").game === "sudoku" && st.ping === null, st);
 	// After the redirect: signed in, the permission still needs a tap → a TURN ON card.
+	// Closing the sheet without signing in cancels the YES (no surprise enabling days later).
 	await page.evaluate(() => document.querySelector("dialog[open]")?.close());
+	await page.waitForFunction(() => localStorage.getItem("neon.dailyping.pending") === null, null, { timeout: 3000 }).catch(() => {});
+	check("closing the sign-in sheet without signing in forgets the pending YES", (await page.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) === null);
+	// A sign-in that came back long after (over 15 minutes) is not the one asked for.
 	await page.evaluate(() => {
+		localStorage.setItem("neon.dailyping.pending", JSON.stringify({ game: "sudoku", at: Date.now() - 16 * 60_000 }));
+		Object.defineProperty(NeonArcade.account, "me", { configurable: true, get: () => ({ id: "x" }) });
+		return NeonArcade.dailyPing.resume();
+	});
+	check("a pending YES older than 15 minutes is dropped: no card, nothing turned on", (await page.locator(".neon-daily-offer").count()) === 0 && (await page.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) === null);
+	await page.evaluate(() => {
+		localStorage.setItem("neon.dailyping.pending", JSON.stringify({ game: "sudoku", at: Date.now() }));
 		Object.defineProperty(NeonArcade.account, "me", { configurable: true, get: () => ({ id: "x" }) });
 		return NeonArcade.dailyPing.resume();
 	});

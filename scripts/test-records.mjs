@@ -662,6 +662,7 @@ console.log("\nrecords.js: the day streak lives on the account while signed in (
 	const held = { A: null, B: null };
 	const calls = [];
 	let me = null;
+	let gate = null;
 	NeonArcade.account = {
 		get me() {
 			return me;
@@ -671,6 +672,7 @@ console.log("\nrecords.js: the day streak lives on the account while signed in (
 			if (path === "/api/me/daily") {
 				calls.push(method);
 				if (method === "PUT") {
+					if (gate) await gate;
 					const a = held[me.id];
 					const b = body.daily;
 					held[me.id] = !a || b.last > a.last || (b.last === a.last && b.cur > a.cur) ? { ...b } : a;
@@ -698,6 +700,13 @@ console.log("\nrecords.js: the day streak lives on the account while signed in (
 	held.A = D(7, day);
 	await R.sync();
 	check("…whatever the account has, it wins", device().cur === 7);
+	// Owner decision (2026-12-31): even the same person's days played signed out lose to the account's streak.
+	held.A = D(7, day - 3);
+	me = null;
+	S.dailyReplace(D(2, day)); // played today, signed out, on a device that was A's
+	me = { id: "A" };
+	await R.sync();
+	check("the same account's streak played signed out, even a later day, is replaced by the account's (account wins, literally)", device().cur === 7 && device().last === day - 3, JSON.stringify(device()));
 	me = { id: "B" };
 	held.B = D(9, day);
 	await R.sync();
@@ -722,6 +731,52 @@ console.log("\nrecords.js: the day streak lives on the account while signed in (
 	store.set("neon.daily", JSON.stringify({ ...D(5, day), froze: day, ack: true }));
 	check("a replace with the same freeze keeps the device's ack", (S.dailyReplace({ ...D(5, day), froze: day }), device().ack === true));
 	check("…and another freeze's does not", (S.dailyReplace({ ...D(5, day), froze: day - 3 }), device().ack === undefined));
+	// Review fixes (2026-01-01).
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+	store.clear();
+	me = { id: "A" };
+	await R.sync();
+	store.set("neon.dailyping", '{"sudoku":"yes"}');
+	store.set("neon.dailyping.pending", '{"game":"sudoku","at":1}');
+	me = { id: "B" };
+	await R.sync();
+	check("another account on the browser does not inherit the first's 'tell me' choices, nor a YES waiting for sign-in", store.get("neon.dailyping") == null && store.get("neon.dailyping.pending") == null);
+	store.set("neon.dailyping", '{"defuse":"never"}');
+	me = { id: "A" };
+	await R.sync();
+	check("…the first account's come back with it, and the second's stay aside", store.get("neon.dailyping") === '{"sudoku":"yes"}');
+	me = { id: "B" };
+	await R.sync();
+	check("…and B's are there when B returns", store.get("neon.dailyping") === '{"defuse":"never"}');
+	me = { id: "A" };
+	await R.sync();
+	// A's unsent day survives B signing in and A coming back.
+	held.A = D(7, day - 1);
+	S.dailyReplace(D(7, day - 1));
+	S.record("puzzle", { kind: "ffa", match: 0, ranking: [["me"], ["bot_1"]], seatFacts: { me: { solved: true } } }, { me: "me", key: "daily-count2" });
+	check("(setup) A counted a day that is not yet sent", store.get("neon.daily.dirty") === "A" && device().last === day, store.get("neon.daily.dirty"));
+	me = { id: "B" };
+	await R.sync();
+	check("B signs in: nothing of A's is unsent for B", store.get("neon.daily.dirty") == null && held.A.last === day - 1);
+	me = { id: "A" };
+	calls.length = 0;
+	await R.sync();
+	check("A comes back: the unsent day is still unsent, and goes up (the later day wins)", held.A.last === day && calls.includes("PUT") && device().last === day, JSON.stringify({ held: held.A, calls, dev: device() }));
+	// The server's older answer must not roll back a day counted while the PUT was in flight.
+	held.A = D(7, day - 1);
+	S.dailyReplace(D(7, day));
+	store.set("neon.daily.dirty", "A");
+	let open;
+	gate = new Promise((r) => (open = r));
+	const flying = R.sync();
+	await sleep(30);
+	S.dailyReplace(D(8, day + 1)); // counted again while the request is out
+	open();
+	await flying;
+	gate = null;
+	check("a day counted while the PUT was in flight is not rolled back by the older answer, and stays unsent", device().cur === 8 && device().last === day + 1 && store.get("neon.daily.dirty") === "A", JSON.stringify({ dev: device(), dirty: store.get("neon.daily.dirty") }));
+	await R.sync();
+	check("…and the next sync sends that one", held.A.last === day + 1 && held.A.cur === 8 && store.get("neon.daily.dirty") == null, JSON.stringify(held.A));
 	store.clear();
 	held.A = null;
 	calls.length = 0;

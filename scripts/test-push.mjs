@@ -103,8 +103,11 @@ console.log("\npush: daily-ready notifications, the pure part (worker/api/push.j
 	const ymd = (iso, tz) => new Date(localParts(tz, at(iso)).day * 86_400_000).toISOString().slice(0, 10);
 	const row = (o = {}) => ({ ping_tz: "Europe/London", ping_games: JSON.stringify(["sudoku", "defuse"]), ping_played: null, ping_sent: null, ...o });
 	const NINE = at("2026-12-31T09:07:00Z"); // 09:07 in London
-	check("due at 09:xx local: the games asked for", dailyDue(row(), NINE).join() === "sudoku,defuse", dailyDue(row(), NINE));
-	check("not at 08:xx, 10:xx or in the evening", !dailyDue(row(), at("2026-12-31T08:07:00Z")).length && !dailyDue(row(), at("2026-12-31T10:07:00Z")).length && !dailyDue(row(), at("2026-12-31T19:07:00Z")).length);
+	const today0 = localParts("Europe/London", NINE).day;
+	check("due from 09:00 to 11:59 local: the games asked for", dailyDue(row(), NINE).join() === "sudoku,defuse", dailyDue(row(), NINE));
+	check("…still due at 10:xx and 11:xx (a crowd over the cap is served by the later runs)", dailyDue(row(), at("2026-12-31T10:07:00Z")).length === 2 && dailyDue(row(), at("2026-12-31T11:59:00Z")).length === 2);
+	check("not at 08:xx, 12:xx or in the evening", !dailyDue(row(), at("2026-12-31T08:07:00Z")).length && !dailyDue(row(), at("2026-12-31T12:07:00Z")).length && !dailyDue(row(), at("2026-12-31T19:07:00Z")).length);
+	check("never twice within 20 h, even when the zone's day changed (travel)", !dailyDue(row({ ping_sent: today0 - 1, ping_at: NINE - 5 * 3_600_000 }), NINE).length && dailyDue(row({ ping_sent: today0 - 1, ping_at: NINE - 21 * 3_600_000 }), NINE).length === 2);
 	check("the hour is the player's: 09:07 UTC is 14:37 in Kolkata, 04:07 in New York, and 09:07 in Kolkata is 03:37 UTC", !dailyDue(row({ ping_tz: "Asia/Kolkata" }), NINE).length && !dailyDue(row({ ping_tz: "America/New_York" }), NINE).length && dailyDue(row({ ping_tz: "Asia/Kolkata" }), at("2026-12-31T03:37:00Z")).length === 2);
 	const today = localParts("Europe/London", NINE).day;
 	check("once a local day: not when sent today, again tomorrow", !dailyDue(row({ ping_sent: today }), NINE).length && dailyDue(row({ ping_sent: today }), at("2027-01-01T09:07:00Z")).length === 2);
@@ -522,11 +525,12 @@ try {
 			return off === 0 ? "UTC" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
 		};
 		const nine = zoneAt(9);
+		const twelve = zoneAt(12);
 		const ten = zoneAt(10);
 		const isoToday = (tz) => new Date(localParts(tz, Date.now()).day * 86_400_000).toISOString().slice(0, 10);
 		const cron = () => fetch(`${B}/__scheduled?cron=7+*+*+*+*`);
 		const put = (b, t) => call("PUT", "/api/push/daily", { token: t, body: b });
-		const ping = async (ep) => (await w.sql(`SELECT ping_tz, ping_games, ping_played, ping_sent FROM push_subs WHERE endpoint LIKE '%/push/${ep}'`))[0][0];
+		const ping = async (ep) => (await w.sql(`SELECT ping_tz, ping_games, ping_played, ping_sent, ping_at, ping_try FROM push_subs WHERE endpoint LIKE '%/push/${ep}'`))[0][0];
 		const sent = (ep) => fake.to(ep).filter((m) => m.payload?.t === "daily");
 		const nat = await login("Nat");
 		const dev = await fake.subscription("dly1");
@@ -541,10 +545,10 @@ try {
 		check("on: the registry's id is kept bare, the false one dropped, junk in played dropped", on.status === 200 && kept.ping_games === '["defuse","sudoku"]' && kept.ping_tz === nine && kept.ping_played === '{"defuse":"2020-01-01"}', { on: on.body, kept });
 
 		// Not at 10:xx local.
-		await put({ endpoint: dev.endpoint, tz: ten, games: { sudoku: true, defuse: true } }, nat.token);
+		await put({ endpoint: dev.endpoint, tz: twelve, games: { sudoku: true, defuse: true } }, nat.token);
 		await cron();
 		await sleep(1200);
-		check("the cron sends nothing at 10:xx local", sent("dly1").length === 0, sent("dly1").length);
+		check("the cron sends nothing at 12:xx local", sent("dly1").length === 0, sent("dly1").length);
 
 		// At 09:xx: one notification, both games, each once a local day.
 		await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true, defuse: true } }, nat.token);
@@ -580,6 +584,30 @@ try {
 		await fake.waitFor(() => sent("dly3").length >= 1).catch(() => {});
 		await sleep(500);
 		check("the cap of one a run: only the device not yet sent to today is sent to", sent("dly3").length === 1 && sent("dly1").length === 1 && sent("dly2").length === 1, { a: sent("dly1").length, b: sent("dly2").length, c: sent("dly3").length });
+
+		// The window runs to 11:59: a device in a zone where it is 10:xx is served (cap 1 a run: the others were sent today).
+		const [devT, devF, devG] = [await fake.subscription("dlyt"), await fake.subscription("aa-fail"), await fake.subscription("dlyg")];
+		const [tia, fay, gus] = [await login("Tia"), await login("Fay"), await login("Gus")];
+		for (const [who, d] of [[tia, devT], [fay, devF], [gus, devG]]) {
+			await subscribeAs(who, d);
+		}
+		await put({ endpoint: devT.endpoint, tz: ten, games: { sudoku: true } }, tia.token);
+		await cron();
+		await fake.waitFor(() => sent("dlyt").length >= 1).catch(() => {});
+		check("at 10:xx local (the window is 09:00–11:59) a device not yet sent to is sent to", sent("dlyt").length === 1, sent("dlyt").length);
+		// A device that fails does not starve the rest: it goes behind the others (a cap of one a run).
+		fake.status.set("/push/aa-fail", 500);
+		await put({ endpoint: devF.endpoint, tz: nine, games: { sudoku: true } }, fay.token);
+		await put({ endpoint: devG.endpoint, tz: nine, games: { sudoku: true } }, gus.token);
+		await cron();
+		await sleep(1500);
+		const failed = (await w.sql(`SELECT ping_try, ping_sent FROM push_subs WHERE endpoint LIKE '%/push/aa-fail'`))[0][0];
+		check("a failing device is tried first (never tried), not marked sent, but marked tried", failed.ping_try > 0 && failed.ping_sent === null && sent("dlyg").length === 0, { failed, g: sent("dlyg").length });
+		await cron();
+		await fake.waitFor(() => sent("dlyg").length >= 1).catch(() => {});
+		check("…and next run the healthy one gets its slot, though the failing one sorts first", sent("dlyg").length === 1, sent("dlyg").length);
+		check("…the send time is kept (ping_at), for the 20-hour guard", (await ping("dlyg")) && (await w.sql(`SELECT ping_at FROM push_subs WHERE endpoint LIKE '%/push/dlyg'`))[0][0].ping_at > 0);
+		for (const d of [devT, devF, devG]) await call("DELETE", "/api/push", { body: { endpoint: d.endpoint } });
 
 		// Off needs no sign-in: the endpoint is the proof.
 		const offRes = await call("PUT", "/api/push/daily", { body: { endpoint: dev.endpoint, games: {} } });
@@ -918,7 +946,7 @@ try {
 			check("turning it off: the server forgets it (and it is not asked again on the card)", row3?.ping_tz === null && row3.ping_games === null && JSON.parse(await bo.p.evaluate(() => localStorage.getItem("neon.dailyping"))).sudoku === "never", row3);
 			await bo.p.evaluate(() => document.querySelector("dialog[open]")?.close());
 			// Back from sign-in with the permission already given: no tap needed.
-			await bo.p.evaluate(() => localStorage.setItem("neon.dailyping.pending", "defuse"));
+			await bo.p.evaluate(() => localStorage.setItem("neon.dailyping.pending", JSON.stringify({ game: "defuse", at: Date.now() })));
 			await bo.p.reload();
 			let row4 = null;
 			for (const end = Date.now() + 10_000; Date.now() < end && !row4?.ping_games; await sleep(250)) row4 = await mine();

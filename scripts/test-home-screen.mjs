@@ -236,7 +236,7 @@ try {
 		}
 		await p.locator(".settings-daily [data-setting=daily-sudoku]").click();
 		await p.waitForSelector("dialog[open] button:has-text('WITH GITHUB')", { timeout: TIMEOUT });
-		check("signed out, turning one on opens sign-in and remembers the game for afterwards", (await p.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) === "sudoku" && (await p.evaluate(() => localStorage.getItem("neon.dailyping"))) === null);
+		check("signed out, turning one on opens sign-in and remembers the game for afterwards", JSON.parse((await p.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) ?? "{}").game === "sudoku" && (await p.evaluate(() => localStorage.getItem("neon.dailyping"))) === null);
 		await ctx.close();
 	}
 } finally {

@@ -956,7 +956,10 @@ share it. Contract: `worker/api/daily.js`; page: `lib/records.js`
   **`PUT /api/me/daily` `{ daily }`** → `{ daily }`, what the server keeps:
   the one with the **later `last`** (an older day never replaces a newer); on
   the same day the larger `cur`; `best` is the larger of the two (never
-  lowered). The device's `ack` is not sent. Compare-and-set on the column, so
+  lowered). A `last` (or `froze`) more than two days after the server's UTC
+  day is refused (400), and a held one like it is replaced: a device with a
+  wrong clock cannot lock the streak. `cur` and `best` are at most 10 000 and
+  at most `last + 1`; `freezes` at most 2. The device's `ack` is not sent. Compare-and-set on the column, so
   two devices at once never lose the later day. 400 for a shape it cannot
   keep (whole numbers in range); signed in only. The export has it as
   `dailyStreak`; deleting the account deletes it (a column of `accounts`).
@@ -967,13 +970,21 @@ share it. Contract: `worker/api/daily.js`; page: `lib/records.js`
   sent (`neon.daily.dirty` holds the account's id) is sent first, and the
   server's answer (the later day) becomes the device's, so a reload does not
   undo it.
+- **The account wins, plainly** (owner decision, 2026-12-31): on sign-in the
+  account's streak replaces the device's even when the device's is newer or
+  longer — including days the same person played on this device while signed
+  out. Only an empty account takes the device's instead, and only a day
+  counted while signed in and not yet sent is sent first.
 - **Playing while signed in**: each counted result marks it unsent and the
   streak goes up 1.5 s later (with the records); the server's answer is taken
   (another device may have a later day). The page also asks again whenever it
   becomes visible, for the other devices' days.
 - **Two accounts, one browser**: the streak is set aside with the stats
   (`neon.records.aside`, `daily`) and comes back with its account; a new one
-  starts with none, so B never inherits A's.
+  starts with none, so B never inherits A's. A's *unsent* day (`dailyDirty`)
+  and A's daily-ready choices (`ping`, below) go aside with it and come back
+  too. While a PUT is in flight and another day is counted, the server's older
+  answer is not taken: the local streak stays and stays unsent.
 - **Signing out** touches no data: the device keeps its copy as it is, like
   its stats. Signing in again, the account's wins.
 - A server from before 0012 answers 404: the device's streak stays the
@@ -983,7 +994,8 @@ share it. Contract: `worker/api/daily.js`; page: `lib/records.js`
 
 *After a daily game the end card asks "Notify me when tomorrow's <Game> is
 ready?" (YES / NO / DON'T ASK AGAIN, per game); the Worker's hourly cron sends
-one notification at about 09:00 the player's local time. Contract:
+one notification in the player's local morning (09:00–11:59, usually the
+first run). Contract:
 `worker/api/push.js` (`setDaily`, `dailyDue`, `sendDailyReady`); page:
 `lib/daily-ping.js`; the notification: `sw.js` (`t: "daily"`); migration
 0012.*
@@ -997,14 +1009,15 @@ AGAIN. **Protocol (non-managed) games are not covered**: the question lives
 in the managed host's end card (VERIFY: none of the five is unmanaged).
 
 - **Answers** (localStorage `neon.dailyping` `{ [game]: "yes" | "no" | "never" }`,
-  bare ids): NO asks again after the game's next daily; DON'T ASK AGAIN never
+  bare ids; per account on a shared browser: they go aside with `own()` like the streak, so B never gets A's YES): NO asks again after the game's next daily; DON'T ASK AGAIN never
   asks for that game again; Settings' switches (`Tell me when a daily is
   ready`, beside the streak reminder) turn a game on, or off (off = "never":
   it is not asked again). The card keeps its height once answered (nothing on
   the card moves).
 - **YES signed in**: `push.enable()` (the permission is asked by that tap),
   then the server is told. **YES signed out**: the sign-in sheet opens (a
-  full-page redirect), the game waits in `neon.dailyping.pending`; when the
+  full-page redirect), the game waits in `neon.dailyping.pending` (`{ game, at }`, good for 15 minutes,
+  forgotten when the sheet is closed without signing in); when the
   page is back signed in (`account.onChange`), if the permission is already
   granted it finishes by itself (a toast says so), otherwise a **TURN ON**
   card asks for the tap the browser needs (a redirect leaves none). NOT NOW
@@ -1021,30 +1034,34 @@ in the managed host's end card (VERIFY: none of the five is unmanaged).
   `POST /api/push` (the row may have moved account), only when changed
   (`neon.dailyping.sent`). **No game wanted is the off**, keyed by the
   endpoint alone with no sign-in (as `PUT /api/push/reminder` with `on:
-  false`: the endpoint is the proof), which clears all four columns. 404 if
+  false`: the endpoint is the proof), which clears all its columns. 404 if
   the device has no push row, 400 for an unknown game or zone. Stored on the
   device's `push_subs` row: `ping_tz`, `ping_games` (JSON), `ping_played`
-  (JSON), `ping_sent`. **Per device**, like the reminder: turning it on here
+  (JSON), `ping_sent`, `ping_at`, `ping_try`. **Per device**, like the reminder: turning it on here
   does not turn it on on the account's other devices. A row that moves to
   another account (`POST /api/push` after a sign-in) starts with none.
   Signing out or turning notifications off drops the row, and with it these.
-  There is no `GET`: the choices are the device's own (`neon.dailyping`), and
-  an endpoint is a secret that does not belong in a URL.
+  There is no `GET /api/push/daily`: the choices are the device's own
+  (`neon.dailyping`), and an endpoint is a secret that does not belong in a
+  URL (the streak has its `GET /api/me/daily`, above).
 - **The cron** (`scheduledSnapshot`, after the streak reminders): for each row
-  with a zone and games, at **local 09:xx** (`DAILY_HOUR`) and `ping_sent` not
-  today, the games left are those asked for minus those played today: the
+  with a zone and games, at **local 09:00–11:59** (`DAILY_FROM_HOUR`..`DAILY_TO_HOUR`),
+  `ping_sent` not today and `ping_at` (ms of the last send) over 20 hours ago
+  (a change of zone cannot send twice in a day), the games left are those asked for minus those played today: the
   account's `solo_daily` rows for that local date (first attempt, solved or
   not; a player not listed on the boards still has rows), plus the row's
   `ping_played` (covers a result whose board submit is still queued offline).
   Nothing left: nothing sent, and the next run is a new hour. One
   notification for all of them: `{ t: "daily", games: ["lokeshmohanty/sudoku",
   …], titles: ["Sudoku", …] }`, TTL 6 h, urgency low, topic `daily`;
-  `ping_sent` is set once a push service accepted it. At most
-  `DAILY_PER_RUN` (12) sends a run, devices sent to longest ago first, in
-  parallel batches of 4. The window is the one hour: a crowd in one zone
-  beyond the cap would lose the rest that day (raise the cap, or widen to
-  10:xx, then). Half-hour zones get their 09:xx at the run after 09:07 as
-  well.
+  `ping_sent`/`ping_at` are set once a push service accepted it; every try,
+  sent or not, sets `ping_try`, and rows are taken in `ping_try` order (never
+  tried first), so a failing device goes behind the others instead of holding
+  a slot. At most `DAILY_PER_RUN` (30: a push is a subrequest, the free plan
+  allows 50 an invocation, the reminders use up to 12) sends a run, in
+  parallel batches of 4. The three-hour window gives a crowd in one zone
+  three runs; beyond ~90 devices in one zone some would still miss the day
+  (raise the cap on a paid plan, or use a Queue).
 - **The notification** (`sw.js`): "Today's Sudoku is ready", two games "Today's
   Sudoku and Defuse are ready", more "Today's Sudoku and 2 more are ready";
   one tag (`daily`), so a newer one replaces it. Tapping one game opens
@@ -1441,7 +1458,7 @@ updates, and it never sends `left` or a start (no departures from it).
 ## Migrations
 
 `worker/migrations/0012_daily_push.sql` (2026-12-31) adds `accounts.daily`
-(the account's day streak, "Daily streak on the account") and four nullable
+(the account's day streak, "Daily streak on the account") and six nullable
 `ping_*` columns to `push_subs` (daily-ready notifications, "Daily-ready
 notifications"). Additive; apply it before deploying the Worker that has
 `/api/me/daily`, `/api/push/daily` and the cron's daily step.
