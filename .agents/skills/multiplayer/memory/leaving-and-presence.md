@@ -59,3 +59,20 @@ before it is RECONNECTING, so the banner may say "switched away" first; the
 roster under a running game is attached but not visible (Playwright waits
 default to visible); `hostPause`'s draw must record the edge before starting
 the countdown, which draws again (it recursed forever once).
+
+**The host switching apps keeps the crown (Lokesh, 2027-01-02, "hold + give
+back"):** "the host was being changed spuriously between party members even
+when the host was online." A host's phone going to WhatsApp, a call or the lock
+screen drops its links; with two people nobody vouches, so the ~5.5 s grace
+moved the crown, and a higher term then beat the live host when it came back.
+Now: a lost link to an `away` crown holder holds the crown up to
+`AWAY_CROWN_HOLD_MS` (2 min, net.js `_confirmGone`; `awayCrownHoldMs` option
+for tests), and a crown that moved by election from an `away` holder is handed back
+(`_watchGiveBack`, the ordinary `transferHost`) once the old holder is present
+and not away. **Why:** a phone switching apps is not a departure, and the
+party should not change hands over it. Traps: only a crown won by election is
+watched (`ousted`), never a MAKE HOST; a goodbye (`left`) is never undone; a holder that was not `away` (a healed
+partition, test-plumbing S/R) is never handed the crown back; the
+hold reads `away` from our own copy of the record, so a mark that never reached
+a member is not held; a closed tab is AWAY first, so it holds the crown the
+full two minutes. Tests: test-plumbing "the host's phone switches apps".

@@ -1526,7 +1526,11 @@ try {
 		const refusedBefore = await Promise.all(all.map((p) => p.evaluate(() => window.__party.room.refused)));
 		check("an honest party refuses nothing", refusedBefore.every((n) => n === 0), refusedBefore.join());
 
-		// The host's tab dies; its heir is elected by the rest.
+		// The host's tab dies; its heir is elected by the rest. It dies without
+		// a word: a closed tab is hidden first and would publish `away`, which
+		// holds the crown for two minutes (net.js AWAY_CROWN_HOLD_MS,
+		// 2027-01-02) — the vanished host is what this checks.
+		await q1.evaluate(() => Object.defineProperty(document, "hidden", { get: () => false }));
 		await q1.close();
 		const rest = [q2, q3, q4];
 		const crowned = await Promise.all(

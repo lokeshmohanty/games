@@ -1226,6 +1226,28 @@ connection and came back, and who holds the crown now. A reconnecting mark or a
 crown move is announced only if it still holds a moment later (2.5 s / 1.2 s),
 so a blip that heals is not news.
 
+**A host that switched apps keeps the crown (Lokesh, 2027-01-02, "hold + give
+back").** A host whose phone goes to the background (WhatsApp to share the
+invite, a call, the lock screen) publishes `away`, and its links drop with it;
+with two people nobody can vouch for it, so the ordinary grace (~5.5 s) moved
+the crown off a host that was online a moment later. Now a lost link to a crown
+holder whose `away` mark the member holds does not vacate the crown: it waits
+up to `AWAY_CROWN_HOLD_MS` (2 minutes, lib/net.js `_confirmGone`), the roster
+says AWAY, a running game waits as for any away player, and a link reopening
+ends the hold with nothing changed. After the hold today's succession runs. If
+the crown did move by succession from a holder that was `away` (the hold ran
+out — a long call — or its mark never reached the members who would have held
+it) and that holder is back — a member, linked,
+not away, not reconnecting, for two looks a second apart — the elected holder
+hands it back with the ordinary hand-over (`_watchGiveBack` → `transferHost`,
+which bumps the term, so everyone converges). Not when the old holder said
+goodbye, not after a MAKE HOST (only a crown won by election is watched), not
+after ten minutes, and not for a host that merely dropped without being `away`
+(a partition that heals still ends with the old host following the elected
+one); the hand-back clears the watch, so it cannot loop. A
+holder whose tab is simply closed while it was away holds the crown for the
+whole two minutes before the party moves on.
+
 If the host was the one who went, the longest-present remaining member (ties
 broken by id, so everyone nominates the same person; bots and reconnecting
 seats skipped) **takes the crown automatically** — no offer, no button.

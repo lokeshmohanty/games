@@ -2571,5 +2571,82 @@ console.log("\nplayer colours: the host's record settles them (net.js assignColo
 	for (const r of [host, ana, bo]) r.leave();
 }
 
+// ---------------------------------------------------------------------------
+console.log("\nthe host's phone switches apps (2027-01-02): hold the crown, give it back");
+{
+	// A page in the background: it hears and says nothing, and its links to
+	// the others are as good as dead. `away` is what it published before.
+	const blip = (h, others, ms) => {
+		h.__frozen = true;
+		h.__mute = true;
+		for (const r of others) {
+			const l = r.links.get(h.selfId);
+			if (l) r._linkClosed(l);
+		}
+		return sleep(ms);
+	};
+	const relink = async (h, r) => {
+		h.__frozen = false;
+		h.__mute = false;
+		const [x, y] = linkPair(h, r);
+		x.introducedName = r.self().name;
+		y.introducedName = "Host";
+		h._linkOpened(x);
+		r._linkOpened(y);
+		await sleep(400);
+	};
+
+	// H1: away, its links lost past the whole grace: the crown waits.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [] });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 1500);
+		check("H1: an away host's lost link does not move the crown", !a.isHost() && a.hostId() === h.selfId, `Ana host=${a.isHost()} sees ${a.hostId() === h.selfId ? "Host" : a.hostId()}`);
+		const term = a.party.term;
+		await relink(h, a);
+		check("H1: …and when its link returns nothing changed", h.isHost() && !a.isHost() && a.party.term === term, `term ${term} -> ${a.party.term}`);
+		for (const r of [h, a]) r.leave();
+	}
+
+	// H2: away and never back: after the hold, today's succession runs.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [], awayCrownHoldMs: 4000 });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 1500);
+		check("H2: still held inside the hold", !a.isHost());
+		await sleep(3500);
+		check("H2: past the hold the crown moves as before", a.isHost(), `host=${a.hostId()}`);
+		for (const r of [h, a]) r.leave();
+	}
+
+	// G1: away past the hold, so the crown moved — and comes back.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [], awayCrownHoldMs: 1000 });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 2500);
+		check("G1: setup, an away host gone past the hold: the crown moved to Ana", a.isHost());
+		h.setMeta({ away: false });
+		await relink(h, a);
+		await sleep(2500);
+		check("G1: the host that never left gets the crown back", h.isHost() && !a.isHost() && a.hostId() === h.selfId, `Host=${h.isHost()} Ana=${a.isHost()} sees ${a.hostId() === h.selfId ? "Host" : a.hostId()}`);
+		const term = a.party.term;
+		await sleep(2500);
+		check("G1: and it stays there (no loop)", h.isHost() && a.party.term === term, `term ${term} -> ${a.party.term}`);
+		for (const r of [h, a]) r.leave();
+	}
+
+	// G2: a deliberate MAKE HOST is never taken back.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [] });
+		h.transferHost(a.selfId);
+		await sleep(2500);
+		check("G2: a hand-over stays with the one it was made to", a.isHost() && !h.isHost() && h.hostId() === a.selfId);
+		for (const r of [h, a]) r.leave();
+	}
+}
+
 console.log(failures ? `\n${failures} failing\n` : "\nall passing\n");
 process.exit(failures ? 1 : 0);
