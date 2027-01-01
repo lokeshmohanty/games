@@ -282,6 +282,26 @@ console.log("\nplatform: across games");
 	check("…never with fewer than two to play", !stepPlatform({}, "a", 0, ["a"], day0).unlocked.some((a) => a.id === "explorer"));
 }
 
+console.log("\nplatform: Seven Days agrees with the flame (a freeze bridged day counts)");
+{
+	// Days 0-4 played, day 5 missed (a freeze kept the flame at 5), days 6-8 played: the flame reads 8.
+	let s = {};
+	for (const d of [0, 1, 2, 3, 4]) s = stepPlatform(s, "a", 1, [], day0 + d * D, d + 1).state;
+	const strict = stepPlatform(s, "a", 1, [], day0 + 6 * D);
+	check("strict run: a missed day starts again at 1 when the flame is not told", strict.state.d.cur === 1);
+	let t = s;
+	let got = [];
+	for (const [d, flame] of [[6, 6], [7, 7]]) {
+		const r = stepPlatform(t, "a", 1, [], day0 + d * D, flame);
+		t = r.state;
+		got.push(...r.unlocked.map((a) => a.id));
+	}
+	check("a flame of 7 over a bridged day earns Seven Days, though the strict run is 2", got.includes("week") && t.d.cur === 7, JSON.stringify({ got, d: t.d }));
+	let long = {};
+	for (let d = 0; d < 9; d++) long = stepPlatform(long, "a", 1, [], day0 + d * D, 0).state;
+	check("…never lowering a longer strict run, and never reading a dead flame (0)", stepPlatform(long, "a", 1, [], day0 + 9 * D, 3).state.d.cur === 10 && long.d.cur === 9);
+}
+
 console.log("\nmerge: the best of both");
 {
 	const dev = { a: { first: 500, five: 900 }, p: { many: 7, days: { last: 10, cur: 2, best: 4 }, lv: { d: ["easy"] } }, r: { time: { b: "min", v: { easy: 100, hard: 400 } }, score: { b: "max", v: { "": 9 } }, d: { b: "days", v: { "": { last: 10, cur: 2, best: 2 } } } }, s: { played: 5, won: 3, streak: 1, last: 50, byBots: { 1: [4, 3] } } };
