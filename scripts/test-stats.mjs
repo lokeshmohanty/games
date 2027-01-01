@@ -287,11 +287,18 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 			const realSession = globalThis.sessionStorage;
 			globalThis.sessionStorage = { getItem: (k) => (sess.has(k) ? sess.get(k) : null), setItem: (k, v) => sess.set(k, String(v)), removeItem: (k) => sess.delete(k) };
 			const statsSrc = readFileSync(new URL("../lib/stats.js", import.meta.url), "utf8");
+			// Each page's own pagehide/pageshow listeners, fired by hand (a reload, the back/forward cache).
+			const realAdd = globalThis.addEventListener;
 			const loadPage = () => {
 				const keep = globalThis.NeonArcade.stats;
+				const on = {};
+				globalThis.addEventListener = (type, fn) => (on[type] = fn);
 				new Function(statsSrc)();
+				globalThis.addEventListener = realAdd;
 				const fresh = globalThis.NeonArcade.stats;
 				globalThis.NeonArcade.stats = keep;
+				fresh.hide = () => on.pagehide?.({});
+				fresh.show = () => on.pageshow?.({ persisted: true });
 				return fresh;
 			};
 			const liveOn = (P, o) => P.matchLive({ kind: "duel", bots: 0, people: 1, me: "me", ...o });
@@ -301,6 +308,7 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 			const P1 = loadPage();
 			liveOn(P1, { gameId: "ghost", run: "GH1", match: 0 });
 			clock += 20_000; // the page reloads 20 s later: its marker is not stale yet
+			P1.hide(); // a reload: the old page goes (pagehide) before the new one loads
 			const P2 = loadPage();
 			liveOn(P2, { gameId: "ghost", run: "GH1", match: 0 });
 			check("a reload taking its match up again takes over its dead page's marker, stale or not", Object.keys(JSON.parse(store.get("neon.pending"))).join() === P2.pageId, store.get("neon.pending"));
@@ -319,11 +327,37 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 			tabB.forgetLive();
 			check("a live tab's forgetLive leaves the other live tab's marker", Object.keys(JSON.parse(store.get("neon.pending"))).join() === tabA.pageId, store.get("neon.pending"));
 			tabA.forgetLive();
+			// "Duplicate tab" copies sessionStorage while the first tab lives on: the copy is not its reload
+			store.delete("neon.pending");
+			sess.clear();
+			const tabC = loadPage();
+			liveOn(tabC, { gameId: "ghost", run: "GH6", match: 0 });
+			const tabD = loadPage(); // same sessionStorage, no pagehide: a duplicate
+			liveOn(tabD, { gameId: "ghost", run: "GH6", match: 0 });
+			check("a duplicated tab does not take over the first tab's live marker", Object.keys(JSON.parse(store.get("neon.pending"))).sort().join() === [tabC.pageId, tabD.pageId].sort().join(), store.get("neon.pending"));
+			tabD.forgetLive();
+			check("…nor drop it when it forgets its own match", Object.keys(JSON.parse(store.get("neon.pending"))).join() === tabC.pageId, store.get("neon.pending"));
+			clock += 4 * 3_600_000;
+			S.sweepPending(clock);
+			check("…so a first tab that then dies is still counted as left", S.read().ghost.abandoned === 1 && S.read().ghost.lost === 1, JSON.stringify(S.read().ghost));
+			// a page back from the back/forward cache takes the tab back: a duplicate made later is still not its reload
+			sess.clear();
+			store.delete("neon.pending");
+			const tabE = loadPage();
+			tabE.hide();
+			tabE.show();
+			liveOn(tabE, { gameId: "ghost", run: "GH7", match: 0 });
+			const tabF = loadPage();
+			liveOn(tabF, { gameId: "ghost", run: "GH7", match: 0 });
+			check("a page restored from the back/forward cache is not a duplicate's previous page", Object.keys(JSON.parse(store.get("neon.pending"))).length === 2, store.get("neon.pending"));
+			tabE.forgetLive();
+			tabF.forgetLive();
 			store.delete("neon.pending");
 			clock += 1000;
 			const P3 = loadPage();
 			liveOn(P3, { gameId: "ghost", run: "GH2", match: 0 });
-			check("leaving on purpose counts one loss", P3.abandonLive() === "lost" && S.read().ghost.abandoned === 1);
+			const leftBefore = S.read().ghost.abandoned;
+			check("leaving on purpose counts one loss", P3.abandonLive() === "lost" && S.read().ghost.abandoned === leftBefore + 1);
 			check("…and leaves no marker", !store.get("neon.pending"), store.get("neon.pending"));
 			// an unmanaged game (no `match` anywhere): LEAVE PARTY, rejoin, the re-sent result counts only the loss
 			S.record("unm", { kind: "duel", ranking: [["me"], ["pal"]] }, { me: "me", key: "un0", isBot, run: "UN0" });

@@ -205,7 +205,11 @@ re-sent after rejoining does not count again (quit = loss). A "played" leave
 (co-op without `solved`) counts nothing on the platform (`records.count` is not
 called). Forgetting or abandoning a match also drops the dead page's marker of
 the same game, run and match (a quick reload), so the sweep never counts a
-phantom loss. The same run going live again (a
+phantom loss. "Dead" is this tab's page before a reload (`neon.page` in
+sessionStorage, trusted only when that page said it went: `neon.page.left`,
+written on pagehide) or a marker whose beat stopped over 60 s ago. "Duplicate
+tab" and window.open copy sessionStorage while the first page lives on, so
+the copy never takes over or drops the first tab's marker (test-stats). The same run going live again (a
 reload resuming it, an heir) takes the old page's marker over: not an abandon.
 A game that runs its own matches marks only its first match (the platform
 cannot see the next begin). `neon.daily` is the arcade-wide streak, kept on the device while signed out and
