@@ -388,6 +388,46 @@ try {
 	check("…and takes the ring there too", ringsAre(rings, [2]), rings);
 	await A.collect();
 	await A.context.close();
+
+	// A guest whose link dropped and came back fires no join: the result it missed while away
+	// comes with the next roster change (lib/sdk-managed.js roster), not only on a join.
+	console.log("\nmanaged: a guest that missed the result gets it again on the next roster change");
+	const R = await party(ttt.base, 2);
+	const [rh, rg] = R.pages;
+	const [rhId, rgId] = await ids(R.pages);
+	await rh.evaluate(({ rhId, rgId }) => {
+		window.__party.room.setTeam(rhId, "A");
+		window.__party.room.setTeam(rgId, "B");
+	}, { rhId, rgId });
+	await pickGame(rh, rh.locator(".party-game", { hasText: "TIC TAC TOE" }), TIMEOUT);
+	const [rfh, rfg] = await Promise.all(R.pages.map((p) => gameFrame(p, TIMEOUT)));
+	await Promise.all([rfh, rfg].map((fr) => viewUntil(fr, (v) => Array.isArray(v.board))));
+	await rg.evaluate(() => {
+		const res = window.__party.room.makeAction("v:m$res");
+		const on = res.onMessage;
+		window.__resDropped = 0;
+		window.__dropRes = true;
+		res.onMessage = (d, meta) => (window.__dropRes ? void window.__resDropped++ : on?.(d, meta));
+	});
+	const rplay = async (page, frame, i, after) => {
+		await readyToClick(page);
+		await frame.locator("#ttt button").nth(i).click();
+		return viewUntil(rfh, (v) => v.board.filter(Boolean).length === after);
+	};
+	await rplay(rh, rfh, 0, 1);
+	await rplay(rg, rfg, 3, 2);
+	await rplay(rh, rfh, 1, 3);
+	await rplay(rg, rfg, 4, 4);
+	await rplay(rh, rfh, 2, 5);
+	await rh.locator(".managed-over").waitFor({ timeout: TIMEOUT });
+	await rg.waitForFunction(() => window.__resDropped >= 1, null, { timeout: TIMEOUT });
+	check("(setup) the guest's link missed the result: the host has its card, the guest none", (await rg.locator(".managed-over").count()) === 0);
+	await rg.evaluate(() => (window.__dropRes = false));
+	await rh.evaluate((id) => window.__party.room.setTeam(id, "spectator"), rgId);
+	await rh.evaluate((id) => window.__party.room.setTeam(id, "B"), rgId);
+	const gotCard = await rg.locator(".managed-over").waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
+	check("a roster change on the host sends the missed result again: the guest gets its end card", gotCard);
+	await R.context.close();
 	ttt.stop();
 
 	// --------------------------------------------------------------- 1b
