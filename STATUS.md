@@ -26,11 +26,9 @@ streak on the account (signed in; the account wins on sign-in, literally) and
 local). Migration `0012_daily_push` (accounts.daily, push_subs.ping_*);
 `GET/PUT /api/me/daily`, `PUT /api/push/daily`, cron `sendDailyReady` (runs
 after the snapshot: the Free plan's 50 queries/subrequests per invocation).
-**Needs Lokesh: apply 0012, then deploy the Worker.** Unproven by tests: a
+Shipped 2027-01-01 (arcade #100; 0012 applied, Worker deployed). Unproven by tests: a
 real push at 09:xx; the question on the real Sudoku card (test-endcard fakes
-it). Known, left: "Duplicate tab" copies sessionStorage (`neon.page`), so a
-duplicated tab in the same run can drop the first tab's live marker (a later
-quit there goes uncounted) — rare, casual. Protocol games offering rematches
+it). "Duplicate tab" fixed (pagehide marks a page gone; a copy is not a reload). Protocol games offering rematches
 in one run must send `match` (docs/sdk-v2.md).
 
 ## Now (2026-12-31)
