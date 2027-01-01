@@ -38,8 +38,8 @@ const ME = { id: "you", name: "You Yourself", avatar: null, provider: "test", id
 const rowsOf = (n, from = 1) => Array.from({ length: n }, (_, i) => ({ rank: from + i, id: `p${from + i}`, name: i === 3 ? "A_very_long_name_x24chars" : `Player ${from + i}`, solved: true, score: i % 3, ms: 61_000 + i * 7000 }));
 
 /** A phone with the stand-in server: `served` is what it answers, `seen` what it was asked. */
-async function phone({ signedIn, board }) {
-	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+async function phone({ signedIn, board, size = [390, 844] }) {
+	const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] } });
 	const p = await ctx.newPage();
 	const seen = { boards: [], submits: [] };
 	const down = { on: false };
@@ -47,6 +47,9 @@ async function phone({ signedIn, board }) {
 	await p.addInitScript((tok) => {
 		if (tok) localStorage.setItem("neon.token", tok);
 	}, signedIn ? "test-token" : null);
+	// Avatars: one real picture, one that fails.
+	const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+	await p.route("https://avatars.test/**", (r) => (r.request().url().endsWith("ok.png") ? r.fulfill({ status: 200, contentType: "image/png", body: PNG }) : r.fulfill({ status: 404, body: "no" })));
 	await p.route(`${RS}/**`, async (r) => {
 		const url = new URL(r.request().url());
 		const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Content-Type": "application/json" };
@@ -151,6 +154,99 @@ try {
 		await p.goto(page("page=leaderboards&tab=daily"));
 		await p.locator("[data-board-note]").waitFor({ timeout: TIMEOUT });
 		check("opted out: the page says you are not listed, and where to change it", (await p.locator("[data-board-note]").textContent()).includes("not listed"));
+		await ctx.close();
+	}
+
+	for (const size of [[390, 844], [354, 696]]) {
+		console.log(`\nboards-ui: names, profiles and avatars at ${size.join("x")}`);
+		const L = "A_very_long_name_x24chars";
+		const rows = [
+			{ rank: 1, id: "3f2aQQ1", name: "Alex", avatar: "https://avatars.test/ok.png", solved: true, score: 0, ms: 61_000 },
+			{ rank: 2, id: "9c11RR2", name: "  ALEX ", avatar: "https://avatars.test/bad.png", solved: true, score: 1, ms: 71_000 },
+			{ rank: 3, id: "bea0SS3", name: "Bea", avatar: null, solved: true, score: 0, ms: 75_000 },
+			{ rank: 4, id: "you", name: L, avatar: null, solved: true, score: 0, ms: 80_000 },
+			{ rank: 5, id: "lon5TT4", name: L, avatar: "https://avatars.test/ok.png", solved: false, score: 3, ms: null },
+		];
+		const { ctx, p } = await phone({ signedIn: true, size, board: () => ({ rows, total: 5, you: rows[3], listed: true }) });
+		await p.goto(page("page=leaderboards&tab=daily&game=sudoku"));
+		await p.locator(".board-row").first().waitFor({ timeout: TIMEOUT });
+		await p.waitForFunction(() => NeonArcade.account?.me?.id === "you", null, { timeout: TIMEOUT });
+		await p.locator("[data-board-kind=best]").click();
+		await p.locator("[data-board-kind=daily]").click();
+		await p.locator(".board-row.is-you").waitFor({ timeout: TIMEOUT });
+		await p.waitForTimeout(400);
+		const info = await p.evaluate(() => [...document.querySelectorAll("[data-board-rows] .board-row")].map((r) => ({
+			tag: r.tagName, href: r.getAttribute("href"), id: r.dataset.player, label: r.getAttribute("aria-label"), text: r.textContent,
+			tagText: r.querySelector(".bn-tag")?.textContent ?? null, you: !!r.querySelector(".bn-you"),
+			h: r.getBoundingClientRect().height, right: r.querySelector(".n:last-child").getBoundingClientRect().right,
+			resultShown: r.querySelector(".n:last-child").getBoundingClientRect().left >= 0,
+			font: parseFloat(getComputedStyle(r).fontSize), tagFont: r.querySelector(".bn-tag") ? parseFloat(getComputedStyle(r.querySelector(".bn-tag")).fontSize) : 99,
+			name: (() => { const n = r.querySelector(".bn-name"); return { clipped: n.scrollWidth > n.clientWidth, w: n.clientWidth }; })(),
+			av: (() => { const a = r.querySelector(".bn-av"); const i = a.querySelector("img"); const b = a.getBoundingClientRect(); return { w: b.width, h: b.height, img: !!i, loaded: !!i && i.complete && i.naturalWidth > 0, lazy: i?.loading, dec: i?.decoding, ref: i?.referrerPolicy, initial: a.dataset.initial, shown: getComputedStyle(a, "::after").content }; })(),
+		})));
+		const by = (id) => info.find((x) => x.id === id);
+		check("every row is a link (<a>) to that player's public profile", info.length === 5 && info.every((x) => x.tag === "A" && x.href === `./?page=profile&u=${x.id}`), info.map((x) => [x.tag, x.href]));
+		check("a tag only on the clash: both Alexes (names compared trimmed, case-folded) get #<first 4 of the id>", by("3f2aQQ1").tagText === " · #3F2A" && by("9c11RR2").tagText === " · #9C11", [by("3f2aQQ1").tagText, by("9c11RR2").tagText]);
+		check("the unique name Bea shows clean", by("bea0SS3").tagText === null);
+		check("your row says (you) and, as it clashes with the long name, gets a tag too; so does the other", by("you").you && by("you").tagText === " · #YOU" && by("lon5TT4").tagText === " · #LON5", [by("you").tagText, by("lon5TT4").tagText]);
+		check("each row is named for a screen reader: player, tag, (you), place, result", by("3f2aQQ1").label === "Alex #3F2A, place 1, 1:01 · 0 mistakes. Open profile" && by("you").label.includes("(you), place 4") && by("lon5TT4").label.includes("not solved"), [by("3f2aQQ1").label, by("you").label, by("lon5TT4").label]);
+		check("a row is at least 44 px tall and text is at least 12 px", info.every((x) => x.h >= 44 && x.font >= 12 && x.tagFont >= 12), info.map((x) => [x.h, x.font, x.tagFont]));
+		check("the page does not scroll sideways, and every result stays on screen", (await noSideScroll(p)) && info.every((x) => x.right <= size[0] && x.resultShown), info.map((x) => x.right));
+		check("a long name ellipsizes while its tag and the result stay", by("you").name.clipped && by("lon5TT4").name.clipped && by("lon5TT4").tagText !== null && by("lon5TT4").right <= size[0], [by("you").name, by("lon5TT4").name]);
+		check("avatars are a fixed 32 px box on every row, picture or not", info.every((x) => x.av.w === 32 && x.av.h === 32), info.map((x) => [x.av.w, x.av.h]));
+		check("a picture loads lazily, async, with no referrer", by("3f2aQQ1").av.loaded && by("3f2aQQ1").av.lazy === "lazy" && by("3f2aQQ1").av.dec === "async" && by("3f2aQQ1").av.ref === "no-referrer", by("3f2aQQ1").av);
+		check("a picture that fails is dropped (no broken icon): the initial circle shows instead", !by("9c11RR2").av.img && by("9c11RR2").av.initial === "A" && by("9c11RR2").av.shown.includes("A"), by("9c11RR2").av);
+		check("no avatar: the initial circle, with no image at all", !by("bea0SS3").av.img && by("bea0SS3").av.initial === "B" && by("bea0SS3").av.shown.includes("B"), by("bea0SS3").av);
+		const first = p.locator("[data-board-rows] a.board-row").first();
+		await p.evaluate(() => document.activeElement?.blur());
+		let tabbed = false;
+		for (let i = 0; i < 40 && !tabbed; i++) {
+			await p.keyboard.press("Tab");
+			tabbed = await first.evaluate((e) => e === document.activeElement);
+		}
+		check("Tab reaches a row, and it shows a focus ring", tabbed && (await first.evaluate((e) => getComputedStyle(e).outlineStyle !== "none")));
+		await p.locator('[data-board-rows] a.board-row[data-player="bea0SS3"]').click();
+		await p.waitForFunction(() => location.search.includes("page=profile") && location.search.includes("u=bea0SS3"), null, { timeout: TIMEOUT });
+		check("tapping a row opens that player's profile (?page=profile&u=<id>)", new URL(p.url()).searchParams.get("u") === "bea0SS3", p.url());
+		await p.goBack();
+		await p.locator('[data-board-rows] a.board-row[data-player="you"]').waitFor({ timeout: TIMEOUT });
+		await p.locator('[data-board-rows] a.board-row[data-player="you"]').click();
+		await p.waitForFunction(() => location.search.includes("u=you"), null, { timeout: TIMEOUT });
+		check("your own row opens your own profile too", new URL(p.url()).searchParams.get("u") === "you", p.url());
+		await ctx.close();
+	}
+
+	console.log("\nboards-ui: a board with no clash shows clean names");
+	{
+		const { ctx, p } = await phone({ signedIn: false, board: () => ({ rows: rowsOf(6), total: 6, you: null, listed: null }) });
+		await p.goto(page("page=leaderboards"));
+		await p.locator(".board-row").first().waitFor({ timeout: TIMEOUT });
+		check("no tag on any row when no two names match", (await p.locator(".bn-tag").count()) === 0 && (await p.locator("a.board-row").count()) === 6);
+		await ctx.close();
+	}
+
+	console.log("\nboards-ui: a group's board (lib/group-board.js) — same names, links and avatars");
+	for (const size of [[390, 844], [354, 696]]) {
+		const { ctx, p } = await phone({ signedIn: true, size, board: () => ({ rows: [], total: 0, you: null, listed: true }) });
+		const mk = (id, name, avatar, wins, played) => ({ id, name, avatar, wins, played });
+		const players = [mk("you", "You Yourself", "https://avatars.test/ok.png", 3, 4), mk("sam1AAA", "Sam", null, 2, 4), mk("sam1BBB", "sam", "https://avatars.test/bad.png", 1, 4), mk("uni0Q", "Uma the Extraordinarily Long-Named", null, 0, 4)];
+		await p.route(`${RS}/api/groups/g1/board`, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type" }, body: JSON.stringify({ games: [{ game: "connect4", last: Date.now(), players }], records: [] }) }));
+		await p.goto(page("page=leaderboards&tab=daily"));
+		await p.waitForFunction(() => NeonArcade.account?.me?.id === "you" && NeonArcade.groupBoard, null, { timeout: TIMEOUT });
+		await p.evaluate(() => document.querySelector(".view-leaderboards").append(NeonArcade.groupBoard.board("/api/groups/g1", "you")));
+		await p.locator('[data-section="board"] .board-row').first().waitFor({ timeout: TIMEOUT });
+		await p.waitForTimeout(300);
+		const g = await p.evaluate(() => [...document.querySelectorAll('[data-section="board"] .board-row')].map((r) => ({
+			tag: r.tagName, href: r.getAttribute("href"), id: r.dataset.player, t: r.querySelector(".bn-tag")?.textContent ?? null, you: !!r.querySelector(".bn-you"),
+			h: r.getBoundingClientRect().height, right: r.lastElementChild.getBoundingClientRect().right, av: r.querySelector(".bn-av").getBoundingClientRect().width,
+			img: !!r.querySelector(".bn-av img"), label: r.getAttribute("aria-label"),
+		})));
+		const by = (id) => g.find((x) => x.id === id);
+		check(`${size.join("x")}: group rows are links to each member's profile`, g.length === 4 && g.every((x) => x.tag === "A" && x.href === `./?page=profile&u=${x.id}`), g.map((x) => x.href));
+		check("…the two Sams (case differs) are tagged, You and Uma stay clean; you still say (you)", by("sam1AAA").t === " · #SAM1A" && by("sam1BBB").t === " · #SAM1B", g.map((x) => x.t));
+		check("…tags are told apart (lengthened past the shared prefix)", by("sam1AAA").t !== by("sam1BBB").t && by("you").t === null && by("uni0Q").t === null && by("you").you);
+		check("…44 px rows, a 32 px avatar each, the picture only where it loads, results on screen, no sideways scroll", g.every((x) => x.h >= 44 && x.av === 32 && x.right <= size[0]) && by("you").img && !by("sam1BBB").img && !by("sam1AAA").img && (await noSideScroll(p)), g);
+		check("…and each is named for a screen reader", by("you").label.startsWith("You Yourself (you), place 1, 3 / 4"), by("you").label);
 		await ctx.close();
 	}
 

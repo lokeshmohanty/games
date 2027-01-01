@@ -5,6 +5,7 @@
 // as the profile is (profile.css).
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import { currentUrl, currentView } from "../router";
+import "../../lib/board-names.js";
 import "../../lib/group-board.js";
 import "../../lib/solo-boards-ui.js";
 import "../../lib/leaderboards.js";
