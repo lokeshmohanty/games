@@ -7,7 +7,7 @@
 //   GET  /api/boards/<game>/daily?date=YYYY-MM-DD&variant=&limit=
 //   GET  /api/boards/<game>/best?variant=&limit=
 //                                         { game, kind, date?, variant, variants,
-//                                           rows: [{ rank, id, name, solved, score, ms, you? }],
+//                                           rows: [{ rank, id, name, avatar, solved, score, ms, you? }],
 //                                           total, you: row | null, listed }
 //                                         Public; a signed-in reader also gets `you`
 //                                         (their row and rank even past the top
@@ -168,10 +168,10 @@ export async function board(env, game, kind, { date = null, variant = "", limit 
 	const scopeArgs = kind === "daily" ? [game, date] : [game];
 	const from = `${scope} AND s.variant = ?`;
 	const args = [...scopeArgs, variant];
-	const cols = `s.account AS id, a.name, ${SOLVED[kind]} AS solved, s.score, s.ms, s.at`;
+	const cols = `s.account AS id, a.name, a.avatar, ${SOLVED[kind]} AS solved, s.score, s.ms, s.at`;
 	const rows = await all(env.DB.prepare(`SELECT ${cols} ${from} ORDER BY ${order(kind)} LIMIT ?`).bind(...args, limit));
 	const total = (await env.DB.prepare(`SELECT COUNT(*) AS n ${from}`).bind(...args).first()).n;
-	const shape = (r, rank) => ({ rank, id: r.id, name: r.name, solved: !!r.solved, score: r.score, ms: r.ms ?? null });
+	const shape = (r, rank) => ({ rank, id: r.id, name: r.name, avatar: r.avatar ?? null, solved: !!r.solved, score: r.score, ms: r.ms ?? null });
 	const out = rows.map((r, i) => shape(r, i + 1));
 	// Variants that have a board in this scope, in the game's own order.
 	const seen = new Set((await all(env.DB.prepare(`SELECT DISTINCT s.variant AS v ${scope}`).bind(...scopeArgs))).map((r) => r.v));
