@@ -280,22 +280,58 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 			check("a restored sweep never rolls a played day back: the run goes on", S.daily(clock).cur === 8, JSON.stringify(S.daily(clock)));
 		}
 
-		// a dead page's marker of the same match goes with the live one (audit-mp r2): no phantom loss
+		// a reload's dead marker goes when this tab takes the match up again (audit-mp r2): no phantom loss;
+		// another live tab's marker is never touched
 		{
+			const sess = new Map();
+			const realSession = globalThis.sessionStorage;
+			globalThis.sessionStorage = { getItem: (k) => (sess.has(k) ? sess.get(k) : null), setItem: (k, v) => sess.set(k, String(v)), removeItem: (k) => sess.delete(k) };
+			const statsSrc = readFileSync(new URL("../lib/stats.js", import.meta.url), "utf8");
+			const loadPage = () => {
+				const keep = globalThis.NeonArcade.stats;
+				new Function(statsSrc)();
+				const fresh = globalThis.NeonArcade.stats;
+				globalThis.NeonArcade.stats = keep;
+				return fresh;
+			};
+			const liveOn = (P, o) => P.matchLive({ kind: "duel", bots: 0, people: 1, me: "me", ...o });
 			store.delete("neon.pending");
 			clock = day(120);
 			S.record("ghost", { kind: "duel", ranking: [["me"], ["pal"]], match: 0 }, { me: "me", key: "gh0", isBot, run: "GH0" });
-			store.set("neon.pending", JSON.stringify({ deadpage: { gameId: "ghost", run: "GH1", match: 0, kind: "duel", bots: 0, people: 1, me: "me", at: clock - 20_000 } }));
-			live({ gameId: "ghost", run: "GH1", match: 0 });
-			S.forgetLive();
-			check("forgetLive drops a reloaded page's marker of the same run and match too", !store.get("neon.pending"), store.get("neon.pending"));
+			const P1 = loadPage();
+			liveOn(P1, { gameId: "ghost", run: "GH1", match: 0 });
+			clock += 20_000; // the page reloads 20 s later: its marker is not stale yet
+			const P2 = loadPage();
+			liveOn(P2, { gameId: "ghost", run: "GH1", match: 0 });
+			check("a reload taking its match up again takes over its dead page's marker, stale or not", Object.keys(JSON.parse(store.get("neon.pending"))).join() === P2.pageId, store.get("neon.pending"));
+			P2.forgetLive();
+			check("forgetLive then leaves nothing behind", !store.get("neon.pending"), store.get("neon.pending"));
 			clock += 4 * 3_600_000;
 			S.sweepPending(clock);
 			check("…so the sweep counts no phantom loss", S.read().ghost.lost === 0 && S.read().ghost.abandoned === 0);
-			store.set("neon.pending", JSON.stringify({ deadpage: { gameId: "ghost", run: "GH2", match: 0, kind: "duel", bots: 0, people: 1, me: "me", at: clock - 20_000 } }));
-			live({ gameId: "ghost", run: "GH2", match: 0 });
-			check("leaving on purpose counts one loss", S.abandonLive() === "lost" && S.read().ghost.abandoned === 1);
-			check("…and takes the dead page's marker of that match with it", !store.get("neon.pending"), store.get("neon.pending"));
+			// two live tabs: each keeps the other's marker through its own forgetLive
+			const tabA = loadPage();
+			liveOn(tabA, { gameId: "ghost", run: "GH5", match: 0 });
+			sess.clear(); // another tab has its own sessionStorage
+			const tabB = loadPage();
+			liveOn(tabB, { gameId: "ghost", run: "GH5", match: 0 });
+			check("(setup) two live tabs of one run hold a marker each", Object.keys(JSON.parse(store.get("neon.pending"))).length === 2);
+			tabB.forgetLive();
+			check("a live tab's forgetLive leaves the other live tab's marker", Object.keys(JSON.parse(store.get("neon.pending"))).join() === tabA.pageId, store.get("neon.pending"));
+			tabA.forgetLive();
+			store.delete("neon.pending");
+			clock += 1000;
+			const P3 = loadPage();
+			liveOn(P3, { gameId: "ghost", run: "GH2", match: 0 });
+			check("leaving on purpose counts one loss", P3.abandonLive() === "lost" && S.read().ghost.abandoned === 1);
+			check("…and leaves no marker", !store.get("neon.pending"), store.get("neon.pending"));
+			// an unmanaged game (no `match` anywhere): LEAVE PARTY, rejoin, the re-sent result counts only the loss
+			S.record("unm", { kind: "duel", ranking: [["me"], ["pal"]] }, { me: "me", key: "un0", isBot, run: "UN0" });
+			const P4 = loadPage();
+			P4.matchLive({ gameId: "unm", run: "UN1", kind: "duel", bots: 0, people: 1, me: "me" });
+			check("(setup) an unmanaged match left on purpose is a loss", P4.abandonLive() === "lost" && S.read().unm.lost === 1 && S.read().unm.played === 2);
+			check("…and its result re-sent after rejoining the run (no `match`) counts nothing more", S.record("unm", { kind: "duel", ranking: [["me"], ["pal"]] }, { me: "me", key: "un1", isBot, run: "UN1" }) === null && S.read().unm.played === 2 && S.read().unm.won === 1);
+			globalThis.sessionStorage = realSession;
 
 			// LEAVE PARTY then the re-sent result for the same match: the quit stands (no second count)
 			const before = JSON.stringify(S.read().ghost);

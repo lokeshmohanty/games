@@ -12,6 +12,7 @@ const local = mem();
 const session = mem(); // survives the "reload" below, as a tab's does
 local.setItem("neon.token", "t");
 const reports = [];
+const calls = [];
 let failures = 0;
 const check = (label, ok, detail = "") => {
 	console.log(`  ${ok ? "ok  " : "FAIL"} ${label}${!ok && detail ? ` — ${detail}` : ""}`);
@@ -35,6 +36,7 @@ async function page() {
 	globalThis.fetch = async (url, init = {}) => {
 		const path = String(url).replace(/^https?:\/\/[^/]+/, "");
 		if (path === "/api/match/report") reports.push(JSON.parse(init.body));
+		if (path === "/api/match/start") calls.push(`${init.method ?? "GET"} ${init.body ?? ""}`);
 		const body = path === "/api/me" ? { id: "acct_me", name: "Me", identities: [] } : path.startsWith("/api/me/favs") ? { favs: [] } : path.startsWith("/api/me/shortcuts") ? { shortcuts: [] } : { pending: true };
 		return { ok: true, status: 200, json: async () => body };
 	};
@@ -58,6 +60,40 @@ console.log("\naccount: a reload keeps who was seated as the match began");
 	await new Promise((r) => setTimeout(r, 20));
 	const rep = reports.at(-1);
 	check("the reloaded reporter still names the leaver and the seats as they began", !!rep && JSON.stringify(rep.left) === '["pal"]' && rep.seats === 2 && rep.roster.pal === "acct_pal" && rep.roster.me === "acct_me", JSON.stringify(rep));
+}
+
+console.log("\naccount: a kept start seeds only the same numbered match, and is not withdrawn by a party that closed");
+{
+	session.removeItem("neon.started");
+	const A = await page();
+	A.account.matchStart("u", { room: room(), seats: ["me", "pal"], kind: "duel", match: null });
+	const B = await page();
+	B.account.matchStart("u", { room: room(["pal"]), seats: ["me"], kind: "duel", match: null });
+	B.onResult({ game: "u", run: "RUN", result: { kind: "duel", ranking: [["me"], ["pal"]] }, room: room(["pal"]) });
+	await new Promise((r) => setTimeout(r, 20));
+	check("an unnumbered match (match null) is never seeded from the page before: nothing to report", !reports.some((x) => x.game === "u"), JSON.stringify(reports.filter((x) => x.game === "u")));
+
+	session.removeItem("neon.started");
+	const C = await page();
+	C.account.matchStart("e", { room: room(), seats: ["me", "pal"], kind: "duel", match: 1 });
+	C.account.matchEnd("e", { decided: false, room: room() }); // END GAME: posted, withdrawn
+	const C2 = await page();
+	C2.account.matchStart("e", { room: room(["pal"]), seats: ["me"], kind: "duel", match: 1 });
+	C2.onResult({ game: "e", run: "RUN", result: { kind: "duel", ranking: [["me"], ["pal"]], match: 1 }, room: room(["pal"]) });
+	await new Promise((r) => setTimeout(r, 20));
+	check("a game taken down undecided and started again in the same run and match is not seeded from the first", !reports.some((x) => x.game === "e"), JSON.stringify(reports.filter((x) => x.game === "e")));
+
+	session.removeItem("neon.started");
+	const D = await page();
+	D.account.matchStart("p", { room: room(), seats: ["me", "pal"], kind: "duel", match: 1 });
+	calls.length = 0;
+	const D2 = await page(); // reloaded, has not taken its match up again
+	D2.account.partyGone();
+	check("partyGone does not withdraw a start kept from before a reload and not taken up again", !calls.some((c) => c.startsWith("DELETE")), calls.join(" | "));
+	D2.account.matchStart("p", { room: room(), seats: ["me", "pal"], kind: "duel", match: 1 });
+	calls.length = 0;
+	D2.account.partyGone();
+	check("…but one taken up again in this page is withdrawn as before", calls.some((c) => c.startsWith("DELETE")), calls.join(" | "));
 }
 globalThis.fetch = realFetch;
 if (failures) {
