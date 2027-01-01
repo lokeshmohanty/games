@@ -50,22 +50,26 @@ try {
 			order: [...document.querySelectorAll("[data-section]:not([hidden])")].map((s) => s.dataset.section),
 			titles: [...document.querySelectorAll("[data-section]:not([hidden]) .section-title")].map((h) => h.textContent),
 			rows: Object.fromEntries([...document.querySelectorAll("[data-section]")].map((s) => [s.dataset.section, [...s.querySelectorAll(".section-row .game-card")].map((c) => c.dataset.game)])),
-			catalog: NeonArcade.CATALOG.map((g) => ({ id: g.id, cats: g.categories ?? [], min: g.seats.min })),
+			catalog: NeonArcade.CATALOG.map((g) => ({ id: g.id, cats: g.categories ?? [], min: g.seats.min, daily: (g.tags ?? []).includes("daily") })),
 		}));
-	await p.waitForFunction(() => document.querySelector('[data-section="popular"] .game-card')?.dataset.game === "lokeshmohanty/sudoku", null, { timeout: TIMEOUT }).catch(() => {});
+	await p.waitForFunction(() => document.querySelector('[data-section="popular"] .game-card')?.dataset.game === "undercover", null, { timeout: TIMEOUT }).catch(() => {});
 	let h = await home();
 	const innerWidthOf = (pg) => pg.viewportSize()?.width ?? 0;
 	check("a first visit opens on All Games, and the address says so", new URL(p.url()).searchParams.get("page") === "games" && new URL(p.url()).searchParams.get("tab") === "all", p.url());
-	// All Games (Lokesh, 2026-12-08): New Games, Popular Games, then the rest.
+	// All Games (Lokesh, 2026-12-08): New Games, Popular Games, then the rest;
+	// Daily Puzzles above them all (2027-01-02), every game tagged "daily".
 	// …then External Games, other sites' (2026-12-10; scripts/test-external.mjs).
-	check("All Games: New Games, Popular Games, All Games and External Games, in order (no favourites there)", h.order.join() === "new,popular,rest,external", h.order);
-	check("…titled New Games, Popular Games, All Games, External Games", h.titles.join() === "New Games,Popular Games,All Games,External Games", h.titles);
+	check("All Games: Daily Puzzles, New Games, Popular Games, All Games and External Games, in order (no favourites there)", h.order.join() === "daily,new,popular,rest,external", h.order);
+	check("…titled Daily Puzzles, New Games, Popular Games, All Games, External Games", h.titles.join() === "Daily Puzzles,New Games,Popular Games,All Games,External Games", h.titles);
+	const dailyWant = h.catalog.filter((g) => g.daily).map((g) => g.id);
+	check("Daily Puzzles: every game with a daily (its \"daily\" tag), and only those", dailyWant.length >= 5 && h.rows.daily.length === dailyWant.length && dailyWant.every((id) => h.rows.daily.includes(id)), { got: h.rows.daily, want: dailyWant });
+	check("…most played first (Sudoku)", h.rows.daily[0] === "lokeshmohanty/sudoku", h.rows.daily);
 	const ttt = await p.evaluate(() => ({ listed: NeonArcade.CATALOG.filter((g) => g.path?.startsWith("sdk/v2/examples/")).map((g) => [g.id, g.title, g.categories.join()]), unlisted: (NeonArcade.UNLISTED ?? []).map((g) => g.id), cards: [...document.querySelectorAll(".game-card")].map((c) => c.dataset.game).filter((id) => id.startsWith("tic-tac-toe")) }));
 	check("one Tic Tac Toe listed; the other six examples on no list", ttt.listed.length === 1 && ttt.listed[0].join() === "tic-tac-toe-js,Tic Tac Toe,strategy" && ttt.unlisted.length === 6 && new Set(ttt.cards).size === 1 && ttt.cards[0] === "tic-tac-toe-js", ttt);
 	// New Games from the page's own dates (registry/released.json): this week's, else the three newest.
 	const released = await p.evaluate(() => NeonArcade.RELEASED);
 	const newWant = (() => {
-		const dated = h.catalog.filter((g) => released[g.id]).sort((a, b) => released[b.id].localeCompare(released[a.id]));
+		const dated = h.catalog.filter((g) => released[g.id] && !g.daily).sort((a, b) => released[b.id].localeCompare(released[a.id]));
 		const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
 		const week = dated.filter((g) => released[g.id] >= since);
 		return (week.length >= 3 ? week : dated.slice(0, 3)).map((g) => g.id);
@@ -73,9 +77,9 @@ try {
 	check("every listed game has the day it joined (registry/released.json)", h.catalog.every((g) => /^\d{4}-\d{2}-\d{2}$/.test(released[g.id] ?? "")), h.catalog.filter((g) => !released[g.id]).map((g) => g.id));
 	check("New Games: the last week's, else the three newest, newest first", h.rows.new.join() === newWant.join(), { got: h.rows.new, want: newWant });
 	check("Popular Games: six", h.rows.popular.length === 6, h.rows.popular);
-	const nonExamples = h.catalog.map((g) => g.id).filter((id) => !newWant.includes(id));
-	check("…the most played of the rest first, then the catalog's order", h.rows.popular.join() === ["lokeshmohanty/sudoku", "undercover", "connect4", ...nonExamples.filter((id) => !["lokeshmohanty/sudoku", "undercover", "connect4"].includes(id))].slice(0, 6).join(), h.rows.popular);
-	const shownIds = [...h.rows.new, ...h.rows.popular, ...h.rows.rest];
+	const nonExamples = h.catalog.filter((g) => !g.daily).map((g) => g.id).filter((id) => !newWant.includes(id));
+	check("…the most played of the rest first, then the catalog's order (dailies are above)", h.rows.popular.join() === ["undercover", "connect4", ...nonExamples.filter((id) => !["undercover", "connect4"].includes(id))].slice(0, 6).join(), h.rows.popular);
+	const shownIds = [...h.rows.daily, ...h.rows.new, ...h.rows.popular, ...h.rows.rest];
 	check("All Games: every other game — each listed game shown exactly once", shownIds.length === h.catalog.length && new Set(shownIds).size === h.catalog.length && h.catalog.every((g) => shownIds.includes(g.id)), { shown: shownIds.length, catalog: h.catalog.length });
 	const uncategorised = await p.evaluate(() => {
 		const c4 = NeonArcade.CATALOG.find((g) => g.id === "connect4");
@@ -116,7 +120,7 @@ try {
 		}, null, { timeout: TIMEOUT }).catch(() => {});
 		const f = await fill();
 		const w = await home();
-		const ids = [...w.rows.new, ...w.rows.popular, ...w.rows.rest];
+		const ids = [...w.rows.daily, ...w.rows.new, ...w.rows.popular, ...w.rows.rest];
 		check(`at ${width}px Popular Games fills two rows of ${f.cols}, and every game is still shown once`, f.cards === 2 * f.cols && f.rows === 2 && ids.length === w.catalog.length && new Set(ids).size === ids.length, f);
 	}
 	// Only what is on screen plays: a card per game per section is dozens.
@@ -749,9 +753,9 @@ try {
 		const during = await row.evaluate((r) => ({ ids: r.dataset.ids, x: r.scrollLeft, open: r.querySelector(".game-card.is-open")?.dataset.game ?? null, same: !!r.querySelector('.game-card[data-game="neon-bid"]').__tapped }));
 		check("a card long-pressed open stays open when the play counts land late (same card, same row)", during.open === "neon-bid" && during.same && during.ids === before.ids && during.x === before.x, { before, during });
 		await bid.tap({ position: { x: 6, y: 6 } }); // its corner: not one of its two buttons
-		await sp.waitForFunction(() => document.querySelector('[data-section="popular"] .game-card')?.dataset.game === "lokeshmohanty/sudoku", null, { timeout: TIMEOUT }).catch(() => {});
+		await sp.waitForFunction(() => document.querySelector('[data-section="popular"] .game-card')?.dataset.game === "undercover", null, { timeout: TIMEOUT }).catch(() => {});
 		const after = await row.evaluate((r) => ({ ids: r.dataset.ids, x: r.scrollLeft, pending: r.dataset.pending ?? null }));
-		check("…closed, the row takes the new order (most played first)", after.ids.startsWith("lokeshmohanty/sudoku undercover connect4") && !after.pending, { before, after });
+		check("…closed, the row takes the new order (most played first)", after.ids.startsWith("undercover connect4") && !after.pending, { before, after });
 		await slow.close();
 	}
 

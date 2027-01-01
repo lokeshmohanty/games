@@ -122,7 +122,9 @@ Under the brand and the party banner:
   button sits in ★ Favourites' heading instead when nothing was played yet.
   With neither, a line on how to star (★, from inside a game), PLAY
   SOMETHING and ALL GAMES.
-- **All Games** — the search with its chips and sort, then **New Games**,
+- **All Games** — the search with its chips and sort, then **Daily
+  Puzzles** (every game tagged `daily`, most played first, compact like New
+  Games; Lokesh, 2027-01-02), **New Games**,
   **Popular Games** (with **PLAY SOMETHING** at its right: one tap into the
   single player of a popular game with bots, never people-only or Python,
   varied per visit) and **All Games**, every other game (Lokesh,
