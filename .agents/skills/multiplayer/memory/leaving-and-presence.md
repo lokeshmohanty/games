@@ -74,5 +74,5 @@ party should not change hands over it. Traps: only a crown won by election is
 watched (`ousted`), never a MAKE HOST; a goodbye (`left`) is never undone; a holder that was not `away` (a healed
 partition, test-plumbing S/R) is never handed the crown back; the
 hold reads `away` from our own copy of the record, so a mark that never reached
-a member is not held; a closed tab is AWAY first, so it holds the crown the
-full two minutes. Tests: test-plumbing "the host's phone switches apps".
+a member is not held; a closed tab is AWAY first, so lobby.js takes `away` back on a
+non-persisted `pagehide` (VERIFY on iOS Safari) to keep it from holding the crown. Tests: test-plumbing "the host's phone switches apps".

@@ -2621,6 +2621,19 @@ console.log("\nthe host's phone switches apps (2027-01-02): hold the crown, give
 		for (const r of [h, a]) r.leave();
 	}
 
+	// H3: away, then closing (lobby.js pagehide takes the mark back): the
+	// party falls back to the ordinary grace and succession.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [] });
+		h.setMeta({ away: true });
+		await sleep(100);
+		h.setMeta({ away: false });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 1500);
+		check("H3: away, then closing: no hold, the crown moves at the usual grace", a.isHost(), `host=${a.hostId()}`);
+		for (const r of [h, a]) r.leave();
+	}
+
 	// G1: away past the hold, so the crown moved — and comes back.
 	{
 		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [], awayCrownHoldMs: 1000 });

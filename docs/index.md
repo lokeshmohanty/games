@@ -1245,8 +1245,13 @@ goodbye, not after a MAKE HOST (only a crown won by election is watched), not
 after ten minutes, and not for a host that merely dropped without being `away`
 (a partition that heals still ends with the old host following the elected
 one); the hand-back clears the watch, so it cannot loop. A
-holder whose tab is simply closed while it was away holds the crown for the
-whole two minutes before the party moves on.
+page really going (a closed tab, a reload) is hidden first and so says `away`;
+lib/lobby.js takes the mark back on a non-persisted `pagehide`, best effort, so
+the party falls back to the ordinary grace and succession. A page going into the
+back/forward cache (`persisted`) stays away, and Android Chrome fires only
+`visibilitychange` on an app switch, so that keeps the hold. **VERIFY** on iOS
+Safari, which may fire a non-persisted `pagehide` on an app switch (the hold
+would then not apply there), and that the mark gets out before a real tab close.
 
 If the host was the one who went, the longest-present remaining member (ties
 broken by id, so everyone nominates the same person; bots and reconnecting
