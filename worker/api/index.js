@@ -12,9 +12,10 @@ import { listErrors, postError, sweepErrors } from "./errors.js";
 import { getFeedback, postFeedback } from "./feedback.js";
 import { HttpError, fail, json, preflight } from "./http.js";
 import { matchesOf, played, report, rivalsOf, startMatch, summary, sweep, withdrawStart } from "./match.js";
+import { getDaily, putDaily } from "./daily.js";
 import { deleteMe, exportMe, getFavs, getMe, getShortcuts, link, patchMe, putFavs, putShortcuts, signOut, unlink } from "./me.js";
 import { publicProfile } from "./people.js";
-import { pushKey, sendStreakReminders, setReminder, subscribe, unsubscribe } from "./push.js";
+import { pushKey, sendDailyReady, sendStreakReminders, setDaily, setReminder, subscribe, unsubscribe } from "./push.js";
 import { getRecords, putRecords } from "./records.js";
 import { runSnapshot } from "./snapshot.js";
 import {
@@ -126,6 +127,11 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			if (method === "GET") return send(await getRecords(env, await me()));
 			if (method === "PUT") return send(await putRecords(env, await me(), request));
 		}
+		// The arcade-wide day streak, one per account (daily.js).
+		if (a === "me" && b === "daily" && !c) {
+			if (method === "GET") return send(await getDaily(env, await me()));
+			if (method === "PUT") return send(await putDaily(env, await me(), request));
+		}
 		if (a === "me" && b === "link" && c && method === "POST") return send(await link(env, await me(), c, request));
 		if (a === "me" && b === "identities" && c && method === "DELETE") return send(await unlink(env, await me(), c));
 		if (a === "me" && b === "matches" && method === "GET") {
@@ -142,6 +148,7 @@ export async function api(request, env, { gate = async () => true, ctx = null } 
 			if (method === "DELETE") return send(await unsubscribe(env, request));
 		}
 		if (a === "push" && b === "reminder" && !c && method === "PUT") return send(await setReminder(env, me, request));
+		if (a === "push" && b === "daily" && !c && method === "PUT") return send(await setDaily(env, me, request));
 		if (a === "invites") {
 			if (!b && method === "GET") return send(await listInvites(env, await me()));
 			if (b && method === "DELETE") return send(await dismissInvite(env, await me(), b));
@@ -242,6 +249,11 @@ export async function scheduledSnapshot(env) {
 		console.log("streak reminders", await sendStreakReminders(env));
 	} catch (err) {
 		console.error("streak reminders failed", err);
+	}
+	try {
+		console.log("daily ready", await sendDailyReady(env));
+	} catch (err) {
+		console.error("daily ready failed", err);
 	}
 	try {
 		console.log("snapshot", JSON.stringify(await runSnapshot(env)));

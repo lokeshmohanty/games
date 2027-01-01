@@ -1138,6 +1138,38 @@ canvas {
   font-size: 0.86rem;
   color: var(--accent);
 }
+/* "Notify me when tomorrow's <game> is ready?" on a solo daily's card
+   (lib/daily-ping.js): YES and NO side by side, DON'T ASK AGAIN under them,
+   every one 44px tall. Its height is kept once it is answered. */
+.managed-over .managed-ping {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+  text-align: center;
+}
+.managed-over .managed-ping-text {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.managed-ping-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.managed-ping-actions .neon-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+}
+.managed-ping-actions .managed-ping-never {
+  grid-column: 1 / -1;
+}
+.settings-daily {
+  margin-top: 14px;
+}
 .managed-toggle {
   align-self: center;
   min-height: 44px;

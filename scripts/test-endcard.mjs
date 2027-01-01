@@ -15,7 +15,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { serve, gameScope } from "./serve.mjs";
+import { serve, gameScope, phoneFloors } from "./serve.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 
 const SITE = await serve(8739);
@@ -173,6 +173,101 @@ try {
 	check("…and no second offer for a streak already offered", !k.buttons.some((b) => /^TRY /.test(b.t)), k.buttons);
 	const rivals = await page.evaluate(() => JSON.parse(localStorage.getItem("neon.rivals") ?? "{}"));
 	check("neon.rivals holds both personas, per game", rivals.connect4?.NOVA?.[0] === 3 && rivals.connect4?.REX?.[0] === 1, rivals);
+
+	// ---- "Notify me when tomorrow's is ready?" on a solo daily's card (lib/daily-ping.js).
+	// No daily game is in this repo (they are pinned from web-games), so Connect 4's
+	// result is made to look like a Sudoku daily of today at the one place the card
+	// asks (NeonArcade.dailyPing.prompt): the card, its layout and the answers are real.
+	console.log("\nthe daily-ready question, 390x844 and 354x696");
+	await page.evaluate(() => {
+		localStorage.removeItem("neon.dailyping");
+		localStorage.removeItem("neon.dailyping.pending");
+		const P = NeonArcade.dailyPing;
+		if (!P.__real) {
+			P.__real = P.prompt;
+			P.prompt = (id, r, t) => (window.__daily ? P.__real("lokeshmohanty/sudoku", { ...r, facts: { ...r.facts, dailyDate: new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10) } }, t) : P.__real(id, r, t));
+		}
+		window.__daily = false;
+	});
+	const again = async () => {
+		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).click();
+		await winNow();
+	};
+	const ping = () =>
+		page.evaluate(() => {
+			const b = document.querySelector(".managed-over .managed-ping");
+			if (!b) return null;
+			const r = b.getBoundingClientRect();
+			const c = document.querySelector(".managed-over").firstElementChild.getBoundingClientRect();
+			return {
+				text: b.querySelector(".managed-ping-text").textContent,
+				buttons: [...b.querySelectorAll("button")].map((x) => ({ t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height), l: Math.round(x.getBoundingClientRect().left), r: Math.round(x.getBoundingClientRect().right) })),
+				h: Math.round(r.height),
+				inCard: r.left >= c.left - 1 && r.right <= c.right + 1,
+				above: r.bottom <= document.querySelector(".managed-actions").getBoundingClientRect().top + 1,
+				doc: document.documentElement.scrollWidth,
+				state: localStorage.getItem("neon.dailyping"),
+			};
+		});
+	await again();
+	check("a result that is not a daily: no question", (await ping()) === null);
+	await page.evaluate(() => (window.__daily = true));
+	await again();
+	let q = await ping();
+	check("a daily: 'Notify me when tomorrow's Connect 4 is ready?' with YES, NO and DON'T ASK AGAIN", q?.text === "Notify me when tomorrow's Connect 4 is ready?" && q.buttons.map((b) => b.t).join("|") === "YES|NO|DON'T ASK AGAIN", q);
+	check("…every tap 44px, inside the card, above the actions, no sideways scroll", q.buttons.every((b) => b.h >= 44 && b.l >= 0 && b.r <= 390) && q.inCard && q.above && q.doc <= 390, q);
+	const f = await phoneFloors(page, ".managed-over .managed-ping", { hit: true });
+	check(`…text ≥ 12px, taps ≥ 44px by box and hit area (${f.measured.text} texts, ${f.measured.taps} taps)`, f.measured.taps === 3 && !f.text.length && !f.taps.length, f);
+	await page.setViewportSize({ width: 354, height: 696 });
+	await page.waitForTimeout(200);
+	q = await ping();
+	const fit = await page.evaluate(() => {
+		const c = document.querySelector(".managed-over").firstElementChild;
+		const a = document.querySelector(".managed-over .managed-actions").getBoundingClientRect();
+		return { actionsOn: a.bottom <= 696, cardScrolls: c.scrollHeight > c.clientHeight + 1 };
+	});
+	check("354x696: the same, every tap 44px, and the card's own buttons stay on the screen", q.buttons.every((b) => b.h >= 44 && b.l >= 0 && b.r <= 354) && q.inCard && q.doc <= 354 && fit.actionsOn, { q, fit });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.waitForTimeout(200);
+	const before = (await ping()).h;
+	await page.locator(".managed-over .managed-ping button", { hasText: /^NO$/ }).click();
+	q = await ping();
+	check("NO: remembered as 'no', the answer shown, and the card does not move (the space is kept)", JSON.parse(q.state).sudoku === "no" && q.buttons.length === 0 && q.h === before, { q, before });
+	await again();
+	q = await ping();
+	check("…asked again after the next daily", q?.buttons.length === 3, q);
+	await page.locator(".managed-over .managed-ping button", { hasText: "DON'T ASK AGAIN" }).click();
+	check("DON'T ASK AGAIN: remembered as 'never'", JSON.parse((await ping()).state).sudoku === "never");
+	await again();
+	check("…and never asked for that game again", (await ping()) === null);
+	// YES, signed out: the sign-in sheet (a full-page redirect later), and the intent kept for after it.
+	await page.evaluate(() => localStorage.removeItem("neon.dailyping"));
+	await again();
+	await page.locator(".managed-over .managed-ping button", { hasText: /^YES$/ }).click();
+	await page.locator("dialog[open] button", { hasText: "WITH GITHUB" }).waitFor({ timeout: TIMEOUT });
+	const st = await page.evaluate(() => ({ pending: localStorage.getItem("neon.dailyping.pending"), ping: localStorage.getItem("neon.dailyping") }));
+	check("YES signed out: the sign-in sheet opens, the game waits as pending, nothing is turned on yet", st.pending === "sudoku" && st.ping === null, st);
+	// After the redirect: signed in, the permission still needs a tap → a TURN ON card.
+	await page.evaluate(() => document.querySelector("dialog[open]")?.close());
+	await page.evaluate(() => {
+		Object.defineProperty(NeonArcade.account, "me", { configurable: true, get: () => ({ id: "x" }) });
+		return NeonArcade.dailyPing.resume();
+	});
+	const offer = page.locator(".neon-daily-offer");
+	check("coming back signed in: a TURN ON card finishes it (the permission wants a tap)", (await offer.waitFor({ timeout: 5000 }).then(() => true, () => false)) && (await offer.locator("button").allTextContents()).join() === "TURN ON,NOT NOW");
+	const fo = await phoneFloors(page, ".neon-daily-offer", { hit: true });
+	check("…44px taps, text ≥ 12px", !fo.text.length && !fo.taps.length && fo.measured.taps === 2, fo);
+	await offer.locator("button", { hasText: "NOT NOW" }).click();
+	check("NOT NOW forgets the pending YES", (await page.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) === null && (await offer.count()) === 0);
+	await page.evaluate(() => delete NeonArcade.account.me);
+	// Notifications cannot work here (iOS outside the Home Screen, say): the reason, not a YES.
+	await page.evaluate(() => {
+		localStorage.removeItem("neon.dailyping");
+		delete window.PushManager;
+	});
+	await again();
+	q = await ping();
+	check("no Push API: it says why, and only offers DON'T ASK AGAIN (no YES that does nothing)", q?.text.startsWith("Notifications for tomorrow's Connect 4 are not available here.") && q.buttons.map((b) => b.t).join() === "DON'T ASK AGAIN" && q.buttons[0].h >= 44, q);
 } finally {
 	await browser.close();
 	SITE.stop();

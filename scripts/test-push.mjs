@@ -19,7 +19,7 @@
 import { existsSync } from "node:fs";
 import { webcrypto as crypto } from "node:crypto";
 import { pushEndpointOk } from "../worker/api/webpush.js";
-import { PUSH_DEVICES_MAX, localParts, reminderDue } from "../worker/api/push.js";
+import { PUSH_DEVICES_MAX, dailyDue, localParts, reminderDue } from "../worker/api/push.js";
 import { decrypt, makeVapidKeys, startFakePush, unb64url, b64url } from "./push-fake.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 import { phoneFloors, serve } from "./serve.mjs";
@@ -96,6 +96,25 @@ console.log("\npush: streak reminders, the pure part (worker/api/push.js reminde
 	check("the evening is the player's: 19:07 in New York is not 19:07 in London", !reminderDue(row({ remind_tz: "America/New_York", remind_day: day("2026-12-30T12:00:00Z", "America/New_York") }), at("2026-12-31T19:07:00Z")) && reminderDue(row({ remind_tz: "America/New_York", remind_day: day("2026-12-30T12:00:00Z", "America/New_York") }), at("2027-01-01T00:07:00Z")));
 }
 
+
+console.log("\npush: daily-ready notifications, the pure part (worker/api/push.js dailyDue)");
+{
+	const at = (iso) => Date.parse(iso);
+	const ymd = (iso, tz) => new Date(localParts(tz, at(iso)).day * 86_400_000).toISOString().slice(0, 10);
+	const row = (o = {}) => ({ ping_tz: "Europe/London", ping_games: JSON.stringify(["sudoku", "defuse"]), ping_played: null, ping_sent: null, ...o });
+	const NINE = at("2026-12-31T09:07:00Z"); // 09:07 in London
+	check("due at 09:xx local: the games asked for", dailyDue(row(), NINE).join() === "sudoku,defuse", dailyDue(row(), NINE));
+	check("not at 08:xx, 10:xx or in the evening", !dailyDue(row(), at("2026-12-31T08:07:00Z")).length && !dailyDue(row(), at("2026-12-31T10:07:00Z")).length && !dailyDue(row(), at("2026-12-31T19:07:00Z")).length);
+	check("the hour is the player's: 09:07 UTC is 14:37 in Kolkata, 04:07 in New York, and 09:07 in Kolkata is 03:37 UTC", !dailyDue(row({ ping_tz: "Asia/Kolkata" }), NINE).length && !dailyDue(row({ ping_tz: "America/New_York" }), NINE).length && dailyDue(row({ ping_tz: "Asia/Kolkata" }), at("2026-12-31T03:37:00Z")).length === 2);
+	const today = localParts("Europe/London", NINE).day;
+	check("once a local day: not when sent today, again tomorrow", !dailyDue(row({ ping_sent: today }), NINE).length && dailyDue(row({ ping_sent: today }), at("2027-01-01T09:07:00Z")).length === 2);
+	check("a game already played today (the account's solo_daily) is left out", dailyDue(row(), NINE, ["sudoku"]).join() === "defuse");
+	check("…or the one the page said it played today (the board queue may lag)", dailyDue(row({ ping_played: JSON.stringify({ defuse: ymd("2026-12-31T09:07:00Z", "Europe/London") }) }), NINE).join() === "sudoku");
+	check("…yesterday's play does not count", dailyDue(row({ ping_played: JSON.stringify({ defuse: "2026-12-30", sudoku: "2026-12-30" }) }), NINE).length === 2);
+	check("all played: nothing to say", !dailyDue(row(), NINE, ["sudoku", "defuse"]).length);
+	check("off (no zone), or a zone it does not know, or junk games", !dailyDue(row({ ping_tz: null }), NINE).length && !dailyDue(row({ ping_tz: "Mars/Olympus" }), NINE).length && !dailyDue(row({ ping_games: "{" }), NINE).length && dailyDue(row({ ping_games: JSON.stringify(["sudoku", "nope", 3]) }), NINE).join() === "sudoku");
+}
+
 // ------------------------------------------------------------ the Worker
 
 const vapid = await makeVapidKeys();
@@ -114,6 +133,7 @@ const w = await startWrangler({
 	INVITE_NOTIFY_AGAIN_MS: "8000",
 	ATTENTIVE_MS: "2500",
 	REMIND_PER_RUN: "1", // the cron's cap, so its fairness can be seen
+	DAILY_PER_RUN: "1", // …and the daily-ready cron's
 });
 if (!w) {
 	fake.stop();
@@ -493,6 +513,97 @@ try {
 		check("the cap sends one a run, and the next run reaches the other (least recently reminded first)", first === 1 && fake.to("fair-a").length === 1 && fake.to("fair-b").length === 1, { a: fake.to("fair-a").length, b: fake.to("fair-b").length });
 	}
 
+
+	console.log("\npush: daily-ready notifications (per device; the cron sends one at local 09:xx)");
+	{
+		const zoneAt = (hour) => {
+			let off = (hour - new Date().getUTCHours() + 24) % 24;
+			if (off > 14) off -= 24;
+			return off === 0 ? "UTC" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`;
+		};
+		const nine = zoneAt(9);
+		const ten = zoneAt(10);
+		const isoToday = (tz) => new Date(localParts(tz, Date.now()).day * 86_400_000).toISOString().slice(0, 10);
+		const cron = () => fetch(`${B}/__scheduled?cron=7+*+*+*+*`);
+		const put = (b, t) => call("PUT", "/api/push/daily", { token: t, body: b });
+		const ping = async (ep) => (await w.sql(`SELECT ping_tz, ping_games, ping_played, ping_sent FROM push_subs WHERE endpoint LIKE '%/push/${ep}'`))[0][0];
+		const sent = (ep) => fake.to(ep).filter((m) => m.payload?.t === "daily");
+		const nat = await login("Nat");
+		const dev = await fake.subscription("dly1");
+		check("a device not subscribed to notifications has no daily-ready (404)", (await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true } }, nat.token)).status === 404);
+		check("signed out: refused", (await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true } })).status === 401);
+		await subscribeAs(nat, dev);
+		check("a game with no daily is refused (400)", (await put({ endpoint: dev.endpoint, tz: nine, games: { chess: true } }, nat.token)).status === 400);
+		check("a time zone the server does not know is refused", (await put({ endpoint: dev.endpoint, tz: "Mars/Olympus", games: { sudoku: true } }, nat.token)).status === 400);
+		check("another account cannot set it for this device", (await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true } }, (await login("Nan")).token)).status === 404);
+		const on = await put({ endpoint: dev.endpoint, tz: nine, games: { "lokeshmohanty/sudoku": true, defuse: true, "five-letters": false }, played: { defuse: "2020-01-01", nope: "2026-01-01", sudoku: "junk" } }, nat.token);
+		const kept = await ping("dly1");
+		check("on: the registry's id is kept bare, the false one dropped, junk in played dropped", on.status === 200 && kept.ping_games === '["defuse","sudoku"]' && kept.ping_tz === nine && kept.ping_played === '{"defuse":"2020-01-01"}', { on: on.body, kept });
+
+		// Not at 10:xx local.
+		await put({ endpoint: dev.endpoint, tz: ten, games: { sudoku: true, defuse: true } }, nat.token);
+		await cron();
+		await sleep(1200);
+		check("the cron sends nothing at 10:xx local", sent("dly1").length === 0, sent("dly1").length);
+
+		// At 09:xx: one notification, both games, each once a local day.
+		await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true, defuse: true } }, nat.token);
+		await cron();
+		await fake.waitFor(() => sent("dly1").length >= 1).catch(() => {});
+		const m = sent("dly1")[0];
+		check("at 09:xx local: one notification for both games, the titles with them", sent("dly1").length === 1 && m.ok === true && m.payload.games.join() === "lokeshmohanty/defuse,lokeshmohanty/sudoku" && m.payload.titles.join() === "Defuse,Sudoku", { n: sent("dly1").length, m: m?.payload ?? m?.error });
+		check("…low urgency, its own topic, gone after six hours", m?.urgency === "low" && m.topic === "daily" && m.ttl === "21600", { u: m?.urgency, t: m?.topic, ttl: m?.ttl });
+		check("…and the local day is marked", (await ping("dly1")).ping_sent === localParts(nine, Date.now()).day);
+		await cron();
+		await sleep(1200);
+		check("…not again the same local day", sent("dly1").length === 1, sent("dly1").length);
+
+		// Played today: the account's own board row, or what the page said.
+		const [dev2, dev3] = [await fake.subscription("dly2"), await fake.subscription("dly3")];
+		const [pat, pam] = [await login("Pat"), await login("Pam")];
+		await subscribeAs(pat, dev2);
+		await subscribeAs(pam, dev3);
+		await put({ endpoint: dev2.endpoint, tz: nine, games: { sudoku: true, defuse: true } }, pat.token);
+		await w.sql(`INSERT INTO solo_daily (account, game, day, variant, solved, score, ms, at) VALUES ('${pat.id}', 'sudoku', '${isoToday(nine)}', 'easy', 1, 0, 60000, 1)`);
+		await put({ endpoint: dev3.endpoint, tz: nine, games: { sudoku: true }, played: { sudoku: isoToday(nine) } }, pam.token);
+		await cron();
+		await fake.waitFor(() => sent("dly2").length >= 1).catch(() => {});
+		await sleep(800);
+		check("a game already played today (a board row) is left out: only Defuse is said", sent("dly2").length === 1 && sent("dly2")[0].payload.games.join() === "lokeshmohanty/defuse", sent("dly2").map((x) => x.payload));
+		await cron();
+		await sleep(1200);
+		check("…all played (the page's word, before its board submit got through): nothing at all", sent("dly3").length === 0, sent("dly3").length);
+
+		// A cap of one a run (here): least recently sent first, so the next run reaches the others.
+		await put({ endpoint: dev3.endpoint, tz: nine, games: { sudoku: true, defuse: true } }, pam.token);
+		await cron();
+		await fake.waitFor(() => sent("dly3").length >= 1).catch(() => {});
+		await sleep(500);
+		check("the cap of one a run: only the device not yet sent to today is sent to", sent("dly3").length === 1 && sent("dly1").length === 1 && sent("dly2").length === 1, { a: sent("dly1").length, b: sent("dly2").length, c: sent("dly3").length });
+
+		// Off needs no sign-in: the endpoint is the proof.
+		const offRes = await call("PUT", "/api/push/daily", { body: { endpoint: dev.endpoint, games: {} } });
+		const cleared = await ping("dly1");
+		check("off, signed out: the zone, the games, the played days and the sent day are forgotten", offRes.status === 200 && Object.values(cleared).every((v) => v === null), { s: offRes.status, cleared });
+
+		// Another account signing in on this browser does not inherit it.
+		await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true } }, nat.token);
+		const lee = await login("Lee");
+		await subscribeAs(lee, dev);
+		const moved = await ping("dly1");
+		check("the device moved to another account starts with none", Object.values(moved).every((v) => v === null), moved);
+		check("the same account refreshing its row keeps it", (await put({ endpoint: dev.endpoint, tz: nine, games: { sudoku: true } }, lee.token), await subscribeAs(lee, dev), (await ping("dly1")).ping_games === '["sudoku"]'));
+		for (const ep of ["dly1", "dly2", "dly3"]) await call("DELETE", "/api/push", { body: { endpoint: ({ dly1: dev, dly2: dev2, dly3: dev3 })[ep].endpoint } });
+		check("the device's row and its choices go together (DELETE /api/push)", (await rows(`endpoint LIKE '%/push/dly%'`)).length === 0);
+		// Deleting the account deletes its device rows (and with them the choices).
+		const del = await login("Del");
+		const devD = await fake.subscription("dlyd");
+		await subscribeAs(del, devD);
+		await put({ endpoint: devD.endpoint, tz: nine, games: { sudoku: true } }, del.token);
+		await call("DELETE", "/api/me", { token: del.token });
+		check("deleting the account clears its daily-ready rows", (await rows(`endpoint LIKE '%/push/dlyd'`)).length === 0);
+	}
+
 	console.log("\npush: export and account deletion");
 	{
 		const ivy = await login("Ivy");
@@ -760,6 +871,61 @@ try {
 			await push(gPayload);
 			await tap(gTag);
 			check("…tapped after it was answered: says it has gone", await bo.p.locator(".neon-toast", { hasText: "That invitation has expired." }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false));
+		}
+
+		if (vw === 390) {
+			// "Today's <game> is ready" (2026-12-31): one notification, several games in one, its tap.
+			await bo.p.goto("about:blank");
+			const one = JSON.stringify({ t: "daily", games: ["lokeshmohanty/sudoku"], titles: ["Sudoku"] });
+			notes = (await push(one)).filter((n) => n.tag === "daily");
+			check(`a daily-ready push → "Today's Sudoku is ready", one tag`, notes.length === 1 && notes[0].title === "Today's Sudoku is ready" && notes[0].data?.game === "lokeshmohanty/sudoku", notes);
+			const d1 = await tap("daily");
+			check("tapped with the arcade closed: it opens that game, and the notification goes", d1.opened === `${site.base}/?game=lokeshmohanty%2Fsudoku` && d1.left === 0, d1);
+			notes = (await push(JSON.stringify({ t: "daily", games: ["lokeshmohanty/sudoku", "lokeshmohanty/defuse"], titles: ["Sudoku", "Defuse"] }))).filter((n) => n.tag === "daily");
+			check(`two games → one notification, "Today's Sudoku and Defuse are ready"`, notes.length === 1 && notes[0].title === "Today's Sudoku and Defuse are ready" && notes[0].data?.game === null, notes);
+			notes = (await push(JSON.stringify({ t: "daily", games: ["lokeshmohanty/sudoku", "lokeshmohanty/defuse", "lokeshmohanty/tile-trail"], titles: ["Sudoku", "Defuse", "Tile Trail"] }))).filter((n) => n.tag === "daily");
+			check(`three → "Today's Sudoku and 2 more are ready", replacing the one before`, notes.length === 1 && notes[0].title === "Today's Sudoku and 2 more are ready", notes);
+			const d3 = await tap("daily");
+			check("…tapped: the arcade itself", d3.opened === `${site.base}/` && d3.left === 0, d3);
+			notes = (await push(JSON.stringify({ t: "daily", games: ["../evil"], titles: ["<b>x</b>"] }))).filter((n) => n.tag === "daily");
+			check("a payload with an odd id is shown without it (no game to open)", notes.length === 1 && notes[0].data?.game === null, notes);
+			await worker.evaluate(async () => (await self.registration.getNotifications({ tag: "daily" })).forEach((n) => n.close()));
+			await bo.p.goto(page(""));
+			await bo.p.waitForFunction(() => window.NeonArcade?.account?.me, null, { timeout: TIMEOUT });
+
+			// The page side: Settings' switch, the server told, a played day, a YES that came back from sign-in.
+			const mine = async () => (await w.sql(`SELECT ping_tz, ping_games, ping_played FROM push_subs WHERE account = '${bo.id}'`))[0][0];
+			await bo.p.locator(".site-menu-btn").click();
+			await bo.p.locator(".site-menu-item.acct-theme").click();
+			const sw = bo.p.locator(".settings-daily [data-setting=daily-sudoku]");
+			await sw.waitFor({ timeout: TIMEOUT });
+			await bo.p.waitForFunction(() => !document.querySelector(".settings-daily [data-setting=daily-sudoku]").disabled, null, { timeout: TIMEOUT });
+			check("Settings, signed in with notifications on: the Sudoku switch is off and can be turned on", (await sw.getAttribute("aria-checked")) === "false" && !(await sw.isDisabled()));
+			await sw.click();
+			let row1 = null;
+			for (const end = Date.now() + 8000; Date.now() < end && !row1?.ping_games; await sleep(200)) row1 = await mine();
+			check("turning it on tells the server: this device's zone and game", row1?.ping_games === '["sudoku"]' && row1.ping_tz === (await bo.p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)), row1);
+			check("…the switch shows it, and the choice is the device's (neon.dailyping)", (await sw.getAttribute("aria-checked")) === "true" && JSON.parse(await bo.p.evaluate(() => localStorage.getItem("neon.dailyping"))).sudoku === "yes");
+			// A finished daily: no question any more for a game that is on, and the played day is told.
+			const today = await bo.p.evaluate(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10));
+			const asked = await bo.p.evaluate((d) => NeonArcade.dailyPing.prompt("lokeshmohanty/sudoku", { facts: { dailyDate: d } }, "Sudoku") === null, today);
+			let row2 = null;
+			for (const end = Date.now() + 8000; Date.now() < end && !row2?.ping_played?.includes(today); await sleep(200)) row2 = await mine();
+			check("a daily finished while it is on: no question, and the played day goes to the server", asked && row2?.ping_played === JSON.stringify({ sudoku: today }), { asked, row2 });
+			await sw.click();
+			let row3 = row2;
+			for (const end = Date.now() + 8000; Date.now() < end && row3?.ping_tz; await sleep(200)) row3 = await mine();
+			check("turning it off: the server forgets it (and it is not asked again on the card)", row3?.ping_tz === null && row3.ping_games === null && JSON.parse(await bo.p.evaluate(() => localStorage.getItem("neon.dailyping"))).sudoku === "never", row3);
+			await bo.p.evaluate(() => document.querySelector("dialog[open]")?.close());
+			// Back from sign-in with the permission already given: no tap needed.
+			await bo.p.evaluate(() => localStorage.setItem("neon.dailyping.pending", "defuse"));
+			await bo.p.reload();
+			let row4 = null;
+			for (const end = Date.now() + 10_000; Date.now() < end && !row4?.ping_games; await sleep(250)) row4 = await mine();
+			check("a YES that went to sign in finishes by itself when the permission is already given", row4?.ping_games === '["defuse"]' && (await bo.p.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) === null, row4);
+			await bo.p.evaluate(() => NeonArcade.dailyPing.turnOff("defuse"));
+			await bo.p.goto(page(""));
+			await bo.p.waitForFunction(() => window.NeonArcade?.account?.me, null, { timeout: TIMEOUT });
 		}
 
 		let after = [];

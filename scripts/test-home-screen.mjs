@@ -218,6 +218,27 @@ try {
 		check("signed out, On does not turn on (it needs notifications on an account)", (await p.locator("[data-setting=reminder-off]").getAttribute("aria-pressed")) === "true" && (await p.evaluate(() => localStorage.getItem("neon.remind"))) === null);
 		await ctx.close();
 	}
+	{
+		console.log("\nhome screen: Settings, \"Tell me when a daily is ready\" (one switch per daily game)");
+		const { ctx, p } = await open(base);
+		for (const [w, h] of [[390, 844], [354, 696]]) {
+			await p.setViewportSize({ width: w, height: h });
+			await p.goto(p.url());
+			await p.locator(".site-menu-btn").click();
+			await p.locator(".site-menu-item.acct-theme").click();
+			await p.waitForSelector("dialog[open] .settings-daily");
+			const sw = await p.locator(".settings-daily [role=switch]").evaluateAll((l) => l.map((b) => ({ id: b.dataset.setting, on: b.getAttribute("aria-checked"), dis: b.disabled, h: Math.round(b.getBoundingClientRect().height) })));
+			check(`${w}x${h}: a switch each for the five daily games, all off, 44px tall`, sw.map((x) => x.id).join() === "daily-sudoku,daily-five-letters,daily-pixel-logic,daily-tile-trail,daily-defuse" && sw.every((x) => x.on === "false" && x.h >= 44), sw);
+			const f = await phoneFloors(p, ".settings-daily", {});
+			check("…text ≥ 12px, taps ≥ 44px, nothing sideways", !f.taps.length && !f.text.length && (await overflow(p)) <= 0, f);
+			await p.waitForFunction(() => /9 in the morning/.test(document.querySelector(".settings-daily .settings-note")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+			check("…a line saying when it sends, and what needs signing in", /9 in the morning/.test(await p.locator(".settings-daily .settings-note").innerText()), await p.locator(".settings-daily .settings-note").innerText());
+		}
+		await p.locator(".settings-daily [data-setting=daily-sudoku]").click();
+		await p.waitForSelector("dialog[open] button:has-text('WITH GITHUB')", { timeout: TIMEOUT });
+		check("signed out, turning one on opens sign-in and remembers the game for afterwards", (await p.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) === "sudoku" && (await p.evaluate(() => localStorage.getItem("neon.dailyping"))) === null);
+		await ctx.close();
+	}
 } finally {
 	await browser.close();
 	site.stop?.();
