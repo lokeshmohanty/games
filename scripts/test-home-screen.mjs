@@ -27,8 +27,9 @@ const SU = "lokeshmohanty/sudoku";
 const sudokuSave = { puzzle: "1".repeat(81), solution: "2".repeat(81), level: "easy", entries: "0".repeat(81), elapsed: 1000 };
 
 /** A fresh context with `seed` (localStorage) put in once, before the page's own code. */
-async function open(seed, path = "index.html?page=games&tab=mine", ready = ".view-portal") {
+async function open(seed, path = "index.html?page=games&tab=mine", ready = ".view-portal", at = null) {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	if (at != null) await ctx.clock.install({ time: at });
 	await ctx.addInitScript((seed) => {
 		if (sessionStorage.getItem("seeded")) return;
 		sessionStorage.setItem("seeded", "1");
@@ -76,6 +77,32 @@ try {
 		const lost = await open({ ...base, "neon.daily": { cur: 8, best: 8, last: today - 3, freezes: 2 } });
 		check("two missed days: shows nothing, freezes or not", (await lost.p.locator("[data-streak]").count()) === 0);
 		await lost.ctx.close();
+	}
+	{
+		console.log("\nhome screen: a page left open reads the clock again (midnight, coming back)");
+		// 23:59:50 on the day after `last`'s next day: still alive; ten seconds later a day has been missed.
+		const now = new Date();
+		const late = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 50).getTime();
+		const { ctx, p } = await open({ ...base, "neon.daily": { cur: 5, best: 5, last: today - 1, freezes: 0 } }, undefined, undefined, late);
+		await p.waitForSelector("[data-flame]");
+		check("just before midnight the flame shows (played yesterday)", (await p.locator("[data-flame]").count()) === 1);
+		await p.clock.fastForward(15_000);
+		await p.waitForFunction(() => !document.querySelector("[data-flame]"), null, { timeout: TIMEOUT }).then(
+			() => check("…and at midnight, with no reload, the lapsed streak is gone", true),
+			() => check("…and at midnight, with no reload, the lapsed streak is gone", false, "the flame is still there"),
+		);
+		await ctx.close();
+		const back = await open({ ...base, "neon.daily": { cur: 5, best: 5, last: today - 1, freezes: 0 } });
+		await back.p.waitForSelector("[data-flame]");
+		await back.p.evaluate((d) => {
+			localStorage.setItem("neon.daily", JSON.stringify({ cur: 5, best: 5, last: d - 3, freezes: 0 })); // days passed while it slept
+			document.dispatchEvent(new Event("visibilitychange"));
+		}, today);
+		await back.p.waitForFunction(() => !document.querySelector("[data-flame]"), null, { timeout: TIMEOUT }).then(
+			() => check("a tab that comes back visible reads the streak again", true),
+			() => check("a tab that comes back visible reads the streak again", false, "the flame is still there"),
+		);
+		await back.ctx.close();
 	}
 	{
 		console.log("\nhome screen: \"A freeze kept your streak\", once");

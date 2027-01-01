@@ -19,12 +19,32 @@ export default function HomeTop() {
 		// Another tab finished or saved a game: the tile follows its store.
 		const onStorage = () => setTick((n) => n + 1);
 		addEventListener("storage", onStorage);
-		onCleanup(() => (off?.(), removeEventListener("storage", onStorage)));
+		// A page left open: the flame reads the clock, so it is read again when the tab comes back
+		// and at the next local midnight, when a missed day may have ended the streak.
+		const visible = () => document.visibilityState === "visible";
+		const onVisible = () => {
+			if (!visible()) return;
+			ackNote();
+			setTick((n) => n + 1);
+		};
+		document.addEventListener("visibilitychange", onVisible);
+		let midnight: ReturnType<typeof setTimeout>;
+		const armMidnight = () => {
+			const now = new Date();
+			const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+			midnight = setTimeout(() => (setTick((n) => n + 1), armMidnight()), next.getTime() - now.getTime());
+		};
+		armMidnight();
+		// The freeze note is said once, to someone looking: not consumed in a background tab.
+		ackNote();
+		onCleanup(() => (off?.(), removeEventListener("storage", onStorage), document.removeEventListener("visibilitychange", onVisible), clearTimeout(midnight)));
 	});
 	const daily = createMemo(() => (tick(), A.stats?.daily?.() ?? { cur: 0, freezes: 0, froze: false }));
 	// The freeze message is said once: kept for this view, and acknowledged now.
 	const [froze] = createSignal<boolean>(!!daily().froze);
-	if (froze()) A.stats?.ackFreeze?.();
+	const ackNote = () => {
+		if (froze() && document.visibilityState === "visible") A.stats?.ackFreeze?.();
+	};
 	const offer = createMemo(() => {
 		tick();
 		const known = (id: string) => {
