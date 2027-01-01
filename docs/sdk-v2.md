@@ -525,6 +525,15 @@ come from, which the shell now runs:
   send it, and it counts once (per run, `match` and ranking). A game that offers rematches in one run **must** number its results with `match`, or an identical-ranking rematch counts once. A co-op or solo game adds `solved: true` or
   `false` so the platform can count solves and fails; it is passed through
   unchanged.
+  **`facts.dailyDate`** marks a result as a *daily* puzzle: `"YYYY-MM-DD"`, the
+  player's **local** date of the puzzle. Besides `facts.board` (the solo boards,
+  accounts.md "Solo boards"), the shell reads it raw for the end card's "Notify
+  me when tomorrow's <Game> is ready?" (lib/daily-ping.js, accounts.md
+  "Daily-ready notifications"), which is asked only when it is today's date
+  and the game is one with a daily board (`sudoku`, `five-letters`,
+  `pixel-logic`, `tile-trail`, `defuse`). It is a fact like any other (text of
+  at most 40 characters, see platform.md "Results"): a game sets it on a result
+  of its daily and on no other.
 
 ### The theme, as values
 

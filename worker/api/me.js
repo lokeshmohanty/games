@@ -204,6 +204,8 @@ export async function exportMe(env, me, page = 0) {
 		// Personal records and achievements, per game ("*": across games), as
 		// the devices sent them (worker/api/records.js).
 		records: Object.fromEntries((await q("SELECT game, data, at FROM records WHERE account = ? ORDER BY game", me.id)).map((r) => [r.game, { ...parse(r.data), at: r.at }])),
+		// The arcade-wide day streak (worker/api/daily.js).
+		dailyStreak: parse((await env.DB.prepare("SELECT daily FROM accounts WHERE id = ?").bind(me.id).first())?.daily) ?? null,
 		// Our rows on the public solo boards (worker/api/boards.js).
 		soloBoards: await exportBoards(env, me.id),
 		pushDevices: (await q("SELECT endpoint, created, at FROM push_subs WHERE account = ? ORDER BY at DESC", me.id)).map((r) => ({

@@ -451,10 +451,10 @@ console.log("\nstats: the streak freeze (arcade-wide day streak only)");
 	} finally {
 		Date.now = realNow;
 	}
-	// merge: neon.daily is this device's alone (never synced); an account merge leaves it be
+	// merge: neon.daily is the streak of the account (lib/records.js syncs it with GET/PUT /me/daily); a stats merge leaves it be
 	const before = store.get("neon.daily");
 	S.mergeIn("fz", { played: 9, dayStreak: 40, bestDays: 40, lastDay: 99999 });
-	check("merging an account's record never touches neon.daily (freezes are per device)", store.get("neon.daily") === before);
+	check("merging an account's record never touches neon.daily (the streak syncs through its own endpoint)", store.get("neon.daily") === before);
 	store.delete("neon.daily");
 }
 S.toggleFav("collection:ada/minis");
