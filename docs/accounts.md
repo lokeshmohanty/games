@@ -911,7 +911,9 @@ the day before with a freeze held (`remind_freezes`, sent with the reminder:
 today is then the last chance to keep it), and `remind_sent` is not today. The
 message is `{ t: "streak", streak }`, TTL 6 h, urgency low, topic `streak`
 (a newer one replaces an undelivered one); `remind_sent` is set once a push
-service accepted it. At most `REMIND_PER_RUN` (12) sends per run (a Worker
+service accepted it (all the marks in ONE `db.batch()` after the sends: the
+Free plan's 50 D1 queries an invocation are shared with the rest of the cron,
+see "Daily-ready notifications"). At most `REMIND_PER_RUN` (12) sends per run (a Worker
 invocation's CPU, as `PUSH_DEVICES_MAX`), the devices reminded longest ago
 first (`ORDER BY remind_sent`), in parallel batches of 4, each row in its own
 try/catch, and every push fetch times out after 8 s (`sendPush`), so one
@@ -1057,11 +1059,19 @@ in the managed host's end card (VERIFY: none of the five is unmanaged).
   `ping_sent`/`ping_at` are set once a push service accepted it; every try,
   sent or not, sets `ping_try`, and rows are taken in `ping_try` order (never
   tried first), so a failing device goes behind the others instead of holding
-  a slot. At most `DAILY_PER_RUN` (30: a push is a subrequest, the free plan
-  allows 50 an invocation, the reminders use up to 12) sends a run, in
-  parallel batches of 4. The three-hour window gives a crowd in one zone
-  three runs; beyond ~90 devices in one zone some would still miss the day
-  (raise the cap on a paid plan, or use a Queue).
+  a slot. At most `DAILY_PER_RUN` (20) sends a run, in parallel batches of 4.
+  The three-hour window gives a zone three runs (~60 devices a day beyond
+  that some miss it: raise the cap on a Paid plan, or use a Queue).
+  **D1 budget**: the Free plan allows 50 D1 queries *and* 50 subrequests a
+  Worker invocation, and the hourly cron does the sweeps, both sends and the
+  snapshot in one. So a send costs a constant number of queries whatever the
+  crowd — one SELECT of the rows, one SELECT of what those accounts played
+  (over the UTC days a local date can be), and ONE `db.batch()` of every
+  `ping_*` write after the sends (a batch is one query) — plus one push fetch
+  a device. `REMIND_PER_RUN` (12) + `DAILY_PER_RUN` (20) pushes and ~6
+  queries stay under ~45. `test-push` counts the queries on a stand-in DB
+  (3 and 18 due devices cost the same). A Paid plan (1000) can raise both
+  caps (env vars).
 - **The notification** (`sw.js`): "Today's Sudoku is ready", two games "Today's
   Sudoku and Defuse are ready", more "Today's Sudoku and 2 more are ready";
   one tag (`daily`), so a newer one replaces it. Tapping one game opens

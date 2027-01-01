@@ -18,8 +18,8 @@
 
 import { existsSync } from "node:fs";
 import { webcrypto as crypto } from "node:crypto";
-import { pushEndpointOk } from "../worker/api/webpush.js";
-import { PUSH_DEVICES_MAX, dailyDue, localParts, reminderDue } from "../worker/api/push.js";
+import { pushEndpointOk, vapidFingerprint } from "../worker/api/webpush.js";
+import { PUSH_DEVICES_MAX, dailyDue, localParts, reminderDue, sendDailyReady, sendStreakReminders } from "../worker/api/push.js";
 import { decrypt, makeVapidKeys, startFakePush, unb64url, b64url } from "./push-fake.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 import { phoneFloors, serve } from "./serve.mjs";
@@ -608,6 +608,34 @@ try {
 		check("…and next run the healthy one gets its slot, though the failing one sorts first", sent("dlyg").length === 1, sent("dlyg").length);
 		check("…the send time is kept (ping_at), for the 20-hour guard", (await ping("dlyg")) && (await w.sql(`SELECT ping_at FROM push_subs WHERE endpoint LIKE '%/push/dlyg'`))[0][0].ping_at > 0);
 		for (const d of [devT, devF, devG]) await call("DELETE", "/api/push", { body: { endpoint: d.endpoint } });
+
+		// The D1 budget (Free plan: 50 queries an invocation, a batch() is one): the number of queries a run
+		// makes must not grow with the devices it sends to. Counted on a stand-in DB that hands back canned rows.
+		{
+			const fp = await vapidFingerprint({ VAPID_PUBLIC_KEY: vapid.publicKey });
+			const run = async (n, fn, rowOf, played = []) => {
+				const rowsOut = [];
+				for (let i = 0; i < n; i++) {
+					const d = await fake.subscription(`bud-${fn.name}-${n}-${i}`);
+					rowsOut.push({ endpoint: d.endpoint, account: `acct${i}`, p256dh: d.keys.p256dh, auth: d.keys.auth, vapid: fp, ...rowOf });
+				}
+				const log = { queries: 0, batches: [] };
+				const stmt = (sql) => ({ sql, bind() { return this; }, all: async () => ((log.queries++), { results: /FROM solo_daily/.test(sql) ? played.map((g) => ({ account: "acct0", game: g, day: isoToday(nine) })) : rowsOut }), run: async () => ((log.queries++), { meta: { changes: 1 } }) });
+				const env = { DB: { prepare: stmt, batch: async (l) => ((log.queries++), log.batches.push(l.length), l.map(() => ({ meta: { changes: 1 } }))) }, VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey, AUTH_TEST: "1", DAILY_PER_RUN: "40", REMIND_PER_RUN: "40" };
+				const sentN = await fn(env, Date.now());
+				return { log, sentN };
+			};
+			const dailyRow = { ping_tz: nine, ping_games: '["sudoku"]', ping_played: null, ping_sent: null, ping_at: null, ping_try: null };
+			const small = await run(3, sendDailyReady, dailyRow);
+			const big = await run(18, sendDailyReady, dailyRow);
+			check("daily-ready: 3 and 18 due devices cost the same number of D1 queries (a SELECT, the played SELECT, ONE batch)", small.log.queries === 3 && big.log.queries === 3 && small.sentN === 3 && big.sentN === 18 && big.log.batches.join() === "18", { small, big: big.log });
+			const some = await run(4, sendDailyReady, dailyRow, ["sudoku"]);
+			check("…the games an account played today come from that one played query: its device is not sent to", some.sentN === 3 && some.log.queries === 3, some);
+			const remind = { remind_tz: zoneAt(19), remind_day: localParts(zoneAt(19), Date.now()).day - 1, remind_streak: 3, remind_freezes: 0, remind_sent: null };
+			const rs = await run(3, sendStreakReminders, remind);
+			const rb = await run(18, sendStreakReminders, remind);
+			check("streak reminders: 3 and 18 due devices cost the same (a SELECT and ONE batch)", rs.log.queries === 2 && rb.log.queries === 2 && rs.sentN === 3 && rb.sentN === 18 && rb.log.batches.join() === "18", { rs, rb: rb.log });
+		}
 
 		// Off needs no sign-in: the endpoint is the proof.
 		const offRes = await call("PUT", "/api/push/daily", { body: { endpoint: dev.endpoint, games: {} } });
