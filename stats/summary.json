@@ -1,11 +1,11 @@
 {
- "at": "2027-01-01T12:07:16.079Z",
+ "at": "2027-01-01T22:07:16.149Z",
  "games": {
   "neon-survival-mp": {
    "played": 201
   },
   "undercover": {
-   "played": 22
+   "played": 25
   },
   "connect4": {
    "played": 48
@@ -17,7 +17,7 @@
    "played": 30
   },
   "lokeshmohanty/draw-guess": {
-   "played": 2
+   "played": 4
   },
   "tic-tac-toe-rust": {
    "played": 1
@@ -57,6 +57,9 @@
   },
   "lokeshmohanty/tile-trail": {
    "played": 1
+  },
+  "lokeshmohanty/bingo-night": {
+   "played": 3
   }
  }
 }
