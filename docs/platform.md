@@ -200,7 +200,8 @@ phone that slept and rejoined its match ends with a win, not a win and a
 loss). A swept abandon fires no achievements. The same run going live again (a
 reload resuming it, an heir) takes the old page's marker over: not an abandon.
 A game that runs its own matches marks only its first match (the platform
-cannot see the next begin). `neon.daily` is this device's only (it also holds the streak freezes, below); a clock moved
+cannot see the next begin). `neon.daily` is the arcade-wide streak, kept on the device while signed out and
+on the account while signed in (it also holds the streak freezes, below); a clock moved
 back never moves a day streak's `last` backwards.
 
 Two optional fields carry what the game's achievements and records read
@@ -295,9 +296,18 @@ days reset to 1, the freezes kept. **Decay on read agrees with the write**
 alive (`saving: true`), at three days it reads 0. The home screen shows
 "❄ 1" beside the flame while one is held, and says "A freeze kept your
 streak" once (`froze`, then `ackFreeze()` sets `ack`; a later use clears
-`ack`). `neon.daily` is **this device's only**: never synced, never merged
-with an account's records (`mergeIn` leaves it be), so freezes are per device
-too. Pure: `nextDaily`, `dailyNow`; tests in `scripts/test-stats.mjs`.
+`ack`). `neon.daily` is the device's while signed out and **the account's
+while signed in** (2026-12-31; accounts.md "Daily streak on the account"): it
+is not part of the records merge (`mergeIn` leaves it be) but syncs through
+its own endpoint (`GET/PUT /api/me/daily`, lib/records.js `syncDaily`), so the
+account's devices share the run and its freezes. Pure: `nextDaily`,
+`dailyNow`; tests in `scripts/test-stats.mjs`, `scripts/test-records.mjs`.
+
+**Daily-ready question.** After a daily game's result (`facts.dailyDate` of
+today, a game of worker/api/boards.js GAMES), the end card asks "Notify me
+when tomorrow's <Game> is ready?": YES / NO / DON'T ASK AGAIN, per game
+(lib/daily-ping.js; accounts.md "Daily-ready notifications"). Settings has a
+switch for each daily game.
 
 **Reminder.** Optional, in Settings; the client and Worker are in
 docs/accounts.md "Streak reminders".

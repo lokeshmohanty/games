@@ -13,6 +13,18 @@ separate `TODO.md`.*
 
 (empty — the 2026-12-31 retention queue was all built; see "Now (2026-12-31)")
 
+## Now (2027-01-01)
+
+**Branch `daily-sync` (not merged, not deployed): streak on the account +
+"Tell me when a daily is ready".** Migration `0012_daily_push` (accounts.daily,
+push_subs.ping_*); `GET/PUT /api/me/daily`, `PUT /api/push/daily`, cron
+`sendDailyReady`; lib/daily-ping.js, lib/records.js `syncDaily`, sw.js
+`t:"daily"`. Design: docs/accounts.md "Daily streak on the account" and
+"Daily-ready notifications". **Waiting on Lokesh: apply 0012 then deploy the
+Worker** (after 0010/0011). Unproven by any test: a real FCM/Apple push at
+09:xx, and the daily question on the real Sudoku card (no daily game is in
+this repo; test-endcard fakes the result).
+
 ## Now (2026-12-31)
 
 **Streaks, bot levels, retention (arcade #99; card-games #17; web-games #31–#34).**
