@@ -173,7 +173,7 @@ Every counted result, abandons included, also counts the day: per game
 (`dayStreak`, `bestDays`) and across games (`neon.daily`), consecutive local
 days. A run of days **reads 0 once a day is missed**, on read, not only on the
 next write (`NeonArcade.stats.dayStreak`, `.daily`). The per-bot win rate
-(`byBots`) counts competitive results only. A result the protocol's game sends with no `match` is numbered by the shell (lib/party.js `reportResult`, a count per mount), so a rematch with the same ranking counts, here and in the account's report.
+(`byBots`) counts competitive results only. A game that offers rematches within one run must number its results with `match`: without it, a rematch with an identical ranking is the same report sent again and counts once (and the server keys a match by game, run and `match`).
 
 **Leaving a match** (2026-12-31). A match going live (a managed game's
 `start`, an unmanaged game's start; not the pre-game page, not the gap after a

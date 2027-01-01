@@ -522,7 +522,7 @@ come from, which the shell now runs:
   bytes or text. A frame cannot load a `blob:` URL that the shell made, so to
   get a URL, make one in the frame from the bytes.
 - **`result`** is the outcome (platform.md, "Results"). Every peer may
-  send it, and it counts once. A co-op or solo game adds `solved: true` or
+  send it, and it counts once (per run, `match` and ranking). A game that offers rematches in one run **must** number its results with `match`, or an identical-ranking rematch counts once. A co-op or solo game adds `solved: true` or
   `false` so the platform can count solves and fails; it is passed through
   unchanged.
 

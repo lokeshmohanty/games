@@ -747,6 +747,15 @@ try {
 		await sf.evaluate(() => window.arcade.input(150)); // over 200 in two ticks
 		const ended = await sp.locator(".managed-over button", { hasText: "PLAY AGAIN" }).waitFor({ timeout: TIMEOUT }).then(() => true, () => false);
 		check("(a solo run ends)", ended);
+		// Alone in the ranking, no `solved`: stats calls it "played", so the card and the series agree.
+		const loneTitle = await cardText(sp);
+		const loneStats = await sp.evaluate(() => JSON.parse(localStorage.getItem("neon.stats") ?? "{}"));
+		const loneRec = Object.values(loneStats)[0];
+		check("a result with nobody else in it: a neutral GAME OVER, not YOU WIN", loneTitle === "GAME OVER", loneTitle);
+		check("…and stats agree: played, not won", loneRec?.played === 1 && !loneRec?.won, loneRec);
+		await sp.locator(".managed-toggle").click();
+		const wins = await sp.locator(".managed-over").innerText();
+		check("…and the series adds no win", !/\b1 won\b/.test(wins), wins);
 		await sf.evaluate(() => window.arcade.input(0)); // the new run: no score
 		await sp.locator(".managed-over button", { hasText: "PLAY AGAIN" }).click();
 		await new Promise((r) => setTimeout(r, 2000));
