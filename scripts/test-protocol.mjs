@@ -207,6 +207,8 @@ try {
 	});
 	const ended = await host.locator(".game-frame").waitFor({ state: "detached", timeout: TIMEOUT }).then(() => true, () => false);
 	check("the host's end takes the game down", ended && (await host.evaluate(() => window.__party.game)) === null);
+	const counted = await host.evaluate(() => Object.values(JSON.parse(localStorage.getItem("neon.stats") ?? "{}")).reduce((n, g) => n + (g.played | 0), 0));
+	check("a result reported twice (same ranking, no `match`) counts once", counted === 1, counted);
 
 	console.log("\nprotocol: every message against sdk/v2/protocol.json");
 	const traced = (await Promise.all(pages.map((p) => p.evaluate(() => window.__sdk)))).flat();

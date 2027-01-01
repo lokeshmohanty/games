@@ -24,7 +24,9 @@ console.log("\nstats: what a result means for me");
 check("a duel I won", S.outcome({ kind: "duel", ranking: [["me"], ["bot_1"]] }, "me") === "won");
 check("a duel I lost", S.outcome({ kind: "duel", ranking: [["x"], ["me"]] }, "me") === "lost");
 check("a draw: everyone in one slot", S.outcome({ kind: "duel", ranking: [["me", "x"]] }, "me") === "drawn");
-check("a duel whose other side left: I won alone", S.outcome({ kind: "duel", ranking: [["me"]] }, "me") === "won");
+check("a duel whose other side left and the game played on alone: played, not won", S.outcome({ kind: "duel", ranking: [["me"]] }, "me") === "played" && S.outcome({ kind: "ffa", ranking: [["me"], []] }, "me") === "played");
+check("…but a real other seat in the ranking is a real win, and a shared slot still a draw", S.outcome({ kind: "duel", ranking: [["me"], ["pal"]] }, "me") === "won" && S.outcome({ kind: "duel", ranking: [["me", "pal"]] }, "me") === "drawn");
+check("…and played alone counts played only: no win, no streak, no vs counts", (() => { const a = S.apply({}, "alone", { kind: "duel", ranking: [["me"]] }, "me").alone; return a.played === 1 && a.won === 0 && a.streak === 0 && a.vsBots === 0 && a.vsPeople === 0; })());
 check("a shared first place in a free-for-all is a win", S.outcome({ kind: "ffa", ranking: [["a", "me"], ["c"]] }, "me") === "won");
 check("my team lost", S.outcome({ kind: "teams", ranking: [["a", "b"], ["me", "c"]] }, "me") === "lost");
 // A side everyone left keeps its place as an empty slot (Bubble Rush): the
@@ -34,7 +36,7 @@ check("my team won against a side that has left (an empty last place)", S.outcom
 check("…and an empty place is well-formed", S.valid({ kind: "teams", ranking: [[], ["me"]] }));
 check("co-op with no `solved` is played, not won (older games)", S.outcome({ kind: "coop", ranking: [["me", "x"]] }, "me") === "played");
 check("co-op solved / failed", S.outcome({ kind: "coop", ranking: [["me"]], solved: true }, "me") === "solved" && S.outcome({ kind: "coop", ranking: [["me"]], solved: false }, "me") === "failed");
-check("a puzzle alone in an ffa result: solved / failed by `solved`, won when it says nothing", S.outcome({ kind: "ffa", ranking: [["me"]], solved: true }, "me") === "solved" && S.outcome({ kind: "ffa", ranking: [["me"]], solved: false }, "me") === "failed" && S.outcome({ kind: "ffa", ranking: [["me"]] }, "me") === "won");
+check("a puzzle alone in an ffa result: solved / failed by `solved`, won when it says nothing", S.outcome({ kind: "ffa", ranking: [["me"]], solved: true }, "me") === "solved" && S.outcome({ kind: "ffa", ranking: [["me"]], solved: false }, "me") === "failed" && S.outcome({ kind: "ffa", ranking: [["me"]] }, "me") === "played");
 check("a puzzle against bots only reads `solved` too; against a person it does not", S.outcome({ kind: "ffa", ranking: [["me"], ["bot_1"]], solved: false }, "me") === "failed" && S.outcome({ kind: "ffa", ranking: [["me"], ["bot_1"]], names: { bot_1: "P2" }, solved: false }, "me") === "won" && S.outcome({ kind: "duel", ranking: [["me"], ["x"]], solved: true }, "me") === "won");
 check("a non-boolean `solved` is ignored", S.outcome({ kind: "coop", ranking: [["me"]], solved: "yes" }, "me") === "played");
 check("a one-phone game stays played whatever it says", S.outcome({ kind: "local", ranking: [["me"]], solved: true }, "me") === "played");
@@ -254,8 +256,105 @@ console.log("\nstats: solving, streaks of days, leaving (2026-12-31)");
 		S.ackFreeze();
 		S.record("ackgame", { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: "a1", isBot, run: "AR" });
 		const afterAck = JSON.parse(store.get("neon.daily"));
-		check("the home screen's ack does not stop a swept abandon being taken back: the result counts afresh, spending the freeze again and saying so again", S.read().ackgame.abandoned === 0 && afterAck.cur === 6 && afterAck.freezes === 0 && S.daily(clock).froze === true, JSON.stringify(afterAck));
+		check("a swept abandon taken back leaves neon.daily alone: the day it counted (the player was there) stands, the freeze stays spent, the ack stays", S.read().ackgame.abandoned === 0 && afterAck.cur === 6 && afterAck.freezes === 0 && afterAck.ack === true && S.daily(clock).froze === false, JSON.stringify(afterAck));
 		void preAck;
+
+		// a really-played day survives a restored sweep (audit: cur 6 -> 1 instead of 8)
+		{
+			const duelR = (g, k, run) => S.record(g, { kind: "duel", ranking: [["me"], ["bot_1"]], match: 0 }, { me: "me", key: k, isBot, run });
+			for (let d = 0; d < 5; d++) {
+				clock = day(100 + d, 10);
+				duelR("dA", "da" + d, "DA" + d);
+				duelR("dB", "db" + d, "DB" + d);
+			}
+			clock = day(105, 10);
+			duelR("dA", "da5", "DA5");
+			clock = day(106, 19); // A's next match is live, its page beating
+			store.set("neon.pending", JSON.stringify({ gone: { gameId: "dA", run: "DX", match: 0, kind: "duel", bots: 1, people: 0, me: "me", at: clock } }));
+			clock = day(106, 22);
+			S.sweepPending(clock + 3 * 3_600_000);
+			clock = day(106, 23);
+			duelR("dB", "db6", "DB6"); // another game, the same evening: a really-played day
+			clock = day(107, 0);
+			duelR("dA", "da7", "DX"); // the rejoined match's real result, next day
+			check("a restored sweep never rolls a played day back: the run goes on", S.daily(clock).cur === 8, JSON.stringify(S.daily(clock)));
+		}
+
+		// a reload's dead marker goes when this tab takes the match up again (audit-mp r2): no phantom loss;
+		// another live tab's marker is never touched
+		{
+			const sess = new Map();
+			const realSession = globalThis.sessionStorage;
+			globalThis.sessionStorage = { getItem: (k) => (sess.has(k) ? sess.get(k) : null), setItem: (k, v) => sess.set(k, String(v)), removeItem: (k) => sess.delete(k) };
+			const statsSrc = readFileSync(new URL("../lib/stats.js", import.meta.url), "utf8");
+			const loadPage = () => {
+				const keep = globalThis.NeonArcade.stats;
+				new Function(statsSrc)();
+				const fresh = globalThis.NeonArcade.stats;
+				globalThis.NeonArcade.stats = keep;
+				return fresh;
+			};
+			const liveOn = (P, o) => P.matchLive({ kind: "duel", bots: 0, people: 1, me: "me", ...o });
+			store.delete("neon.pending");
+			clock = day(120);
+			S.record("ghost", { kind: "duel", ranking: [["me"], ["pal"]], match: 0 }, { me: "me", key: "gh0", isBot, run: "GH0" });
+			const P1 = loadPage();
+			liveOn(P1, { gameId: "ghost", run: "GH1", match: 0 });
+			clock += 20_000; // the page reloads 20 s later: its marker is not stale yet
+			const P2 = loadPage();
+			liveOn(P2, { gameId: "ghost", run: "GH1", match: 0 });
+			check("a reload taking its match up again takes over its dead page's marker, stale or not", Object.keys(JSON.parse(store.get("neon.pending"))).join() === P2.pageId, store.get("neon.pending"));
+			P2.forgetLive();
+			check("forgetLive then leaves nothing behind", !store.get("neon.pending"), store.get("neon.pending"));
+			clock += 4 * 3_600_000;
+			S.sweepPending(clock);
+			check("…so the sweep counts no phantom loss", S.read().ghost.lost === 0 && S.read().ghost.abandoned === 0);
+			// two live tabs: each keeps the other's marker through its own forgetLive
+			const tabA = loadPage();
+			liveOn(tabA, { gameId: "ghost", run: "GH5", match: 0 });
+			sess.clear(); // another tab has its own sessionStorage
+			const tabB = loadPage();
+			liveOn(tabB, { gameId: "ghost", run: "GH5", match: 0 });
+			check("(setup) two live tabs of one run hold a marker each", Object.keys(JSON.parse(store.get("neon.pending"))).length === 2);
+			tabB.forgetLive();
+			check("a live tab's forgetLive leaves the other live tab's marker", Object.keys(JSON.parse(store.get("neon.pending"))).join() === tabA.pageId, store.get("neon.pending"));
+			tabA.forgetLive();
+			store.delete("neon.pending");
+			clock += 1000;
+			const P3 = loadPage();
+			liveOn(P3, { gameId: "ghost", run: "GH2", match: 0 });
+			check("leaving on purpose counts one loss", P3.abandonLive() === "lost" && S.read().ghost.abandoned === 1);
+			check("…and leaves no marker", !store.get("neon.pending"), store.get("neon.pending"));
+			// an unmanaged game (no `match` anywhere): LEAVE PARTY, rejoin, the re-sent result counts only the loss
+			S.record("unm", { kind: "duel", ranking: [["me"], ["pal"]] }, { me: "me", key: "un0", isBot, run: "UN0" });
+			const P4 = loadPage();
+			P4.matchLive({ gameId: "unm", run: "UN1", kind: "duel", bots: 0, people: 1, me: "me" });
+			check("(setup) an unmanaged match left on purpose is a loss", P4.abandonLive() === "lost" && S.read().unm.lost === 1 && S.read().unm.played === 2);
+			check("…and its result re-sent after rejoining the run (no `match`) counts nothing more", S.record("unm", { kind: "duel", ranking: [["me"], ["pal"]] }, { me: "me", key: "un1", isBot, run: "UN1" }) === null && S.read().unm.played === 2 && S.read().unm.won === 1);
+			globalThis.sessionStorage = realSession;
+
+			// LEAVE PARTY then the re-sent result for the same match: the quit stands (no second count)
+			const before = JSON.stringify(S.read().ghost);
+			check("the result of a match left on purpose, re-sent after rejoining the run, does not count", S.record("ghost", { kind: "duel", ranking: [["me"], ["pal"]], match: 0 }, { me: "me", key: "gh2", isBot, run: "GH2" }) === null && JSON.stringify(S.read().ghost) === before);
+			check("…a later match of that run counts as any", S.record("ghost", { kind: "duel", ranking: [["me"], ["pal"]], match: 1 }, { me: "me", key: "gh3", isBot, run: "GH2" }) === "won");
+		}
+
+		// a "played" abandon (co-op without a solved) touches no platform counts
+		{
+			const calls = [];
+			const had = globalThis.NeonArcade.records;
+			globalThis.NeonArcade.records = { count: (...a) => calls.push(a) };
+			clock = day(130);
+			S.record("coopg", { kind: "coop", ranking: [["me"]], scores: { me: 1 }, match: 0 }, { me: "me", key: "cg0", run: "CG0" });
+			calls.length = 0;
+			live({ gameId: "coopg", run: "CG1", match: 1, kind: "coop" });
+			S.abandonLive();
+			check("leaving a co-op match with no `solved` calls no records.count", calls.length === 0, calls.length);
+			live({ gameId: "ghost", run: "GH9", match: 0, kind: "duel", bots: 1 });
+			S.abandonLive();
+			check("…a lost duel leave still does", calls.length === 1 && calls[0][2].how === "lost", calls.length);
+			globalThis.NeonArcade.records = had;
+		}
 
 		// a clock gone back (travelling west) never moves the day streak backwards
 		const west = S.apply(S.apply({}, "w", { kind: "local", ranking: [["me"]] }, "me", isBot, day(5)), "w", { kind: "local", ranking: [["me"]] }, "me", isBot, day(4)).w;
@@ -352,10 +451,10 @@ console.log("\nstats: the streak freeze (arcade-wide day streak only)");
 	} finally {
 		Date.now = realNow;
 	}
-	// merge: neon.daily is this device's alone (never synced); an account merge leaves it be
+	// merge: neon.daily is the streak of the account (lib/records.js syncs it with GET/PUT /me/daily); a stats merge leaves it be
 	const before = store.get("neon.daily");
 	S.mergeIn("fz", { played: 9, dayStreak: 40, bestDays: 40, lastDay: 99999 });
-	check("merging an account's record never touches neon.daily (freezes are per device)", store.get("neon.daily") === before);
+	check("merging an account's record never touches neon.daily (the streak syncs through its own endpoint)", store.get("neon.daily") === before);
 	store.delete("neon.daily");
 }
 S.toggleFav("collection:ada/minis");

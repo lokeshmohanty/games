@@ -13,6 +13,26 @@ separate `TODO.md`.*
 
 (empty — the 2026-12-31 retention queue was all built; see "Now (2026-12-31)")
 
+## Now (2027-01-01)
+
+**Results & daily streak audit (branch `results-daily`, arcade PR).** Fixes:
+a swept abandon no longer erases a played day; reload + host ending no longer
+leaves a phantom loss; a guest whose link returns after the end gets the
+result; a lone competitive result is "played" (end card GAME OVER, not YOU
+WIN); LEAVE PARTY + rejoin counts once; head-to-head `started` survives a
+reload; flame re-read at midnight; Seven Days follows the flame. Features:
+streak on the account (signed in; the account wins on sign-in, literally) and
+"Tell me when a daily is ready" (end-card question per game, push 09:00–11:59
+local). Migration `0012_daily_push` (accounts.daily, push_subs.ping_*);
+`GET/PUT /api/me/daily`, `PUT /api/push/daily`, cron `sendDailyReady` (runs
+after the snapshot: the Free plan's 50 queries/subrequests per invocation).
+**Needs Lokesh: apply 0012, then deploy the Worker.** Unproven by tests: a
+real push at 09:xx; the question on the real Sudoku card (test-endcard fakes
+it). Known, left: "Duplicate tab" copies sessionStorage (`neon.page`), so a
+duplicated tab in the same run can drop the first tab's live marker (a later
+quit there goes uncounted) — rare, casual. Protocol games offering rematches
+in one run must send `match` (docs/sdk-v2.md).
+
 ## Now (2026-12-31)
 
 **Streaks, bot levels, retention (arcade #99; card-games #17; web-games #31–#34).**

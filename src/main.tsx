@@ -26,6 +26,7 @@ import "../lib/history.js";
 import "../lib/retention.js";
 import "../lib/account-ui.js";
 import "../lib/push.js";
+import "../lib/daily-ping.js";
 import "../lib/markdown.js";
 import "../lib/rules.js";
 import "../lib/party.js";

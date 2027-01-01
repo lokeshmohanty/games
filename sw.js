@@ -519,6 +519,26 @@ self.addEventListener("push", (event) => {
 		);
 		return;
 	}
+	if (msg.t === "daily") {
+		// "Today's <game> is ready" (lib/daily-ping.js): one notification for all
+		// the opted-in games not played yet. One game: tapping it opens that game
+		// (./?game=<id>); several: the arcade.
+		const ids = (Array.isArray(msg.games) ? msg.games : []).filter((g) => typeof g === "string" && /^[a-z0-9-]+\/[a-z0-9-]{1,40}$|^[a-z0-9-]{1,40}$/.test(g)).slice(0, 8);
+		const titles = (Array.isArray(msg.titles) ? msg.titles : []).map((t) => said(t, 40));
+		const first = titles[0] || ids[0] || "daily";
+		const more = ids.length - 1;
+		const title = ids.length <= 1 ? `Today's ${first} is ready` : more === 1 ? `Today's ${first} and ${titles[1] || ids[1]} are ready` : `Today's ${first} and ${more} more are ready`;
+		event.waitUntil(
+			self.registration.showNotification(title, {
+				body: "A new puzzle is waiting. Tap to play.",
+				// One a day, whatever was sent: a newer one replaces it.
+				tag: "daily",
+				icon: "./assets/icon-192.png",
+				data: { t: "daily", game: ids.length === 1 ? ids[0] : null },
+			}),
+		);
+		return;
+	}
 	const from = typeof msg.from?.id === "string" ? msg.from.id : null;
 	const name = said(msg.from?.name, 40) || "A friend";
 	const group = msg.t === "group" && typeof msg.group?.id === "string" ? msg.group.id : null;
@@ -556,6 +576,7 @@ self.addEventListener("notificationclick", (event) => {
 
 /** Focus an arcade page and have it show the invite; open one if none is. */
 async function openInvite(data) {
+	if (data.t === "daily") return openDaily(typeof data.game === "string" ? data.game : null);
 	const group = data.t === "group" && typeof data.group === "string" ? data.group : null;
 	const from = typeof data.from === "string" ? data.from : null;
 	const path = group ? "./?page=profile" : `./${from ? `?invite=${encodeURIComponent(from)}` : ""}`;
@@ -570,6 +591,23 @@ async function openInvite(data) {
 			await page.focus();
 		} catch {}
 		return;
+	}
+	await self.clients.openWindow(url);
+}
+
+/** A "ready" notification's tap: that game's page (or the arcade) in a window that is open, else a new one. */
+async function openDaily(game) {
+	const url = new URL(game ? `./?game=${encodeURIComponent(game)}` : "./", self.registration.scope).href;
+	const pages = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter(
+		(c) => c.frameType !== "nested" && c.url.startsWith(self.registration.scope),
+	);
+	const page = pages.find((c) => c.focused) ?? pages[0];
+	if (page) {
+		try {
+			await page.focus();
+			if (game) await page.navigate(url);
+			return;
+		} catch {}
 	}
 	await self.clients.openWindow(url);
 }

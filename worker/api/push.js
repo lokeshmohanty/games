@@ -35,9 +35,17 @@
 // (sendStreakReminders) sends one notification a local day, in the evening,
 // to a device whose streak is alive and that has not played today.
 //
+// Daily-ready notifications (2026-12-31, migration 0012; docs/accounts.md
+// "Daily-ready notifications"): PUT /api/push/daily { endpoint, tz, games,
+// played } sets which daily games this device asked to hear about and the
+// time zone it lives in; the hourly cron (sendDailyReady) sends one
+// notification, at local 09:00-11:59, "Today's <game> is ready" (several games in
+// one), for games not played yet that day.
+//
 // Table push_subs (0006). The export lists a player's devices by push
 // service and dates, not their endpoints or keys (me.js exportMe).
 
+import { GAMES as DAILY_GAMES, gameOf } from "./boards.js";
 import { HttpError, body, now, testing } from "./http.js";
 import { canonicalEndpoint, importReceiverKey, pushEndpointOk, sendPush, vapidFingerprint, vapidReady } from "./webpush.js";
 
@@ -79,7 +87,14 @@ export async function subscribe(env, me, request) {
 			   remind_day = CASE WHEN push_subs.account = excluded.account THEN push_subs.remind_day END,
 			   remind_streak = CASE WHEN push_subs.account = excluded.account THEN push_subs.remind_streak END,
 			   remind_freezes = CASE WHEN push_subs.account = excluded.account THEN push_subs.remind_freezes END,
-			   remind_sent = CASE WHEN push_subs.account = excluded.account THEN push_subs.remind_sent END`,
+			   remind_sent = CASE WHEN push_subs.account = excluded.account THEN push_subs.remind_sent END,
+			   -- So is "tell me when a daily is ready".
+			   ping_tz = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_tz END,
+			   ping_games = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_games END,
+			   ping_played = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_played END,
+			   ping_sent = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_sent END,
+			   ping_at = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_at END,
+			   ping_try = CASE WHEN push_subs.account = excluded.account THEN push_subs.ping_try END`,
 		).bind(endpoint, me.id, p256dh, auth, fp, t, t),
 		// Devices made with an older key cannot be sent to any more.
 		env.DB.prepare("DELETE FROM push_subs WHERE account = ? AND vapid != ?").bind(me.id, fp),
@@ -197,7 +212,14 @@ export async function pushGroupInvite(env, accounts, msg, { ttlMs, loopback = fa
 export const REMIND_FROM_HOUR = 18; // local evening: 18:00 …
 export const REMIND_TO_HOUR = 21; // … to 21:59
 export const REMIND_BATCH = 4; // sent at once
-export const REMIND_PER_RUN = 12; // sends in one cron run: a Worker invocation's CPU (above)
+// Budget of one cron invocation (scheduledSnapshot does the sweep, the error
+// sweep, both sends below and the snapshot in it): the Free plan allows 50
+// subrequests AND 50 D1 queries an invocation (a db.batch() counts as ONE
+// query, a push fetch as one subrequest). So the sends here cost a constant
+// number of queries (a SELECT, at most one more, ONE batch of writes) plus one
+// push each: REMIND_PER_RUN + DAILY_PER_RUN pushes and ~6 queries, ~40 in all,
+// leaving room for the rest. A Paid plan (1000) can raise both (env vars).
+export const REMIND_PER_RUN = 12; // sends in one cron run (and a Worker invocation's CPU, above)
 
 /** { day, hour } of `ms` on the wall clock of IANA zone `tz` (day: days since 1970-01-01 of that local date, as lib/stats.js dayOf), or null for a zone this runtime does not know. */
 export function localParts(tz, ms) {
@@ -267,6 +289,7 @@ export async function sendStreakReminders(env, ms = now(), { loopback = env.AUTH
 		const cap = Number(env.REMIND_PER_RUN ?? REMIND_PER_RUN);
 		const due = rows.filter((row) => reminderDue(row, ms)).slice(0, cap);
 		let sent = 0;
+		const marks = []; // the rows a push service accepted: marked in ONE batch after
 		// Small parallel batches, each row on its own: one failing or slow device never costs the others theirs.
 		for (let i = 0; i < due.length; i += REMIND_BATCH) {
 			const results = await Promise.all(
@@ -277,7 +300,7 @@ export async function sendStreakReminders(env, ms = now(), { loopback = env.AUTH
 						// Until the local day ends: a reminder that arrives after midnight is no use.
 						const n = await sendAll(env, row.account, [row], msg, { ttl: 6 * 3600, topic: "streak", urgency: "low", loopback });
 						// Marked once a push service has the message.
-						if (n) await env.DB.prepare("UPDATE push_subs SET remind_sent = ? WHERE endpoint = ?").bind(day, row.endpoint).run();
+						if (n) marks.push(env.DB.prepare("UPDATE push_subs SET remind_sent = ? WHERE endpoint = ?").bind(day, row.endpoint));
 						return n;
 					} catch (err) {
 						console.error("streak reminder", err);
@@ -287,9 +310,148 @@ export async function sendStreakReminders(env, ms = now(), { loopback = env.AUTH
 			);
 			sent += results.reduce((a, b) => a + b, 0);
 		}
+		if (marks.length) await env.DB.batch(marks);
 		return sent;
 	} catch (err) {
 		console.error("streak reminders", err);
+		return 0;
+	}
+}
+
+// ------------------------------------------------- daily-ready notifications
+
+export const DAILY_FROM_HOUR = 9; // local 09:00 …
+export const DAILY_TO_HOUR = 11; // … 11:59: a crowd over the cap at 09:xx is served by the next runs, still once a local day
+export const DAILY_PER_RUN = 20; // sends in one cron run (the budget above); the three-hour window gives ~60 devices a zone a day
+const DAILY_GAP_MS = 20 * 3_600_000; // never twice within 20 h, whatever the zone says (travel)
+/** The daily games' names in the notification (the catalog's titles). */
+export const DAILY_TITLES = { sudoku: "Sudoku", "five-letters": "Five Letters", "pixel-logic": "Pixel Logic", "tile-trail": "Tile Trail", defuse: "Defuse" };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isoOf = (day) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+const parseJson = (text, fallback) => {
+	try {
+		return JSON.parse(text) ?? fallback;
+	} catch {
+		return fallback;
+	}
+};
+
+/**
+ * The daily games to say are ready for this device row at `ms`: [] unless it
+ * is 09:00–11:59 local and none was sent today (nor within 20 h). Opted-in games that are played
+ * today already are left out — `played` is what the server knows (solo_daily
+ * rows of the account for that local date); the row's own `ping_played` (what
+ * the page told) adds to it. Pure.
+ */
+export function dailyDue(row, ms, played = []) {
+	if (!row.ping_tz) return [];
+	const t = localParts(row.ping_tz, ms);
+	if (!t || t.hour < DAILY_FROM_HOUR || t.hour > DAILY_TO_HOUR || row.ping_sent === t.day) return [];
+	if (row.ping_at != null && ms - row.ping_at < DAILY_GAP_MS) return [];
+	const games = parseJson(row.ping_games, []);
+	if (!Array.isArray(games)) return [];
+	const today = isoOf(t.day);
+	const told = parseJson(row.ping_played, {});
+	const done = new Set(played);
+	for (const [g, d] of Object.entries(told && typeof told === "object" ? told : {})) if (d === today) done.add(g);
+	return games.filter((g) => typeof g === "string" && g in DAILY_GAMES && !done.has(g));
+}
+
+/**
+ * Set (or clear) this device's daily-ready choices: `games` is { [id]: bool }
+ * (the ones true are wanted). Nothing wanted is OFF, keyed by the endpoint
+ * alone with no sign-in, as setReminder's off: the endpoint is the device's
+ * own secret and an off must work for a page whose session has ended.
+ * Wanting needs the account that owns the row.
+ */
+export async function setDaily(env, getMe, request) {
+	const b = await body(request);
+	const endpoint = canonicalEndpoint(b.endpoint);
+	if (!endpoint) throw new HttpError(400, "which endpoint?");
+	const asked = b.games && typeof b.games === "object" && !Array.isArray(b.games) ? b.games : {};
+	// Bare or the registry's `lokeshmohanty/<id>`: kept bare.
+	const wantedIds = Object.keys(asked).filter((g) => asked[g] === true);
+	const wanted = [...new Set(wantedIds.map((g) => gameOf(g)))];
+	if (wanted.includes(null)) throw new HttpError(400, "games are daily games: " + Object.keys(DAILY_GAMES).join(", "));
+	if (!wanted.length) {
+		await env.DB.prepare("UPDATE push_subs SET ping_tz = NULL, ping_games = NULL, ping_played = NULL, ping_sent = NULL, ping_at = NULL, ping_try = NULL WHERE endpoint = ?").bind(endpoint).run();
+		return { games: [] };
+	}
+	const me = await getMe();
+	const tz = typeof b.tz === "string" && b.tz.length <= 64 ? b.tz : "";
+	if (!tz || !localParts(tz, now())) throw new HttpError(400, "tz is an IANA time zone, e.g. Europe/London");
+	const played = {};
+	for (const [g, d] of Object.entries(b.played && typeof b.played === "object" && !Array.isArray(b.played) ? b.played : {})) {
+		const id = gameOf(g);
+		if (id && typeof d === "string" && DATE.test(d)) played[id] = d;
+	}
+	const r = await env.DB.prepare("UPDATE push_subs SET ping_tz = ?, ping_games = ?, ping_played = ? WHERE endpoint = ? AND account = ?")
+		.bind(tz, JSON.stringify(wanted.sort()), JSON.stringify(played), endpoint, me.id)
+		.run();
+	if (!r.meta?.changes) throw new HttpError(404, "this device is not subscribed to notifications");
+	return { games: wanted };
+}
+
+/** The payload: the games as the catalog ids them (`lokeshmohanty/<id>`, what ?game= opens), with their titles. */
+const dailyMessage = (games) => ({ t: "daily", games: games.map((g) => `lokeshmohanty/${g}`), titles: games.map((g) => DAILY_TITLES[g] ?? g) });
+
+/** The cron's job: tell each due device, once a local day, which dailies are ready. Never throws. */
+export async function sendDailyReady(env, ms = now(), { loopback = env.AUTH_TEST === "1" } = {}) {
+	if (!env.DB || !vapidReady(env)) return 0;
+	try {
+		const fp = await vapidFingerprint(env);
+		const rows = (
+			await env.DB.prepare(
+				"SELECT endpoint, account, p256dh, auth, vapid, ping_tz, ping_games, ping_played, ping_sent, ping_at, ping_try FROM push_subs WHERE ping_tz IS NOT NULL AND ping_games IS NOT NULL AND vapid = ? ORDER BY ping_try, endpoint",
+			).bind(fp).all()
+		).results ?? [];
+		const cap = Number(env.DAILY_PER_RUN ?? DAILY_PER_RUN);
+		// What these accounts played, in ONE query: every account asking for a daily, over the UTC days a local
+		// date can be (yesterday to tomorrow). Not a query a row.
+		const day0 = Math.floor(ms / 86_400_000);
+		const played = new Map(); // `${account}|${day}` -> [game]
+		if (rows.length) {
+			const found = (
+				await env.DB.prepare("SELECT DISTINCT account, game, day FROM solo_daily WHERE day >= ? AND day <= ? AND account IN (SELECT account FROM push_subs WHERE ping_tz IS NOT NULL AND ping_games IS NOT NULL)")
+					.bind(isoOf(day0 - 1), isoOf(day0 + 1))
+					.all()
+			).results ?? [];
+			for (const r of found) played.set(`${r.account}|${r.day}`, [...(played.get(`${r.account}|${r.day}`) ?? []), r.game]);
+		}
+		const due = [];
+		for (const row of rows) {
+			const t = localParts(row.ping_tz, ms);
+			if (!t || t.hour < DAILY_FROM_HOUR || t.hour > DAILY_TO_HOUR || row.ping_sent === t.day) continue;
+			if (row.ping_at != null && ms - row.ping_at < DAILY_GAP_MS) continue;
+			const games = dailyDue(row, ms, played.get(`${row.account}|${isoOf(t.day)}`) ?? []);
+			if (games.length) due.push({ row, games, day: t.day });
+			if (due.length >= cap) break;
+		}
+		let sent = 0;
+		const marks = []; // every try, in ONE batch after
+		for (let i = 0; i < due.length; i += REMIND_BATCH) {
+			const results = await Promise.all(
+				due.slice(i, i + REMIND_BATCH).map(async ({ row, games, day }) => {
+					try {
+						// Until the local day is half over: a morning message at supper is no use.
+						const n = await sendAll(env, row.account, [row], JSON.stringify(dailyMessage(games)), { ttl: 6 * 3600, topic: "daily", urgency: "low", loopback });
+						// Tried, sent or not: a device that fails goes behind the others next run, and never holds a slot for good.
+						marks.push(
+							env.DB.prepare("UPDATE push_subs SET ping_try = ?, ping_sent = CASE WHEN ? THEN ? ELSE ping_sent END, ping_at = CASE WHEN ? THEN ? ELSE ping_at END WHERE endpoint = ?").bind(ms, n > 0 ? 1 : 0, day, n > 0 ? 1 : 0, ms, row.endpoint),
+						);
+						return n;
+					} catch (err) {
+						console.error("daily ready", err);
+						return 0;
+					}
+				}),
+			);
+			sent += results.reduce((a, b) => a + b, 0);
+		}
+		if (marks.length) await env.DB.batch(marks);
+		return sent;
+	} catch (err) {
+		console.error("daily ready", err);
 		return 0;
 	}
 }

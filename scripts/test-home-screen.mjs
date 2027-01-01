@@ -27,8 +27,9 @@ const SU = "lokeshmohanty/sudoku";
 const sudokuSave = { puzzle: "1".repeat(81), solution: "2".repeat(81), level: "easy", entries: "0".repeat(81), elapsed: 1000 };
 
 /** A fresh context with `seed` (localStorage) put in once, before the page's own code. */
-async function open(seed, path = "index.html?page=games&tab=mine", ready = ".view-portal") {
+async function open(seed, path = "index.html?page=games&tab=mine", ready = ".view-portal", at = null) {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+	if (at != null) await ctx.clock.install({ time: at });
 	await ctx.addInitScript((seed) => {
 		if (sessionStorage.getItem("seeded")) return;
 		sessionStorage.setItem("seeded", "1");
@@ -76,6 +77,32 @@ try {
 		const lost = await open({ ...base, "neon.daily": { cur: 8, best: 8, last: today - 3, freezes: 2 } });
 		check("two missed days: shows nothing, freezes or not", (await lost.p.locator("[data-streak]").count()) === 0);
 		await lost.ctx.close();
+	}
+	{
+		console.log("\nhome screen: a page left open reads the clock again (midnight, coming back)");
+		// 23:59:50 on the day after `last`'s next day: still alive; ten seconds later a day has been missed.
+		const now = new Date();
+		const late = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 50).getTime();
+		const { ctx, p } = await open({ ...base, "neon.daily": { cur: 5, best: 5, last: today - 1, freezes: 0 } }, undefined, undefined, late);
+		await p.waitForSelector("[data-flame]");
+		check("just before midnight the flame shows (played yesterday)", (await p.locator("[data-flame]").count()) === 1);
+		await p.clock.fastForward(15_000);
+		await p.waitForFunction(() => !document.querySelector("[data-flame]"), null, { timeout: TIMEOUT }).then(
+			() => check("…and at midnight, with no reload, the lapsed streak is gone", true),
+			() => check("…and at midnight, with no reload, the lapsed streak is gone", false, "the flame is still there"),
+		);
+		await ctx.close();
+		const back = await open({ ...base, "neon.daily": { cur: 5, best: 5, last: today - 1, freezes: 0 } });
+		await back.p.waitForSelector("[data-flame]");
+		await back.p.evaluate((d) => {
+			localStorage.setItem("neon.daily", JSON.stringify({ cur: 5, best: 5, last: d - 3, freezes: 0 })); // days passed while it slept
+			document.dispatchEvent(new Event("visibilitychange"));
+		}, today);
+		await back.p.waitForFunction(() => !document.querySelector("[data-flame]"), null, { timeout: TIMEOUT }).then(
+			() => check("a tab that comes back visible reads the streak again", true),
+			() => check("a tab that comes back visible reads the streak again", false, "the flame is still there"),
+		);
+		await back.ctx.close();
 	}
 	{
 		console.log("\nhome screen: \"A freeze kept your streak\", once");
@@ -216,6 +243,27 @@ try {
 		await p.locator("[data-setting=reminder-on]").click();
 		await p.waitForTimeout(400);
 		check("signed out, On does not turn on (it needs notifications on an account)", (await p.locator("[data-setting=reminder-off]").getAttribute("aria-pressed")) === "true" && (await p.evaluate(() => localStorage.getItem("neon.remind"))) === null);
+		await ctx.close();
+	}
+	{
+		console.log("\nhome screen: Settings, \"Tell me when a daily is ready\" (one switch per daily game)");
+		const { ctx, p } = await open(base);
+		for (const [w, h] of [[390, 844], [354, 696]]) {
+			await p.setViewportSize({ width: w, height: h });
+			await p.goto(p.url());
+			await p.locator(".site-menu-btn").click();
+			await p.locator(".site-menu-item.acct-theme").click();
+			await p.waitForSelector("dialog[open] .settings-daily");
+			const sw = await p.locator(".settings-daily [role=switch]").evaluateAll((l) => l.map((b) => ({ id: b.dataset.setting, on: b.getAttribute("aria-checked"), dis: b.disabled, h: Math.round(b.getBoundingClientRect().height) })));
+			check(`${w}x${h}: a switch each for the five daily games, all off, 44px tall`, sw.map((x) => x.id).join() === "daily-sudoku,daily-five-letters,daily-pixel-logic,daily-tile-trail,daily-defuse" && sw.every((x) => x.on === "false" && x.h >= 44), sw);
+			const f = await phoneFloors(p, ".settings-daily", {});
+			check("…text ≥ 12px, taps ≥ 44px, nothing sideways", !f.taps.length && !f.text.length && (await overflow(p)) <= 0, f);
+			await p.waitForFunction(() => /9 in the morning/.test(document.querySelector(".settings-daily .settings-note")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+			check("…a line saying when it sends, and what needs signing in", /9 in the morning/.test(await p.locator(".settings-daily .settings-note").innerText()), await p.locator(".settings-daily .settings-note").innerText());
+		}
+		await p.locator(".settings-daily [data-setting=daily-sudoku]").click();
+		await p.waitForSelector("dialog[open] button:has-text('WITH GITHUB')", { timeout: TIMEOUT });
+		check("signed out, turning one on opens sign-in and remembers the game for afterwards", JSON.parse((await p.evaluate(() => localStorage.getItem("neon.dailyping.pending"))) ?? "{}").game === "sudoku" && (await p.evaluate(() => localStorage.getItem("neon.dailyping"))) === null);
 		await ctx.close();
 	}
 } finally {
