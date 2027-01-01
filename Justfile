@@ -81,7 +81,7 @@ serve-lan: install
 test: test-static pyodide community check-games build test-room test-party test-scan test-pwa test-bots test-bot-level test-endcard test-rules-screen test-devkit test-protocol test-managed test-conformance test-webapp test-theme test-portal test-external test-taps test-inputs test-same-device test-boards-ui
 
 # The cheap checks: no build, no browser, seconds. CI's first job, which gates the shards.
-test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-home test-retention test-records test-boards test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
+test-static: check-bindings check-colours check-changes check-external (catalog "--check") test-stats test-account-started test-home test-retention test-records test-boards test-submission test-propose-pin test-codec test-just test-hub test-worker-do test-plumbing test-rules
 
 # CI runs the slow suites in parallel shards (.github/workflows/test.yml),
 # grouped by time so they take about as long as each other: these are the
@@ -364,6 +364,10 @@ test-stats:
 # lib/history.js and lib/retention.js: history lines, rivals, the level offer, share text.
 test-retention:
     node scripts/test-retention.mjs
+
+# lib/account.js with no browser: a reload keeps who was seated as a match began.
+test-account-started:
+    node scripts/test-account-started.mjs
 
 test-home:
     node scripts/test-home.mjs
