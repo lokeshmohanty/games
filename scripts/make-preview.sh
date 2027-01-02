@@ -46,7 +46,9 @@ profile_for() {
     five-in-a-row) echo "520 10 low" ;;
     # An upright 460x760 frame, still between moves.
     ludo) echo "360 12 medium" ;;
-    stack-up|defuse|tile-trail|bingo-night|five-letters) echo "360 12 medium" ;;
+    stack-up|defuse|tile-trail|five-letters) echo "360 12 medium" ;;
+    # The 1–25 preset: cream card, strokes drawn and a ball rolling on each call; 2.4 MB at 360/12/medium.
+    bingo-night) echo "300 8 low" ;;
     pairs|pixel-logic) echo "320 10 low" ;;
     # The card games (lokeshmohanty/card-games): upright 420x760 phone frames.
     # The card games' many card faces made 2 MB gifs at 360px/10fps/medium.

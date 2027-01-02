@@ -383,28 +383,85 @@ async function trailMoves(page, seconds) {
 }
 
 /**
- * Bingo Night: this phone's card daubed as a person does, each called number
- * on it tapped a moment after it is drawn; for `seconds` or until the game
- * is over.
+ * Bingo Night, the 1–25 · Take turns preset, from the call screen on: on this
+ * phone's turn a number of the line nearest done is called, each number called
+ * is struck a moment after (the letters above the card cross off with the
+ * lines), BINGO is tapped when the target is reached, then the winners board
+ * is opened and held; for `seconds` or until the game is over. The card is
+ * written beforehand (`bingoArrange`), off camera. `stopAt`: return once that
+ * many numbers are called and struck (the calls before it are off camera).
  */
-async function bingoDaubs(page, seconds) {
+async function bingoTurns(page, seconds, stopAt = 0) {
 	const G = await gameScope(page, 20_000);
 	const end = Date.now() + seconds * 1000;
+	let claimed = false;
 	while (Date.now() < end) {
 		const d = await G.evaluate(() => window.__game.handle.debug()).catch(() => null);
 		if (!d || d.phase === "over") break;
-		const called = new Set(d.called);
-		const i = d.phase === "play" && d.card ? d.card.findIndex((n, k) => k !== 12 && called.has(n) && d.daubs[k] !== "1") : -1;
-		if (i < 0) {
+		if (d.phase !== "call" || !d.card) {
 			await sleep(200);
 			continue;
 		}
-		const box = await G.locator(`.bn-cell[data-i="${i}"]`).boundingBox().catch(() => null);
-		if (!box) break;
-		await sleep(500);
-		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-		await sleep(250);
+		const tapAt = async (sel) => {
+			const box = await G.locator(sel).first().boundingBox().catch(() => null);
+			if (!box) return false;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+			return true;
+		};
+		const struck = d.turns.strikes;
+		const i = d.card.findIndex((n, k) => struck[k] !== "1" && d.called.includes(n));
+		if (i < 0 && stopAt && d.called.length >= stopAt) return;
+		if (i >= 0) {
+			await sleep(stopAt ? 150 : 600);
+			await tapAt(`.tn-cell[data-i="${i}"]`);
+			await sleep(250);
+			continue;
+		}
+		if (claimed) {
+			await sleep(200);
+			continue;
+		}
+		const lines = await G.evaluate(() => {
+			const x = window.__game.handle.debug();
+			return window.bingoNightTurns.struckLines(x.card, (k) => x.turns.strikes[k] === "1");
+		});
+		if (lines >= d.choices.turns.target && !d.turns.buttonOff) {
+			await sleep(500);
+			claimed = await tapAt(".tn-bingo");
+			await sleep(1500);
+			await tapAt(".tn-wins");
+			await sleep(Math.max(0, Math.min(3000, end - Date.now())));
+			break;
+		}
+		const pick = await G.evaluate(() => {
+			const x = window.__game.handle.debug();
+			const cs = [...document.querySelectorAll(".tn-cell")];
+			const have = new Set(x.called);
+			const need = (l) => l.filter((j) => !have.has(x.card[j])).length;
+			const line = window.bingoNightRules.LINES.filter((l) => need(l)).sort((a, b) => need(a) - need(b))[0];
+			const j = line?.find((k) => !have.has(x.card[k]));
+			const c = cs.find((e) => e.classList.contains("can") && Number(e.dataset.i) === j) ?? cs.find((e) => e.classList.contains("can"));
+			return c ? Number(c.dataset.i) : -1;
+		});
+		if (pick >= 0) {
+			await sleep(700);
+			await tapAt(`.tn-cell[data-i="${pick}"]`);
+			await sleep(300);
+			continue;
+		}
+		await sleep(200);
 	}
+}
+
+/** Bingo Night, the 1–25 preset: the card written by a tap or two, FILL REST and READY, then the calls begin. */
+async function bingoArrange(page) {
+	const G = await gameScope(page, 20_000);
+	await G.locator(".tn-cell.empty").first().click({ timeout: 10_000 });
+	await G.waitForFunction(() => window.__game.handle.debug().card.some(Boolean), null, { timeout: 10_000 });
+	await G.locator(".tn-tools button", { hasText: "FILL REST" }).click({ timeout: 10_000 });
+	await G.waitForFunction(() => window.__game.handle.debug().card.every(Boolean), null, { timeout: 10_000 });
+	await G.locator(".tn-bingo").click({ timeout: 10_000 });
+	await G.waitForFunction(() => window.__game.handle.debug().phase === "call", null, { timeout: 60_000 });
 }
 
 /**
@@ -1155,23 +1212,23 @@ const GAMES = {
 
 	"bingo-night": {
 		file: "?game=lokeshmohanty%2Fbingo-night&fresh=1",
-		// One phone and two bots, fast calls to a full house, upright like a phone.
+		// One phone and two bots, the 1–25 preset (the default) to three lines (B I N), upright like a phone.
 		peers: 1,
-		seconds: 16,
+		seconds: 30,
 		width: 460,
 		height: 760,
 		async beforeStart([page]) {
 			await soloTable(page, 3);
 			const G = await gameScope(page, 20_000);
-			await G.locator('.bn-setup button[data-speed="fast"]').first().click({ timeout: 10_000 });
-			await G.locator('.bn-setup button[data-pattern="full"]').first().click({ timeout: 10_000 });
+			await G.locator('.bn-setup button[data-target="3"]').first().click({ timeout: 10_000 });
 			await G.locator(".bn-deal").first().click({ timeout: 10_000 });
-			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "play", null, { timeout: 20_000 });
-			// The first calls off camera: the clip opens on a card already daubed.
-			await bingoDaubs(page, 14);
+			await G.waitForFunction(() => window.__game.handle.debug()?.phase === "arrange", null, { timeout: 20_000 });
+			// The card is written, and the first calls made and struck, off camera: the clip opens mid-game.
+			await bingoArrange(page);
+			await bingoTurns(page, 40, 7);
 		},
 		async play([page], seconds) {
-			await bingoDaubs(page, seconds);
+			await bingoTurns(page, seconds);
 			await sleep(1200);
 		},
 	},
