@@ -1255,6 +1255,19 @@ back/forward cache (`persisted`) stays away, and Android Chrome fires only
 Safari, which may fire a non-persisted `pagehide` on an app switch (the hold
 would then not apply there), and that the mark gets out before a real tab close.
 
+**TAKE OVER after 30 s (Lokesh, 2027-01-02).** The 2-minute hold stays, but once
+a held crown holder has been unreachable for 30 s (`TAKE_OVER_AFTER_MS`, from
+the link's loss), every guest sees a TAKE OVER button — on the party screen
+(a line above the roster, lib/party.js) and on the "Paused — X left the app"
+card over a running game (lib/games.js `hostPause`) — a 44px target. Tapping it
+(`room.takeOver()`) ends the hold on that phone and runs the ordinary
+succession exactly as the hold's expiry does: non-room-server parties get the
+usual `__gone`; a room-server holder's `__v` carries `o: 1`, so the others
+conclude in their turn without waiting out their own holds. A crown taken this
+way is handed back under the same rules (away holder, no deliberate leave, no
+game running). Tests: test-plumbing "T", and test-party's leave-the-app section
+(button drawn, 44px at 390 wide, tap calls `takeOver`).
+
 If the host was the one who went, the longest-present remaining member (ties
 broken by id, so everyone nominates the same person; bots and reconnecting
 seats skipped) **takes the crown automatically** — no offer, no button.

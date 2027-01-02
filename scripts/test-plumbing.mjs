@@ -2716,6 +2716,38 @@ console.log("\nthe host's phone switches apps (2027-01-02): hold the crown, give
 		for (const r of [h, a, b]) r.leave();
 	}
 
+	// T: TAKE OVER after 30 s (takeOverAfterMs shortened): ends the hold at once.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [], takeOverAfterMs: 6000 });
+		check("T: not offered while the host is reachable", !a.takeOverOffered() && !a.takeOver());
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 1000);
+		check("T: held but not offered before the time", !a.isHost() && !a.takeOverOffered(), `offered=${a.takeOverOffered()}`);
+		await sleep(3000);
+		check("T: offered once the holder has been unreachable long enough", a.takeOverOffered());
+		check("T: taking over returns true and succeeds at once", a.takeOver() === true);
+		await sleep(1200);
+		check("T: Ana is host, term moved on", a.isHost() && a.party.term >= 1, `term ${a.party.term}`);
+		h.setMeta({ away: false });
+		await relink(h, a);
+		await sleep(3500);
+		check("T: a crown taken over is given back under the usual rules, one term", h.isHost() && !a.isHost() && h.party.term === a.party.term, `${h.party.term}/${a.party.term}`);
+		for (const r of [h, a]) r.leave();
+	}
+	{
+		// Three: Bo (not the heir) taps; everyone converges on one crown.
+		const [h, a, b] = await party(["Host", "Ana", "Bo"], fullMesh(3), { heirWaitMs: 300, lostRetryMs: [], takeOverAfterMs: 3000 });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a, b], DEPARTURE + 1500);
+		check("T (3): the host's crown is held by both, and Bo is offered TAKE OVER", !a.isHost() && !b.isHost() && b.takeOverOffered());
+		b.takeOver();
+		await sleep(2500);
+		check("T (3): one crown among the two, both agree", [a, b].filter((r) => r.isHost()).length === 1 && a.hostId() === b.hostId() && a.hostId() !== h.selfId, `${a.hostId()} ${b.hostId()}`);
+		for (const r of [h, a, b]) r.leave();
+	}
+
 	// G2: a deliberate MAKE HOST is never taken back.
 	{
 		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [] });

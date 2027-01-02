@@ -110,7 +110,7 @@ The browser suites serve the built site (`dist/`, scripts/serve.mjs) over
 - `memory/leaving-and-presence.md` — Lokesh's rules for leaving a party (every
   exit asks in an in-page dialog, never `confirm()`; everyone is told by toast;
   a stalled turn waits 30 s, then the host decides; a host that switches apps
-  keeps the crown for 2 min, and a crown that moved is handed back),
+  keeps the crown for 2 min (TAKE OVER after 30 s), and a crown that moved is handed back),
   and the back-button guard's browser traps (gesture-gated history entries,
   popstate on fragment links, Playwright skipping `beforeunload`).
 - `memory/handover.md` — how a running game survives its host leaving: the

@@ -78,3 +78,10 @@ a member is not held; a closed tab is AWAY first, so lobby.js takes `away` back 
 non-persisted `pagehide` (VERIFY on iOS Safari) to keep it from holding the crown. The hand-back waits while a game is set and is cancelled by the old
 holder's leave or removal; lobby.js's `unloading` flag clears when the page is
 visible again. Tests: test-plumbing "the host's phone switches apps".
+
+**TAKE OVER after 30 s (Lokesh, 2027-01-02):** the 2-minute hold stays, but 30 s
+after a held host's link was lost a guest sees TAKE OVER (party screen and the
+host-pause card) and can end the hold on their own phone (`takeOver()`, ordinary
+succession, `__v` with `o` for room-server parties). **Why:** a host that is
+really gone should not cost everyone two minutes, but nobody's phone should move
+the crown on a blip. The crown taken is still handed back if the holder was away.

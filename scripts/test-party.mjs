@@ -788,6 +788,30 @@ try {
 	// The roster under a game is not redrawn; PARTY pulls it up, current.
 	await p2.locator(".party-pill").click();
 	check("…and AWAY by the host's name on the roster", await p2.locator(".party-tag.is-away").first().waitFor({ timeout: 5000 }).then(() => true, () => false));
+	// TAKE OVER (net.js takeOver, 2027-01-02): offered 30 s into a held crown. The
+	// room's answer is forced here (the timing is test-plumbing's); what is
+	// checked is that both places draw the button, at a 44px target inside
+	// the phone's width, and that tapping it calls takeOver.
+	await p2.evaluate(() => {
+		const r = window.__party.room;
+		window.__took = 0;
+		r.takeOverOffered = () => true;
+		r.takeOver = () => ++window.__took;
+	});
+	for (const [where, sel] of [["the party screen", "[data-takeover]"], ["over the pause card", ".host-pause .host-takeover"]]) {
+		const btn = p2.locator(sel).first();
+		const seen = await btn.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+		const box = seen ? await btn.boundingBox() : null;
+		const width = await p2.evaluate(() => window.innerWidth);
+		check(`TAKE OVER is offered ${where}, a 44px target within the ${width}px screen`, !!box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+		// The card sits under the party screen here, so it is tapped by its handler.
+		if (seen) await btn.evaluate((e) => e.click());
+	}
+	check("…and tapping it calls takeOver", (await p2.evaluate(() => window.__took)) === 2);
+	await p2.evaluate(() => {
+		delete window.__party.room.takeOverOffered;
+		delete window.__party.room.takeOver;
+	});
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
 	// The swarm is the host's simulation: frozen while it is away, moving
 	// again after the count. (Its ships' positions are guests' own input, so
