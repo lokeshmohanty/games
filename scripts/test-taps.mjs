@@ -59,9 +59,7 @@ const EXEMPT = {
 	"stack-up": [],
 	pairs: [],
 	"tile-trail": [],
-	"bingo-night": [
-		{ sel: ".tn-mgrid span", text: 11, why: "the end shows every player's card as a 5 x 5 of small numbers (11.5px) to read the lines on; read-only, nothing on it is tapped (the player's own card is the full size above)" },
-	],
+	"bingo-night": [],
 	"pixel-logic": [
 		{
 			sel: ".pl-cell",
