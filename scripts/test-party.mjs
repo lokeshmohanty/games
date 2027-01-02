@@ -850,6 +850,14 @@ try {
 	check("…and play resumes", resumed);
 	const after = await settled(swarm, (now) => now !== during, 8000);
 	check("…with the simulation running again", after !== during, after.slice(0, 80));
+	// PARTY is there, or says why not: a hidden pill is the party screen still up
+	// (peeking) or the game gone from this phone (ended, lost, crowned away).
+	const pillUp = await p2.locator(".party-pill:not([hidden])").waitFor({ timeout: 8000 }).then(() => true, () => false);
+	check(
+		"…and PARTY is still there for the guest once the host is back",
+		pillUp,
+		JSON.stringify(await p2.evaluate(() => ({ game: window.__party.game, live: window.__party.live, host: window.__party.room.hostId(), me: window.__party.room.selfId, peeking: document.querySelector("#party")?.classList.contains("party-peek") }))),
+	);
 	await p2.locator(".party-pill").click();
 	check("…and AWAY gone", await p2.locator(".party-tag.is-away").first().waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false));
 	// Nobody steers, so the run may have ended by now: the party screen sits over
@@ -925,6 +933,9 @@ try {
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
 	await host.evaluate(() => window.__party.room.setGame(null));
 	await p2.waitForFunction(() => window.__party.game === null, null, { timeout: TIMEOUT });
+	// Every away mark the sections above left in flight has landed: a roster
+	// change arriving mid-keystroke is not what is being asked about.
+	await p2.waitForFunction(() => window.__party.room.getMembers().every((m) => !m.away), null, { timeout: TIMEOUT });
 	const nameBox = p2.locator("input.lobby-input").first();
 	const before2 = await nameBox.inputValue();
 	await nameBox.click();
