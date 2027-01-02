@@ -1262,7 +1262,7 @@ the link's loss), every guest sees a TAKE OVER button — on the party screen
 card over a running game (lib/games.js `hostPause`) — a 44px target. Tapping it
 (`room.takeOver()`) ends the hold on that phone and runs the ordinary
 succession exactly as the hold's expiry does: non-room-server parties get the
-usual `__gone`; a room-server holder's `__v` carries `o: 1`, so the others
+usual `__gone`; a room-server holder's `__v` carries `ov: 1` (not `o`, which names a bot's signer), so the others
 conclude in their turn without waiting out their own holds. A crown taken this
 way is handed back under the same rules (away holder, no deliberate leave, no
 game running). Tests: test-plumbing "T", and test-party's leave-the-app section

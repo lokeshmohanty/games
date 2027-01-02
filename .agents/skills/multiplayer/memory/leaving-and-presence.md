@@ -82,6 +82,6 @@ visible again. Tests: test-plumbing "the host's phone switches apps".
 **TAKE OVER after 30 s (Lokesh, 2027-01-02):** the 2-minute hold stays, but 30 s
 after a held host's link was lost a guest sees TAKE OVER (party screen and the
 host-pause card) and can end the hold on their own phone (`takeOver()`, ordinary
-succession, `__v` with `o` for room-server parties). **Why:** a host that is
+succession, `__v` with `ov` for room-server parties). **Why:** a host that is
 really gone should not cost everyone two minutes, but nobody's phone should move
 the crown on a blip. The crown taken is still handed back if the holder was away.

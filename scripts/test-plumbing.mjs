@@ -2748,6 +2748,59 @@ console.log("\nthe host's phone switches apps (2027-01-02): hold the crown, give
 		for (const r of [h, a, b]) r.leave();
 	}
 
+	// R: TAKE OVER with a room-server holder (`rs`): its loss goes out as `__v`
+	// with `ov: 1`, and the others conclude in their turn.
+	{
+		const mk = async (names, opts = {}) => {
+			const rooms = await party(names, fullMesh(names.length), { heirWaitMs: 300, lostRetryMs: [], takeOverAfterMs: 2000, ...opts });
+			for (const r of rooms) r.party.members.find((m) => m.id === rooms[0].selfId).rs = true;
+			return rooms;
+		};
+		const one = (rs) => rs.filter((r) => r.isHost()).length === 1 && new Set(rs.map((r) => r.hostId())).size === 1 && new Set(rs.map((r) => r.party.term)).size === 1;
+		{
+			const [h, a, b] = await mk(["Host", "Ana", "Bo"]);
+			h.setMeta({ away: true });
+			await sleep(100);
+			await blip(h, [a, b], DEPARTURE + 2500);
+			b.takeOver();
+			await sleep(3000);
+			check("R1 (rs): one guest taps: one crown at one term, not the holder", one([a, b]) && a.hostId() !== h.selfId, `${a.hostId()} ${b.hostId()} ${a.party.term}/${b.party.term}`);
+			for (const r of [h, a, b]) r.leave();
+		}
+		{
+			const [h, a, b] = await mk(["Host", "Ana", "Bo"]);
+			h.setMeta({ away: true });
+			await sleep(100);
+			await blip(h, [a, b], DEPARTURE + 2500);
+			a.takeOver();
+			b.takeOver();
+			await sleep(3000);
+			check("R2 (rs): two guests tap at once: they converge", one([a, b]) && a.hostId() !== h.selfId, `${a.hostId()} ${b.hostId()} ${a.party.term}/${b.party.term}`);
+			for (const r of [h, a, b]) r.leave();
+		}
+		{
+			const [h, a, b] = await mk(["Host", "Ana", "Bo"]);
+			b._send({ __v: h.selfId, f: b.selfId, t: null, ov: 1 }, null); // signed by Bo, as a real one is
+			await sleep(100);
+			await sleep(3000);
+			check("R4 (rs): a forged __v ov:1 to a guest linked to the holder moves nothing", h.isHost() && a.hostId() === h.selfId && a.holdOverridden.size === 0, `${a.hostId() === h.selfId} ov=${a.holdOverridden.size}`);
+			for (const r of [h, a, b]) r.leave();
+		}
+		{
+			// An override for a holder only a third party reaches is cleared by
+			// the vouch (Bo answers the suspicion it starts), so a later away
+			// hold for it is not skipped.
+			const [h, a, b] = await mk(["Host", "Ana", "Bo"]);
+			a._linkClosed(a.links.get(h.selfId));
+			h._linkClosed(h.links.get(a.selfId));
+			b._send({ __v: h.selfId, f: b.selfId, t: null, ov: 1 }, null); // signed by Bo, as a real one is
+			await sleep(100);
+			await sleep(DEPARTURE + 1500);
+			check("R5 (rs): …and a vouch (Bo still reaches the holder) clears it", !a.holdOverridden.has(h.selfId) && h.isHost() && a.hostId() === h.selfId, `ov=${a.holdOverridden.size} host=${a.hostId() === h.selfId}`);
+			for (const r of [h, a, b]) r.leave();
+		}
+	}
+
 	// G2: a deliberate MAKE HOST is never taken back.
 	{
 		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [] });
