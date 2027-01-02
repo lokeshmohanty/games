@@ -1088,55 +1088,29 @@ await community("tile-trail", "inputs: Tile Trail, taps, a drag onto the twin an
 	check("…S shuffles too", (await settled(() => debug(F), (v) => v.board.used > used, 3000)).board.used > used, { used });
 });
 
-// Bingo Night, alone, fast calls: a called number tapped (daubed) and one
-// not called yet (refused), the arrows with Enter and Space, ALL CALLS and C
-// (the board of balls, closed by CLOSE and Escape), and BINGO by B (a false
-// call: a foul and a wait) and by the button once a line is made.
-await community("bingo-night", "inputs: Bingo Night, daubs by tap and by keys, the board, BINGO by B and by the button", async (page) => {
-	const F = await solo(page, C("bingo-night"), 1);
+// Bingo Night, the default 1–25 · Take turns, two bots, the target one line:
+// a number written by tap and by the arrows with Enter, U undoing it, FILL REST
+// and READY by tap; on our turn a number called by the arrows and Enter; a
+// called number struck by tap and by Space, one not called refused; the winners
+// board by W, Escape and its bar; BINGO by B (a false call: a foul and a wait)
+// and by the button once a line is struck.
+await community("bingo-night", "inputs: Bingo Night (1–25), writing and calling by tap and by keys, strikes, the winners board, BINGO by B and by the button", async (page) => {
+	const F = await solo(page, C("bingo-night"), 3);
 	const f = await finger(page);
+	const tap = async (sel) => {
+		const p = await stillSpot(F, sel);
+		await f.tap(p.x, p.y);
+	};
+	const cell = (i) => `.tn-cell[data-i="${i}"]`;
 	await until(F, () => window.__game.handle.debug().phase === "setup");
-	const fast = await spot(F, '.bn-setup button[data-speed="fast"]');
-	await f.tap(fast.x, fast.y);
-	await until(F, () => window.__game.handle.debug().speed === "fast");
-	const deal = await spot(F, ".bn-deal");
-	await f.tap(deal.x, deal.y);
+	await tap('.bn-setup button[data-target="1"]');
+	await until(F, () => window.__game.handle.debug().choices.turns.target === 1);
+	await tap(".bn-deal");
 	await until(F, () => {
 		const d = window.__game.handle.debug();
-		return d.phase === "play" && !!d.card && d.cardShown;
+		return d.phase === "arrange" && !!d.card;
 	});
-	/** The card's cells now: called and not daubed yet (`todo`), and not called (`not`). The free centre is neither. */
-	const cells = async () => {
-		const d = await debug(F);
-		const called = new Set(d.called);
-		const all = d.card.map((_, i) => i).filter((i) => i !== 12);
-		return { d, todo: all.filter((i) => called.has(d.card[i]) && d.daubs[i] !== "1"), not: all.filter((i) => !called.has(d.card[i])) };
-	};
-	/** A called number on the card not daubed yet: fast calls bring one every 3 s or so. */
-	const next = async () => {
-		for (const end = Date.now() + 120_000; ; await sleep(250)) {
-			const c = await cells();
-			if (c.todo.length || Date.now() > end) return c;
-		}
-	};
-	const daubed = (i) => settled(() => debug(F), (v) => v.daubs[i] === "1", 3000).then((v) => v.daubs[i] === "1");
-	let c = await next();
-	let i = c.todo[0];
-	let p = await stillSpot(F, `.bn-cell[data-i="${i}"]`);
-	await f.tap(p.x, p.y);
-	check("a tap on a called number daubs it", await daubed(i), { i, n: c.d.card[i] });
-	c = await cells();
-	const j = c.not[0];
-	p = await stillSpot(F, `.bn-cell[data-i="${j}"]`);
-	await f.tap(p.x, p.y);
-	await sleep(400);
-	check("…a tap on a number not called yet daubs nothing", (await debug(F)).daubs[j] !== "1", { j, n: c.d.card[j] });
-
-	// The keys: an arrow with nothing focused puts focus on the card; the arrows move it; Enter and Space daub.
-	const focused = () => F.evaluate(() => Number(document.activeElement?.closest?.(".bn-cell")?.dataset.i ?? -1));
-	await F.evaluate(() => document.activeElement?.blur?.());
-	await page.keyboard.press("ArrowRight");
-	check("an arrow key with nothing focused puts focus on the card", (await settled(focused, (v) => v >= 0, 2000)) >= 0);
+	const focused = () => F.evaluate(() => Number(document.activeElement?.closest?.(".tn-cell")?.dataset.i ?? -1));
 	const walk = async (to) => {
 		const at = await focused();
 		const [r0, c0, r1, c1] = [Math.floor(at / 5), at % 5, Math.floor(to / 5), to % 5];
@@ -1144,57 +1118,123 @@ await community("bingo-night", "inputs: Bingo Night, daubs by tap and by keys, t
 		for (let k = 0; k < Math.abs(c1 - c0); k++) await page.keyboard.press(c1 > c0 ? "ArrowRight" : "ArrowLeft");
 		return (await settled(focused, (v) => v === to, 2000)) === to;
 	};
-	for (const key of ["Enter", " "]) {
-		c = await next();
-		i = c.todo[0];
-		check(`…the arrows move it to a called number (${i})`, await walk(i), { i, at: await focused() });
-		await page.keyboard.press(key);
-		check(`…${key === " " ? "Space" : "Enter"} daubs it`, await daubed(i), { i });
-	}
+	const filled = async () => (await debug(F)).card.filter(Boolean).length;
 
-	// The board of the balls called: ALL CALLS and CLOSE, C and Escape.
-	const board = (want) => settled(() => debug(F), (v) => v.boardOpen === want, 2000).then((v) => v.boardOpen === want);
-	const all = await spot(F, ".bn-all");
-	await f.tap(all.x, all.y);
-	check("ALL CALLS tapped: the board of the balls called opens", await board(true));
-	const close = await spot(F, ".bn-board-close");
-	await f.tap(close.x, close.y);
-	check("…CLOSE tapped: it closes", await board(false));
-	await page.keyboard.press("c");
-	check("C opens it", await board(true));
-	await page.keyboard.press("Escape");
-	check("…Escape closes it", await board(false));
+	// Arranging: a tap writes 1; the arrows and Enter write 2, U takes it back.
+	await tap(cell(0));
+	check("a tap on an empty cell writes 1", (await settled(() => debug(F), (v) => v.card[0] === 1, 3000)).card[0] === 1);
+	await F.evaluate(() => document.activeElement?.blur?.());
+	await page.keyboard.press("ArrowRight");
+	check("an arrow key with nothing focused puts focus on the card", (await settled(focused, (v) => v >= 0, 2000)) >= 0);
+	check("…the arrows move it to an empty cell (12)", await walk(12), { at: await focused() });
+	await page.keyboard.press("Enter");
+	check("…Enter writes 2 there", (await settled(() => debug(F), (v) => v.card[12] === 2, 3000)).card[12] === 2);
+	await page.keyboard.press("u");
+	check("U takes the last number back", (await settled(() => debug(F), (v) => v.card[12] === 0, 3000)).card[12] === 0 && (await filled()) === 1, { filled: await filled() });
+	await tap(".tn-tools button:nth-child(3)");
+	check("FILL REST tapped: the card is full", (await settled(() => debug(F), (v) => v.card.every(Boolean), 3000)).card.every(Boolean));
+	await tap(".tn-bingo");
+	await until(F, () => window.__game.handle.debug().phase === "call");
 
-	// BINGO by B without the pattern: a false call (a foul) and a wait.
-	const R = (fn, arg) => F.evaluate(fn, arg);
-	const made = () => R(() => {
+	// Calling: on our turn the arrows reach a number of ours and Enter calls it.
+	const myTurn = () => F.evaluate(() => !!document.querySelector(".tn-who .turn.mine"));
+	const untilMine = async () => {
+		for (const end = Date.now() + 120_000; Date.now() < end; await sleep(200)) if ((await myTurn()) && (await F.evaluate(() => !!document.querySelector(".tn-cell.can")))) return true;
+		return false;
+	};
+	check("our turn comes: numbers of ours to call are marked", await untilMine());
+	const can = await F.evaluate(() => Number(document.querySelector(".tn-cell.can").dataset.i));
+	const calledBefore = (await debug(F)).called.length;
+	await F.evaluate(() => document.activeElement?.blur?.());
+	await page.keyboard.press("ArrowRight");
+	check(`…the arrows move to a number to call (${can})`, await walk(can), { at: await focused() });
+	await page.keyboard.press("Enter");
+	const called = await settled(() => debug(F), (v) => v.called.length > calledBefore, 4000);
+	check("…Enter calls it", called.called.length > calledBefore && called.called.includes(called.card[can]), { called: called.called, n: called.card[can] });
+	check("…our own call is struck for us", called.turns.strikes[can] === "1", { strikes: called.turns.strikes });
+
+	// BINGO by B with no line struck: a false call (a foul) and a wait, early, so the wait is over by the time a line is made.
+	const lineMade = () => F.evaluate(() => {
 		const d = window.__game.handle.debug();
-		return !!window.bingoNightRules.patternCells(d.pattern, (k) => d.daubs[k] === "1");
+		return window.bingoNightTurns.struckLines(d.card, (k) => d.turns.strikes[k] === "1") >= d.choices.turns.target;
 	});
-	if (!(await made())) {
+	if (!(await lineMade())) {
 		const you = (await debug(F)).you;
 		const fouls = (await debug(F)).fouls[you] ?? 0;
 		await page.keyboard.press("b");
 		const v = await settled(() => debug(F), (v) => (v.fouls[you] ?? 0) > fouls, 5000);
-		check("B calls BINGO: without the pattern a false call (a foul, and a wait)", (v.fouls[you] ?? 0) > fouls && v.lockedHere, { fouls: v.fouls, locked: v.lockedHere, button: v.button });
-	} else check("B: the pattern was made before a false call could be tried", false);
-	// Daubed on (cells pressed in the frame) until a line is made; then the button.
+		check("B calls BINGO: without the line a false call (a foul, and a wait)", (v.fouls[you] ?? 0) > fouls && v.turns.lockedHere, { fouls: v.fouls, locked: v.turns.lockedHere, button: v.turns.button });
+	} else check("B: the line was made before a false call could be tried", false);
+	// Striking: the bot's call, struck by tap; the next by Space. A number not called is refused.
+	const cells = async () => {
+		const d = await debug(F);
+		const c = new Set(d.called);
+		const all = d.card.map((_, i) => i);
+		return { d, todo: all.filter((i) => c.has(d.card[i]) && d.turns.strikes[i] !== "1"), not: all.filter((i) => !c.has(d.card[i])) };
+	};
+	const next = async () => {
+		for (const end = Date.now() + 120_000; ; await sleep(250)) {
+			const c = await cells();
+			if (c.todo.length || Date.now() > end) return c;
+		}
+	};
+	const struck = (i) => settled(() => debug(F), (v) => v.turns.strikes[i] === "1", 3000).then((v) => v.turns.strikes[i] === "1");
+	let c = await next();
+	let i = c.todo[0];
+	await tap(cell(i));
+	check("a tap on a called number strikes it", await struck(i), { i, n: c.d.card[i] });
+	c = await cells();
+	if (!(await myTurn())) {
+		const j = c.not[0];
+		const n = c.d.called.length;
+		await tap(cell(j));
+		await sleep(400);
+		const after = await debug(F);
+		check("…a tap on a number not called (not our turn) strikes and calls nothing", after.turns.strikes[j] !== "1" && after.called.length === n, { j, strikes: after.turns.strikes });
+	} else console.log("  info a tap on a number not called: skipped, it was our turn again");
+	c = await next();
+	i = c.todo[0];
+	check(`…the arrows move to the next called number (${i})`, await walk(i), { i, at: await focused() });
+	await page.keyboard.press(" ");
+	check("…Space strikes it", await struck(i), { i });
+
+	// The winners board: W and Escape, the bar and its close.
+	const sheet = (want) => settled(() => debug(F), (v) => v.turns.sheetOpen === want, 2000).then((v) => v.turns.sheetOpen === want);
+	await page.keyboard.press("w");
+	check("W opens the winners board", await sheet(true));
+	await page.keyboard.press("Escape");
+	check("…Escape closes it", await sheet(false));
+	await tap(".tn-wins");
+	check("the WINNERS bar tapped: it opens", await sheet(true));
+	await tap(".tn-sheet button.neon-btn");
+	check("…its button closes it", await sheet(false));
+
+	// Played on (cells pressed in the frame) until a line is struck; then the button.
 	await F.evaluate(async () => {
 		const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 		for (const end = Date.now() + 240_000; Date.now() < end; await sleep(200)) {
 			const d = window.__game.handle.debug();
-			if (d.phase !== "play") return;
-			const called = new Set(d.called);
-			d.card.forEach((n, i) => i !== 12 && called.has(n) && d.daubs[i] !== "1" && document.querySelector(`.bn-cell[data-i="${i}"]`).click());
+			if (d.phase !== "call") return;
+			const cs = [...document.querySelectorAll(".tn-cell")];
+			const k = d.card.findIndex((n, j) => d.turns.strikes[j] !== "1" && d.called.includes(n));
+			if (k >= 0) cs[k].click();
+			else {
+				// Our calls go to the line nearest done, so the line comes in few calls.
+				const have = new Set(d.called);
+				const need = (l) => l.filter((j) => !have.has(d.card[j])).length;
+				const line = window.bingoNightRules.LINES.filter((l) => need(l)).sort((x, y) => need(x) - need(y))[0];
+				const pick = line?.find((j) => !have.has(d.card[j]));
+				const can = cs.find((x) => x.classList.contains("can") && Number(x.dataset.i) === pick) ?? cs.find((x) => x.classList.contains("can"));
+				can?.click();
+			}
 			const now = window.__game.handle.debug();
-			if (window.bingoNightRules.patternCells(now.pattern, (k) => now.daubs[k] === "1")) return;
+			if (window.bingoNightTurns.struckLines(now.card, (j) => now.turns.strikes[j] === "1") >= now.choices.turns.target) return;
 		}
 	});
-	await until(F, () => !window.__game.handle.debug().lockedHere, null, 15_000);
-	const bingo = await stillSpot(F, ".bn-bingo");
-	await f.tap(bingo.x, bingo.y);
+	await until(F, () => !window.__game.handle.debug().turns.buttonOff && !window.__game.handle.debug().turns.lockedHere, null, 15_000);
+	await tap(".tn-bingo");
 	const won = await settled(() => debug(F), (v) => v.claimed[v.you] != null || v.winners.includes(v.you), 8000);
-	check("BINGO! tapped with a line made: the call is good", won.claimed[won.you] != null || won.winners.includes(won.you), { button: won.button, phase: won.phase, called: won.called.length });
+	check("BINGO! tapped with the line struck: the call is good", won.claimed[won.you] != null || won.winners.includes(won.you), { button: won.turns?.button, phase: won.phase, called: won.called.length });
 });
 
 // Pixel Logic, alone on 10×10 (cells under 44px at 390px: two taps): two

@@ -122,7 +122,9 @@ Under the brand and the party banner:
   button sits in ★ Favourites' heading instead when nothing was played yet.
   With neither, a line on how to star (★, from inside a game), PLAY
   SOMETHING and ALL GAMES.
-- **All Games** — the search with its chips and sort, then **New Games**,
+- **All Games** — the search with its chips and sort, then **Daily
+  Puzzles** (every game tagged `daily`, most played first, compact like New
+  Games; Lokesh, 2027-01-02), **New Games**,
   **Popular Games** (with **PLAY SOMETHING** at its right: one tap into the
   single player of a popular game with bots, never people-only or Python,
   varied per visit) and **All Games**, every other game (Lokesh,
@@ -1015,13 +1017,30 @@ mountable module and the room is a mesh, **switching games is a DOM swap, not a
 page navigation** — nobody reconnects and nobody re-scans.
 
 - **Roster** — everyone's name, editable and remembered in `localStorage`.
-- **Teams** — each member is Team A, Team B, or WATCHING. Each game declares the
-  shape it wants (`teams` / `coop` / `free`) and the switcher refuses to start
-  one whose roster does not fit, saying why.
+- **Who is here, not a team** (Lokesh, 2027-01-02: "while joining a party, all
+  players join as watching; instead … just keep person/bot/online"). A roster
+  row says only what the member is: HOST, YOU, ONLINE (a person on their own
+  phone), PERSON (a seat a person on the host's phone plays), BOT, AWAY,
+  RECONNECTING — the same words the pre-game page uses. There is no TEAM A /
+  TEAM B / WATCHING button and nobody watches the lobby.
+- **Seating happens at the pick.** Every pick of a game (the party's list
+  included) seats by the game's rule (party.js `quickTeams`, below): everybody
+  plays; only members past the game's `seats.max` watch, and Connect 4's
+  one-against-one takes the host and the first other member. Someone who joins
+  while a game runs watches that game and is seated in the next.
+- **Who sits out** — when more are here than the game seats, the host's page
+  shows a PLAY | WATCH choice (44px) per member but the host (`sitList`); the
+  choice is `sitOrder`, on the record as `pregame.order`, so guests' pages and
+  an heir's follow it. Picking PLAY for one makes the last player watch.
+- **Teams and FFA are each game's own business** (its setup screen, e.g. Ludo);
+  the shell has no team chooser for a `free` game. Only a `teams`-shape game
+  (Connect 4) uses A and B from the shell, and `coop` / `free` games seat all
+  on one side. Each game still declares its shape, and the seats check
+  (`checkRoster`) is judged on the roster *as the pick would seat it*.
 - **Spectators** are excluded from `players()`, so a game seats and scores only
   the people actually playing.
-- **Host controls** — assign teams, add or remove a bot, remove a member, hand
-  over the crown, or delete the party.
+- **Host controls** — add or remove a bot, remove a member, hand over the crown,
+  or delete the party.
 - **PARTY, mid-game** — a pill top-right while a game runs pulls the party
   screen up over it (the game keeps running underneath): BACK TO GAME for
   everyone, END GAME (asked first) for the host. Picking another game from
@@ -1225,6 +1244,48 @@ left and how (on purpose, lost connection, removed by the host), who lost
 connection and came back, and who holds the crown now. A reconnecting mark or a
 crown move is announced only if it still holds a moment later (2.5 s / 1.2 s),
 so a blip that heals is not news.
+
+**A host that switched apps keeps the crown (Lokesh, 2027-01-02, "hold + give
+back").** A host whose phone goes to the background (WhatsApp to share the
+invite, a call, the lock screen) publishes `away`, and its links drop with it;
+with two people nobody can vouch for it, so the ordinary grace (~5.5 s) moved
+the crown off a host that was online a moment later. Now a lost link to a crown
+holder whose `away` mark the member holds does not vacate the crown: it waits
+up to `AWAY_CROWN_HOLD_MS` (2 minutes, lib/net.js `_confirmGone`), the roster
+says AWAY, a running game waits as for any away player, and a link reopening
+ends the hold with nothing changed. After the hold today's succession runs. If
+the crown did move by succession from a holder that was `away` (the hold ran
+out — a long call — or its mark never reached the members who would have held
+it) and that holder is back — a member, linked,
+not away, not reconnecting, for two looks a second apart — the elected holder
+hands it back with the ordinary hand-over (`_watchGiveBack` → `transferHost`,
+which bumps the term, so everyone converges). Not when the old holder said
+goodbye, not after a MAKE HOST (only a crown won by election is watched), not
+after ten minutes, not under a running game (`party.game`: it waits, still
+watching, until the game ends), not once the old holder left or was removed,
+and not for a host that merely dropped without being `away`
+(a partition that heals still ends with the old host following the elected
+one); the hand-back clears the watch, so it cannot loop. A
+page really going (a closed tab, a reload) is hidden first and so says `away`;
+lib/lobby.js takes the mark back on a non-persisted `pagehide`, best effort, so
+the party falls back to the ordinary grace and succession. A page going into the
+back/forward cache (`persisted`) stays away, and Android Chrome fires only
+`visibilitychange` on an app switch, so that keeps the hold. **VERIFY** on iOS
+Safari, which may fire a non-persisted `pagehide` on an app switch (the hold
+would then not apply there), and that the mark gets out before a real tab close.
+
+**TAKE OVER after 30 s (Lokesh, 2027-01-02).** The 2-minute hold stays, but once
+a held crown holder has been unreachable for 30 s (`TAKE_OVER_AFTER_MS`, from
+the link's loss), every guest sees a TAKE OVER button — on the party screen
+(a line above the roster, lib/party.js) and on the "Paused — X left the app"
+card over a running game (lib/games.js `hostPause`) — a 44px target. Tapping it
+(`room.takeOver()`) ends the hold on that phone and runs the ordinary
+succession exactly as the hold's expiry does: non-room-server parties get the
+usual `__gone`; a room-server holder's `__v` carries `ov: 1` (not `o`, which names a bot's signer), so the others
+conclude in their turn without waiting out their own holds. A crown taken this
+way is handed back under the same rules (away holder, no deliberate leave, no
+game running). Tests: test-plumbing "T", and test-party's leave-the-app section
+(button drawn, 44px at 390 wide, tap calls `takeOver`).
 
 If the host was the one who went, the longest-present remaining member (ties
 broken by id, so everyone nominates the same person; bots and reconnecting
@@ -1488,7 +1549,9 @@ A; a one-against-one game puts the first other member on B and the rest watch;
 a bigger team game deals the others out alternately, B first; any other game
 seats everyone on one side — except one person and bots in a `free` game,
 dealt out like a team game (2026-11-17), so Bubble Rush's TEAMS can be played
-alone; past the game's seats, the rest watch. After the
+alone; past the game's seats, the rest watch (the host may choose who: "Who
+sits out" above). Since 2027-01-02 this rule seats every pick, a list pick
+too. After the
 first game it is an ordinary party. A party opened this way does not ask a
 lone host before leaving.
 
@@ -1674,16 +1737,16 @@ sees it:
 - **The host** has the table or the lobby as before: the seats and bots,
   the description, the rules, START GAME. A list pick opens the lobby
   (ADD BOT / REMOVE BOT, INVITE A FRIEND, START GAME, "Choose another
-  game") and keeps the roster's teams and PERSON seats at START (the
-  table's own rule seats a card's pick; party.js `listPick`). Over a
+  game") and keeps the roster's PERSON seats at START (party.js `listPick`);
+  its teams are seated by the game's rule like a card's. Over a
   running game, a pick still asks first (it ends that game).
 - **How it reaches the others.** The host's record carries `pregame`
-  (`{ game, mode: "table" | "lobby", keep }`, party.js `publishPregame`);
+  (`{ game, mode: "table" | "lobby", keep, order, options }`, party.js `publishPregame`);
   everything else on the page — seats, bots and their BOT / PERSON /
   ONLINE marks, teams, colours — is on the record already. Every other
   member draws the page from it (`watchBlock`): the game's name and
   description, a dashed line "<host> is setting up the game.", the
-  number of players, each seat (YOU, HOST, FRIEND, BOT, ONLINE, WATCHING)
+  number of players, each seat (YOU, HOST, BOT, PERSON, ONLINE, WATCHING)
   in its colour, START GAME disabled (described by that line), why it
   cannot start yet when it cannot, and the rules. Live: every record change
   redraws it. What stays theirs: **their colour** (the picker under YOU)
@@ -1732,7 +1795,7 @@ sees it:
 | `getGame()` | the mounted game's id, or null |
 | `makeAction(name)` | `{ send(data, { target }?), onMessage }` — broadcast or targeted |
 | `setName(name)` | change your display name |
-| `setTeam(id, team)` | host only: `"A"`, `"B"` or `"spectator"` |
+| `setTeam(id, team)` | host only: `"A"`, `"B"` or `"spectator"` (the shell calls it at START, by the game's seating rule; no screen offers it) |
 | `setGame(id)` | host only: everyone mounts it; `null` returns to the party |
 | `transferHost(id)` | host only: hand over the crown (never to a bot) |
 | `heir()` | who would take the crown if we left now; skips us, bots and reconnecting seats; `null` if nobody |

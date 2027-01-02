@@ -2136,7 +2136,7 @@ try {
 			table: !!document.querySelector(".quick-table"),
 			tags: [...document.querySelectorAll(".quick-seat .party-tag")].map((t) => t.textContent).join(),
 		}));
-		check("the friend who joins takes the ONLINE seat: still 3 players, on the table, tagged FRIEND", j.n === 3 && j.open === 0 && j.table && j.tags === "YOU,FRIEND", JSON.stringify(j));
+		check("the friend who joins takes the ONLINE seat: still 3 players, on the table, tagged ONLINE", j.n === 3 && j.open === 0 && j.table && j.tags === "YOU,ONLINE", JSON.stringify(j));
 		await h.locator(".quick-table button", { hasText: "START GAME" }).click();
 		const F = await gameScope(h, TIMEOUT);
 		await F.waitForFunction(() => window.__game.handle.debug().match != null, null, { timeout: TIMEOUT });

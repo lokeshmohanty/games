@@ -153,12 +153,20 @@ try {
 	await host.goto(PARTY);
 	await host.locator(".party-member").first().waitFor({ timeout: TIMEOUT });
 	check("host starts a party alone", (await names(host)).length === 1);
+	{
+		// A roster no pick can seat still says why: one person cannot play a
+		// one-against-one game, so its card is off, with the reason.
+		const c4 = host.locator(".party-game", { hasText: "CONNECT 4" });
+		await c4.waitFor({ timeout: TIMEOUT });
+		const why = (await c4.locator(".party-game-warn").textContent().catch(() => "")) ?? "";
+		check("alone, Connect 4's card is off and says it needs two players", !(await c4.isEnabled()) && /at least 2/.test(why), why);
+	}
 
 	// The host recruits the second player.
 	await invite(host, p2, "p2");
 
-	// Mobile is the target, and the roster rows carry three team buttons plus
-	// two host controls — the row that is most likely to push the page sideways.
+	// Mobile is the target, and the roster rows carry the host controls —
+	// the row that is most likely to push the page sideways.
 	const overflow = await host.evaluate(() => ({
 		scroll: document.documentElement.scrollWidth,
 		client: document.documentElement.clientWidth,
@@ -212,12 +220,25 @@ try {
 	// Colours depend on the game (Lokesh, 2026-12-01): no game yet, no picker.
 	check("before any game, the party screen offers no colour picker", (await host.locator(".color-pick").count()) === 0 && (await p2.locator(".color-pick").count()) === 0);
 
+	console.log("\nparty: the roster shows who is here, not a team; a pick seats everybody (Lokesh, 2027-01-02)");
+	{
+		// No TEAM A / TEAM B / WATCHING on any row, for anyone: a member is
+		// only what they are (HOST, YOU, ONLINE...). Nobody watches the lobby.
+		const roster = (pg) => pg.evaluate(() => ({
+			teamButtons: document.querySelectorAll(".party-team").length,
+			words: [...document.querySelectorAll(".party-member button")].map((b) => b.textContent).filter((t) => /TEAM|WATCH/.test(t)),
+			tags: [...document.querySelectorAll(".party-member")].map((r) => [...r.querySelectorAll(".party-tag")].map((t) => t.textContent).join("+")),
+		}));
+		for (const [pg, tag] of [[host, "host"], [p2, "p2"], [p3, "p3"]]) {
+			const r = await roster(pg);
+			check(`${tag}'s roster has no team buttons and no WATCHING`, r.teamButtons === 0 && !r.words.length && r.tags.every((t) => !/WATCHING/.test(t)), JSON.stringify(r));
+		}
+		const r = await roster(host);
+		check("…each joiner is tagged ONLINE (a person on their own phone), the host HOST+YOU", r.tags.filter((t) => t === "ONLINE").length === 2 && r.tags.some((t) => /HOST/.test(t) && /YOU/.test(t)), JSON.stringify(r.tags));
+	}
+
 	console.log("\nparty: teams and starting a game");
-	// Team A for the host, Team B for p2, p3 watches.
 	const rows = host.locator(".party-member");
-	await rows.nth(0).locator("button", { hasText: "TEAM A" }).click();
-	await rows.nth(1).locator("button", { hasText: "TEAM B" }).click();
-	await rows.nth(2).locator("button", { hasText: "WATCHING" }).click();
 
 	const c4 = host.locator(".party-game", { hasText: "CONNECT 4" });
 	await c4.waitFor({ timeout: TIMEOUT });
@@ -248,15 +269,24 @@ try {
 			const ok = await pg.waitForFunction((n) => document.querySelector(".pregame-watch .pregame-host")?.textContent === `${n} is setting up the game.`, hostName, { timeout: TIMEOUT }).then(() => true, () => false);
 			const v = await page(pg);
 			check(`${tag} sees the host's pre-game page for Connect 4, read-only: the line, the description, START disabled, no control but the rules`, ok && v.title === "CONNECT 4" && v.about && v.start === true && v.controls === 0 && v.rules && !v.game, JSON.stringify(v));
-			check(`…with the seats as they will play (the host, ${tag}, and p3 watching)`, v.seats.length === 3 && v.seats.includes("YOU") && v.seats.includes("HOST") && (tag === "p3" || v.seats.includes("WATCHING")), JSON.stringify(v.seats));
+			check(`…with the seats as they will play (the host, p2 ONLINE, p3 WATCHING: the game's own rule seated them on the pick)`, v.seats.length === 3 && v.seats.includes("YOU") && v.seats.includes("HOST") && (tag === "p3" ? v.seats.includes("ONLINE") : v.seats.filter((t) => t === "WATCHING").length === 1), JSON.stringify(v.seats));
 			check(`…and ${tag} may still pick a colour (eight swatches)`, v.picker === 8, v.picker);
 		}
-		// Live: the host seats p3 on Team A (one too many for Connect 4) and
-		// the guests' page follows, the problem included; then back to watching.
-		await host.locator(".party-member").nth(2).locator("button", { hasText: "TEAM A" }).click();
-		check("the host seats p3: p2's page shows the seat and why START cannot go yet", await p2.waitForFunction(() => ![...document.querySelectorAll(".pregame-watch .quick-seat .party-tag")].some((t) => t.textContent === "WATCHING") && /at most 2|one against one/.test(document.querySelector(".pregame-watch .share-hint")?.textContent ?? ""), null, { timeout: TIMEOUT }).then(() => true, () => false));
-		await host.locator(".party-member").nth(2).locator("button", { hasText: "WATCHING" }).click();
-		check("…and back to watching", await p2.waitForFunction(() => [...document.querySelectorAll(".pregame-watch .quick-seat .party-tag")].some((t) => t.textContent === "WATCHING"), null, { timeout: TIMEOUT }).then(() => true, () => false));
+		// Three here, Connect 4 seats two: the pick seated the host and the
+		// first other (p2), p3 watches; the host's PLAY/WATCH toggles (44px,
+		// only while members exceed the seats) choose who sits out.
+		const toggles = await host.evaluate(() => [...document.querySelectorAll(".party-quick .quick-seat [data-sit]")].map((b) => ({ id: b.dataset.sit, seat: b.dataset.seat, text: b.textContent, h: Math.round(b.getBoundingClientRect().height), on: b.getAttribute("aria-pressed") })));
+		const p2Id = await p2.evaluate(() => window.__party.room.selfId);
+		const p3Id = await p3.evaluate(() => window.__party.room.selfId);
+		const on = (id) => toggles.find((x) => x.id === id && x.on === "true")?.seat;
+		check("overflow: the host has PLAY | WATCH per other member (p2 on PLAY, p3 on WATCH), every button 44px tall", toggles.length === 4 && on(p2Id) === "play" && on(p3Id) === "watch" && toggles.every((x) => x.h >= 44), JSON.stringify(toggles));
+		check("…and a guest's page has none (read-only)", (await p2.locator(".pregame-watch [data-sit]").count()) === 0);
+		// Choose p3 to play: a one-against-one game swaps p2 out.
+		await host.locator(`.party-quick [data-sit="${p3Id}"][data-seat="play"]`).click();
+		const watching = (pg) => pg.evaluate(() => [...document.querySelectorAll(".pregame-watch .quick-seat")].filter((li) => li.querySelector(".party-tag")?.textContent === "WATCHING").map((li) => li.dataset.member));
+		check("the host picks p3: p3's page shows p2 WATCHING (and p3 still playing), START not blocked", await p3.waitForFunction((id) => [...document.querySelectorAll(".pregame-watch .quick-seat")].some((li) => li.dataset.member === id && li.querySelector(".party-tag")?.textContent === "WATCHING") && !/at most|at least|one against one/.test(document.querySelector(".pregame-watch .share-hint")?.textContent ?? ""), p2Id, { timeout: TIMEOUT }).then(() => true, () => false) && (await watching(p2)).length === 0);
+		await host.locator(`.party-quick [data-sit="${p2Id}"][data-seat="play"]`).click();
+		check("…and back: p2 plays, p3 watches", await p2.waitForFunction((id) => [...document.querySelectorAll(".pregame-watch .quick-seat")].some((li) => li.dataset.member === id && li.querySelector(".party-tag")?.textContent === "WATCHING"), p3Id, { timeout: TIMEOUT }).then(() => true, () => false) && (await watching(p2)).join() === p3Id);
 		// A guest's colour pick works on the page.
 		await p3.locator('.color-swatch[data-color="6"]').first().click();
 		check("a guest picks a colour on the pre-game page: the host sees it", await host.waitForFunction((id) => window.__party.room.getMember(id)?.color === 6, await p3.evaluate(() => window.__party.room.selfId), { timeout: TIMEOUT }).then(() => true, () => false));
@@ -279,7 +309,6 @@ try {
 		}
 		for (const pg of [host, p2, p3]) await pg.setViewportSize({ width: 390, height: 844 });
 		// The heir mid-setup: the crown handed to p2 carries the page on.
-		const p2Id = await p2.evaluate(() => window.__party.room.selfId);
 		await host.evaluate((id) => window.__party.room.transferHost(id), p2Id);
 		const carried = await p2.waitForFunction(() => document.querySelector(".party-quick:not(.pregame-watch) .pregame-start:not([disabled])") && document.querySelector(".lobby-title")?.textContent === "CONNECT 4", null, { timeout: TIMEOUT }).then(() => true, () => false);
 		check("the crown handed over mid-setup: the new host has Connect 4's page, START live", carried);
@@ -433,7 +462,7 @@ try {
 					order: window.__game.handle.debug().order.length,
 				};
 			});
-		for (const [pg, tag] of [[host, "host"], [p2, "p2"], [p3, "p3 (watching)"]]) {
+		for (const [pg, tag] of [[host, "host"], [p2, "p2"], [p3, "p3"]]) {
 			const r = await row(pg);
 			check(`${tag}: twelve slots, eleven masked plain squares (no colour, cut or hot mark), and only lot 1 in the state it holds`, r.n === 12 && r.future === 11 && r.bare && r.same && r.order === 1, JSON.stringify(r));
 		}
@@ -451,7 +480,7 @@ try {
 		// Bid through two lots: each lot's gem appears as its bidding opens, never before.
 		for (let lot = 0; lot < 2; lot++) {
 			await F.get(host).waitForFunction((l) => { const d = window.__game.handle.debug(); return d.phase === "bid" && d.round === l; }, lot, { timeout: TIMEOUT });
-			for (const pg of [host, p2]) await F.get(pg).evaluate(() => [...document.querySelectorAll(".nb-panel button")].find((b) => /^(BID|PASS)/.test(b.textContent) && !b.disabled)?.click());
+			for (const pg of [host, p2, p3]) await F.get(pg).evaluate(() => [...document.querySelectorAll(".nb-panel button")].find((b) => /^(BID|PASS)/.test(b.textContent) && !b.disabled)?.click());
 			await F.get(host).waitForFunction((l) => { const d = window.__game.handle.debug(); return d.phase === "show" && d.round === l; }, lot, { timeout: TIMEOUT });
 			const r = await row(p3);
 			check(`lot ${lot + 1} on show: lot ${lot + 2}'s gem is still masked everywhere (state and screen)`, r.order === lot + 1 && r.future === 11 - lot && r.bare, JSON.stringify(r));
@@ -464,9 +493,7 @@ try {
 	console.log("\nparty: the host's options and the turn timer, three people (Neon Fission)");
 	{
 		await host.evaluate(() => window.__party.room.setGame(null));
-		const rows = host.locator(".party-member");
-		for (const n of [0, 1, 2]) await rows.nth(n).locator("button", { hasText: "TEAM A" }).click();
-		await host.waitForFunction(() => window.__party.room.getMembers().every((m) => m.team === "A"), null, { timeout: TIMEOUT });
+		// No team to set first: a free game takes everybody, seated by the pick.
 		await host.locator(".party-game", { hasText: "NEON FISSION" }).first().click();
 		await host.locator(".pregame-options summary").click({ timeout: TIMEOUT });
 		await host.locator('.pregame-options [data-qt="opt-board-large"]').click({ timeout: TIMEOUT });
@@ -525,8 +552,6 @@ try {
 		}
 		for (const pg of [host, p2, p3]) await pg.setViewportSize({ width: 390, height: 844 });
 		await host.evaluate(() => window.__party.room.setGame(null));
-		await host.locator(".party-member").nth(2).locator("button", { hasText: "WATCHING" }).click();
-		await host.locator(".party-member").nth(1).locator("button", { hasText: "TEAM B" }).click();
 	}
 
 	console.log("\nparty: switching games without reconnecting");
@@ -558,11 +583,10 @@ try {
 	console.log("\nparty: draw & guess on the shared round clock");
 	await host.evaluate(() => window.__party.room.setGame(null));
 	{
-		const rows = host.locator(".party-member");
-		await rows.nth(2).locator("button", { hasText: "TEAM A" }).click();
 		const dg = host.locator(".party-game", { hasText: "DRAW & GUESS" });
 		await dg.waitFor({ timeout: TIMEOUT });
 		await pickGame(host, dg, TIMEOUT);
+		check("a list pick seated everybody (joiners included) on a free game: all three play, none watches", await host.evaluate(() => window.__party.room.getMembers().length === 3 && window.__party.room.getMembers().every((m) => m.team === "A")));
 
 		// Draw & Guess runs framed (lokeshmohanty/web-games): its DOM is
 		// read in each page's game frame.
@@ -670,19 +694,16 @@ try {
 			(await host.locator(".game-frame").count()) === 0);
 	}
 
-	// The roster is checked against each game's shape before START: a 2-v-1
-	// party cannot start a one-against-one game.
-	console.log("\nparty: a roster the game cannot seat");
+	// A roster the game cannot seat is no longer the host's to fix by hand:
+	// a pick seats by the game's rule, so three people and a one-against-one
+	// game start with two playing and the third watching.
+	console.log("\nparty: a pick seats by the game's rule, whoever is here");
 	await host.evaluate(() => window.__party.room.setGame(null));
 	{
-		const rows2 = host.locator(".party-member");
-		await rows2.nth(2).locator("button", { hasText: "TEAM A" }).click(); // p3 joins A
 		const c4card = host.locator(".party-game", { hasText: "CONNECT 4" });
 		await c4card.waitFor({ timeout: TIMEOUT });
-		await host.waitForFunction(() => window.__party.room.getMembers().filter((m) => m.team === "A").length === 2, null, { timeout: TIMEOUT });
-		check("Connect 4, one against one, refuses a 2v1 roster", !(await c4card.isEnabled()));
-		const why = (await c4card.locator(".party-game-warn").textContent().catch(() => "")) ?? "";
-		check("…and says why", /at most 2 players|one against one/.test(why), why);
+		check("Connect 4, one against one, is offered to three people (the third watches)", await c4card.isEnabled());
+		check("…with no warning on the card", (await c4card.locator(".party-game-warn").count()) === 0);
 	}
 
 	console.log("\nparty: the host's way out");
@@ -788,6 +809,30 @@ try {
 	// The roster under a game is not redrawn; PARTY pulls it up, current.
 	await p2.locator(".party-pill").click();
 	check("…and AWAY by the host's name on the roster", await p2.locator(".party-tag.is-away").first().waitFor({ timeout: 5000 }).then(() => true, () => false));
+	// TAKE OVER (net.js takeOver, 2027-01-02): offered 30 s into a held crown. The
+	// room's answer is forced here (the timing is test-plumbing's); what is
+	// checked is that both places draw the button, at a 44px target inside
+	// the phone's width, and that tapping it calls takeOver.
+	await p2.evaluate(() => {
+		const r = window.__party.room;
+		window.__took = 0;
+		r.takeOverOffered = () => true;
+		r.takeOver = () => ++window.__took;
+	});
+	for (const [where, sel] of [["the party screen", "[data-takeover]"], ["over the pause card", ".host-pause .host-takeover"]]) {
+		const btn = p2.locator(sel).first();
+		const seen = await btn.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+		const box = seen ? await btn.boundingBox() : null;
+		const width = await p2.evaluate(() => window.innerWidth);
+		check(`TAKE OVER is offered ${where}, a 44px target within the ${width}px screen`, !!box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+		// The card sits under the party screen here, so it is tapped by its handler.
+		if (seen) await btn.evaluate((e) => e.click());
+	}
+	check("…and tapping it calls takeOver", (await p2.evaluate(() => window.__took)) === 2);
+	await p2.evaluate(() => {
+		delete window.__party.room.takeOverOffered;
+		delete window.__party.room.takeOver;
+	});
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
 	// The swarm is the host's simulation: frozen while it is away, moving
 	// again after the count. (Its ships' positions are guests' own input, so
@@ -805,11 +850,41 @@ try {
 	check("…and play resumes", resumed);
 	const after = await settled(swarm, (now) => now !== during, 8000);
 	check("…with the simulation running again", after !== during, after.slice(0, 80));
+	// PARTY is there, or says why not: a hidden pill is the party screen still up
+	// (peeking) or the game gone from this phone (ended, lost, crowned away).
+	const pillUp = await p2.locator(".party-pill:not([hidden])").waitFor({ timeout: 8000 }).then(() => true, () => false);
+	check(
+		"…and PARTY is still there for the guest once the host is back",
+		pillUp,
+		JSON.stringify(await p2.evaluate(() => ({ game: window.__party.game, live: window.__party.live, host: window.__party.room.hostId(), me: window.__party.room.selfId, peeking: document.querySelector("#party")?.classList.contains("party-peek") }))),
+	);
 	await p2.locator(".party-pill").click();
 	check("…and AWAY gone", await p2.locator(".party-tag.is-away").first().waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false));
 	// Nobody steers, so the run may have ended by now: the party screen sits over
 	// a managed game's end card (lib/styles.css), so BACK TO GAME is reachable.
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
+
+	// lib/lobby.js pagehide (2027-01-02): a page really going takes `away` back so
+	// it does not hold the crown, but a page that survives it (an app switch that
+	// fired a non-persisted pagehide) must publish `away` again once it is seen
+	// and hidden again.
+	{
+		const p3id = await p3.evaluate(() => window.__party.room.selfId);
+		const awayOf = (want) => host.waitForFunction(([id, w]) => !!window.__party.room.getMember(id)?.away === w, [p3id, want], { timeout: 8000 }).then(() => true, () => false);
+		const hide = (h) => p3.evaluate((h) => {
+			Object.defineProperty(document, "hidden", { value: h, configurable: true });
+			document.dispatchEvent(new Event("visibilitychange"));
+		}, h);
+		await hide(true);
+		check("lobby: a hidden page publishes away", await awayOf(true));
+		await p3.evaluate(() => dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false })));
+		check("lobby: a real pagehide takes the mark back", await awayOf(false));
+		await hide(false);
+		await hide(true);
+		check("lobby: a page that survived it says away again once hidden again", await awayOf(true));
+		await hide(false);
+		check("lobby: …and clears it when seen", await awayOf(false));
+	}
 
 	await host.evaluate(() => window.__party.room.setGame("connect4"));
 	for (const page of [host, p2, p3]) await page.waitForFunction(() => window.__party.game === "connect4" && window.__party.handle, null, { timeout: TIMEOUT });
@@ -858,6 +933,9 @@ try {
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
 	await host.evaluate(() => window.__party.room.setGame(null));
 	await p2.waitForFunction(() => window.__party.game === null, null, { timeout: TIMEOUT });
+	// Every away mark the sections above left in flight has landed: a roster
+	// change arriving mid-keystroke is not what is being asked about.
+	await p2.waitForFunction(() => window.__party.room.getMembers().every((m) => !m.away), null, { timeout: TIMEOUT });
 	const nameBox = p2.locator("input.lobby-input").first();
 	const before2 = await nameBox.inputValue();
 	await nameBox.click();
@@ -1646,7 +1724,7 @@ try {
 		await pg.locator(".party-peek").waitFor({ timeout: TIMEOUT });
 		const peek = await phoneFloors(pg, ".party-peek, .top-band");
 		check(`${w}x${h}: …alone with a bot, PLAY WITH FRIENDS is there`, (await pg.locator(".party-peek button", { hasText: "PLAY WITH FRIENDS" }).count()) === 1);
-		check(`${w}x${h}: the party pulled up over the game: every button 44px, every line 12px (TEAM A, BOT, REMOVE…)`, peek.measured.taps >= 6 && !peek.taps.length && !peek.text.length, JSON.stringify(peek));
+		check(`${w}x${h}: the party pulled up over the game: every button 44px, every line 12px (BOT, REMOVE…)`, peek.measured.taps >= 6 && !peek.taps.length && !peek.text.length, JSON.stringify(peek));
 		await c.close();
 	}
 	// Its own try: a Firefox that fails (NEON_FIREFOX=1 and none here) is

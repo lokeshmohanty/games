@@ -443,7 +443,6 @@ canvas {
   flex-wrap: wrap;
   gap: 6px;
 }
-.party-team,
 .party-mini {
   font-family: var(--font);
   font-size: 0.75rem;
@@ -455,15 +454,6 @@ canvas {
   background: var(--bg);
   color: var(--muted);
   cursor: pointer;
-}
-.party-team.is-on {
-  color: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 8px var(--accent-glow);
-}
-.party-team:disabled {
-  cursor: default;
-  opacity: 0.7;
 }
 /* BOT / PERSON on a bot's row (party.js): a toggle, 44px for a thumb. */
 .party-mini.party-person {
@@ -992,6 +982,19 @@ canvas {
   text-align: center;
 }
 .host-pause p {
+  margin: 0;
+}
+.host-pause .host-takeover,
+.party-takeover button {
+  min-height: 44px;
+  min-width: 44px;
+  margin-top: 12px;
+}
+.party-takeover {
+  text-align: center;
+  margin: 0 0 12px;
+}
+.party-takeover p {
   margin: 0;
 }
 

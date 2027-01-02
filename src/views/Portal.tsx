@@ -2,7 +2,7 @@
 // portal's two tabs, My Games and All Games (was index.html; docs/spa.md):
 //   My Games   (./?page=games&tab=mine) recently played, ★ favourites, or
 //              how to star when there are none
-//   All Games  (./?page=games&tab=all) the search, Popular (with PLAY
+//   All Games  (./?page=games&tab=all) the search, Daily Puzzles, Popular (with PLAY
 //              SOMETHING) and the categories, each with SEE ALL: its own
 //              page (&genre=<id>), a grid
 // The router names the tab for ./ (src/router.ts portalAddress); this

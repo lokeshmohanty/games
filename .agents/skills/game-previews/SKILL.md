@@ -61,7 +61,7 @@ pair its bots' `plan` picks); Bingo Night, Pixel Logic and Guess the Word (five-
 fast calls to a full house; Pixel Logic drags the picture's own runs on a
 10×10, 900 ms apart, and needs the low profile too; Guess the Word types a
 sharp bot's `botGuess` on the keys — its `turning` is -1 when idle, so
-test it `>= 0`). Guess the Word again the same day for its new title, and Stack
+test it `>= 0`). Bingo Night again 2027-01-02 for the 1–25 · Take turns preset (the default): one phone and two bots at 460x760, target 3 lines; the card is written (a tap, FILL REST, READY) and 7 calls played off camera, then the clip shows calls, strikes, B-I-N crossing off and BINGO tapped, ending on the end card or winners bar (`bingoArrange` / `bingoTurns`; a bot may win first, the claim then shares a place). The constant strokes and rolling ball made 2.4 MB at the default profile: 300px/8fps/low gives ~1.4 MB. Guess the Word again the same day for its new title, and Stack
 Up for Turns (one board, the default with bots: `stackSwipes` swipes only on
 this phone's turn, the bots between; the clip opens after 4 s off camera). Whether the
 older community scenario (draw-guess) still runs
