@@ -984,6 +984,19 @@ canvas {
 .host-pause p {
   margin: 0;
 }
+.host-pause .host-takeover,
+.party-takeover button {
+  min-height: 44px;
+  min-width: 44px;
+  margin-top: 12px;
+}
+.party-takeover {
+  text-align: center;
+  margin: 0 0 12px;
+}
+.party-takeover p {
+  margin: 0;
+}
 
 /* SDK v2 managed games: the platform's own end card (lib/sdk-managed.js),
    over the game frame. SEE THE BOARD tucks it to the bottom edge. The

@@ -1245,6 +1245,48 @@ connection and came back, and who holds the crown now. A reconnecting mark or a
 crown move is announced only if it still holds a moment later (2.5 s / 1.2 s),
 so a blip that heals is not news.
 
+**A host that switched apps keeps the crown (Lokesh, 2027-01-02, "hold + give
+back").** A host whose phone goes to the background (WhatsApp to share the
+invite, a call, the lock screen) publishes `away`, and its links drop with it;
+with two people nobody can vouch for it, so the ordinary grace (~5.5 s) moved
+the crown off a host that was online a moment later. Now a lost link to a crown
+holder whose `away` mark the member holds does not vacate the crown: it waits
+up to `AWAY_CROWN_HOLD_MS` (2 minutes, lib/net.js `_confirmGone`), the roster
+says AWAY, a running game waits as for any away player, and a link reopening
+ends the hold with nothing changed. After the hold today's succession runs. If
+the crown did move by succession from a holder that was `away` (the hold ran
+out — a long call — or its mark never reached the members who would have held
+it) and that holder is back — a member, linked,
+not away, not reconnecting, for two looks a second apart — the elected holder
+hands it back with the ordinary hand-over (`_watchGiveBack` → `transferHost`,
+which bumps the term, so everyone converges). Not when the old holder said
+goodbye, not after a MAKE HOST (only a crown won by election is watched), not
+after ten minutes, not under a running game (`party.game`: it waits, still
+watching, until the game ends), not once the old holder left or was removed,
+and not for a host that merely dropped without being `away`
+(a partition that heals still ends with the old host following the elected
+one); the hand-back clears the watch, so it cannot loop. A
+page really going (a closed tab, a reload) is hidden first and so says `away`;
+lib/lobby.js takes the mark back on a non-persisted `pagehide`, best effort, so
+the party falls back to the ordinary grace and succession. A page going into the
+back/forward cache (`persisted`) stays away, and Android Chrome fires only
+`visibilitychange` on an app switch, so that keeps the hold. **VERIFY** on iOS
+Safari, which may fire a non-persisted `pagehide` on an app switch (the hold
+would then not apply there), and that the mark gets out before a real tab close.
+
+**TAKE OVER after 30 s (Lokesh, 2027-01-02).** The 2-minute hold stays, but once
+a held crown holder has been unreachable for 30 s (`TAKE_OVER_AFTER_MS`, from
+the link's loss), every guest sees a TAKE OVER button — on the party screen
+(a line above the roster, lib/party.js) and on the "Paused — X left the app"
+card over a running game (lib/games.js `hostPause`) — a 44px target. Tapping it
+(`room.takeOver()`) ends the hold on that phone and runs the ordinary
+succession exactly as the hold's expiry does: non-room-server parties get the
+usual `__gone`; a room-server holder's `__v` carries `ov: 1` (not `o`, which names a bot's signer), so the others
+conclude in their turn without waiting out their own holds. A crown taken this
+way is handed back under the same rules (away holder, no deliberate leave, no
+game running). Tests: test-plumbing "T", and test-party's leave-the-app section
+(button drawn, 44px at 390 wide, tap calls `takeOver`).
+
 If the host was the one who went, the longest-present remaining member (ties
 broken by id, so everyone nominates the same person; bots and reconnecting
 seats skipped) **takes the crown automatically** — no offer, no button.

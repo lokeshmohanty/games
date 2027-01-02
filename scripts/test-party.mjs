@@ -809,6 +809,30 @@ try {
 	// The roster under a game is not redrawn; PARTY pulls it up, current.
 	await p2.locator(".party-pill").click();
 	check("…and AWAY by the host's name on the roster", await p2.locator(".party-tag.is-away").first().waitFor({ timeout: 5000 }).then(() => true, () => false));
+	// TAKE OVER (net.js takeOver, 2027-01-02): offered 30 s into a held crown. The
+	// room's answer is forced here (the timing is test-plumbing's); what is
+	// checked is that both places draw the button, at a 44px target inside
+	// the phone's width, and that tapping it calls takeOver.
+	await p2.evaluate(() => {
+		const r = window.__party.room;
+		window.__took = 0;
+		r.takeOverOffered = () => true;
+		r.takeOver = () => ++window.__took;
+	});
+	for (const [where, sel] of [["the party screen", "[data-takeover]"], ["over the pause card", ".host-pause .host-takeover"]]) {
+		const btn = p2.locator(sel).first();
+		const seen = await btn.waitFor({ state: "visible", timeout: 5000 }).then(() => true, () => false);
+		const box = seen ? await btn.boundingBox() : null;
+		const width = await p2.evaluate(() => window.innerWidth);
+		check(`TAKE OVER is offered ${where}, a 44px target within the ${width}px screen`, !!box && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+		// The card sits under the party screen here, so it is tapped by its handler.
+		if (seen) await btn.evaluate((e) => e.click());
+	}
+	check("…and tapping it calls takeOver", (await p2.evaluate(() => window.__took)) === 2);
+	await p2.evaluate(() => {
+		delete window.__party.room.takeOverOffered;
+		delete window.__party.room.takeOver;
+	});
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
 	// The swarm is the host's simulation: frozen while it is away, moving
 	// again after the count. (Its ships' positions are guests' own input, so
@@ -831,6 +855,28 @@ try {
 	// Nobody steers, so the run may have ended by now: the party screen sits over
 	// a managed game's end card (lib/styles.css), so BACK TO GAME is reachable.
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
+
+	// lib/lobby.js pagehide (2027-01-02): a page really going takes `away` back so
+	// it does not hold the crown, but a page that survives it (an app switch that
+	// fired a non-persisted pagehide) must publish `away` again once it is seen
+	// and hidden again.
+	{
+		const p3id = await p3.evaluate(() => window.__party.room.selfId);
+		const awayOf = (want) => host.waitForFunction(([id, w]) => !!window.__party.room.getMember(id)?.away === w, [p3id, want], { timeout: 8000 }).then(() => true, () => false);
+		const hide = (h) => p3.evaluate((h) => {
+			Object.defineProperty(document, "hidden", { value: h, configurable: true });
+			document.dispatchEvent(new Event("visibilitychange"));
+		}, h);
+		await hide(true);
+		check("lobby: a hidden page publishes away", await awayOf(true));
+		await p3.evaluate(() => dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false })));
+		check("lobby: a real pagehide takes the mark back", await awayOf(false));
+		await hide(false);
+		await hide(true);
+		check("lobby: a page that survived it says away again once hidden again", await awayOf(true));
+		await hide(false);
+		check("lobby: …and clears it when seen", await awayOf(false));
+	}
 
 	await host.evaluate(() => window.__party.room.setGame("connect4"));
 	for (const page of [host, p2, p3]) await page.waitForFunction(() => window.__party.game === "connect4" && window.__party.handle, null, { timeout: TIMEOUT });
