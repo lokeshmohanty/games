@@ -49,6 +49,19 @@ import { catalogue, checkTrace } from "./protocol-check.mjs";
 import { PORT_OFFSET, gameFrame, pickGame, phoneFloors, readyToClick, serve, spawnServer } from "./serve.mjs";
 import { loadPlaywright } from "./playwright.mjs";
 
+// A game started with the roster's teams as set (a host who watches): since
+// 2027-01-02 a pick from the list seats everybody by the game's rule, so a
+// host that sits out starts it as START does — options on the record, then the game.
+async function startSeated(page, name) {
+	await page.evaluate((n) => {
+		const g = NeonArcade.listGames().find((x) => x.name === n);
+		const saved = JSON.parse(localStorage.getItem("neon.options") ?? "{}")[g.id];
+		const r = window.__party.room;
+		r.setMeta({ gameOptions: { game: g.id, values: NeonArcade.fillOptions(g, saved) } });
+		r.setGame(g.id);
+	}, name);
+}
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TIMEOUT = 40_000;
 const LAYER2 = ["act", "input", "idle", "rules", "view", "rejected"];
@@ -463,7 +476,7 @@ try {
 		const g = NeonArcade.listGames().find((x) => x.name === "TURNS CHECK");
 		localStorage.setItem("neon.options", JSON.stringify({ [g.id]: { botLevel: "hard" } }));
 	});
-	await pickGame(wh, wh.locator(".party-game", { hasText: "TURNS CHECK" }), TIMEOUT);
+	await startSeated(wh, "TURNS CHECK"); // the host sits this one out: a pick would seat everybody
 	const [, x2, x3] = await Promise.all(W.pages.map((p) => gameFrame(p, TIMEOUT)));
 	const firsts = [];
 	const m0 = await viewUntil(x3, (v) => v.match === 0 && v.seats?.length === 3);
@@ -587,7 +600,7 @@ try {
 			const r = window.__party.room;
 			for (const m of r.getMembers()) r.setTeam(m.id, NeonArcade.isBotId(m.id) ? "A" : "spectator");
 		});
-		await pickGame(tp, tp.locator(".party-game", { hasText: "DOUBLE TURN CHECK" }), TIMEOUT);
+		await startSeated(tp, "DOUBLE TURN CHECK"); // the host sits this one out: a pick would seat everybody
 		const tf = await gameFrame(tp, TIMEOUT);
 		const ended = await tp.locator(".managed-over h2").textContent({ timeout: 30_000 }).catch(() => null);
 		const live = await tf.evaluate(() => window.rules()).catch(() => null);
