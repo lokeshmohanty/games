@@ -712,14 +712,23 @@ console.log("\npwa: every game offline in single player");
 			return until(G, (d) => (d.progress[self] ?? 0) > 0);
 		},
 		"lokeshmohanty/bingo-night": async (G) => {
-			// DEAL THE CARDS, a ball called on the host's tick, then BINGO on a card with no line: the host calls it a foul.
-			const d = await until(G, async (d) => {
-				if (d.phase === "setup") await press(G, /^DEAL THE CARDS$/);
-				return d.phase === "play" && d.card && d.called.length > 0;
-			}, 30_000);
-			if (!d) return null;
-			await G.evaluate(() => document.querySelector(".bn-bingo").click());
-			return until(G, (d) => (d.fouls[d.you] ?? 0) > 0);
+			// The default game, 1–25 · Take turns: START THE GAME, the card written (a tap, then FILL REST) and READY,
+			// then a number of ours called on our turn and a called number struck by hand: the host counts the calls.
+			let wrote = false;
+			return until(G, async (d) => {
+				if (d.phase === "setup") await press(G, /^START THE GAME$/);
+				else if (d.phase === "arrange") {
+					if (!d.card.some(Boolean)) await G.evaluate(() => document.querySelector(".tn-cell.empty")?.click());
+					else if (!d.card.every(Boolean)) await press(G, /^FILL REST$/);
+					else if (!wrote) ((wrote = true), await press(G, /^READY$/));
+				} else if (d.phase === "call") {
+					const struck = d.turns.strikes;
+					const i = d.card.findIndex((n, k) => struck[k] !== "1" && d.called.includes(n));
+					await G.evaluate((i) => (i >= 0 ? document.querySelectorAll(".tn-cell")[i] : document.querySelector(".tn-cell.can"))?.click(), i);
+					return d.called.length > 1 && struck.includes("1");
+				}
+				return false;
+			}, 90_000);
 		},
 		"lokeshmohanty/pixel-logic": async (G) => {
 			// NEW PUZZLE, then a cell of the picture filled (two taps under 44px): the host counts it right.

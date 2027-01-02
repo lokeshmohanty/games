@@ -59,7 +59,9 @@ const EXEMPT = {
 	"stack-up": [],
 	pairs: [],
 	"tile-trail": [],
-	"bingo-night": [],
+	"bingo-night": [
+		{ sel: ".tn-mgrid span", text: 11, why: "the end shows every player's card as a 5 x 5 of small numbers (11.5px) to read the lines on; read-only, nothing on it is tapped (the player's own card is the full size above)" },
+	],
 	"pixel-logic": [
 		{
 			sel: ".pl-cell",
@@ -705,54 +707,68 @@ const GAMES = {
 	},
 
 	/**
-	 * The host's setup the first time, the card as the balls come, every ball
-	 * called (ALL CALLS), played to the end at fast calls (called numbers
-	 * daubed in the frame, BINGO once a line is made), the end and its
-	 * next-game line; PLAY AGAIN straight in.
+	 * The host's setup the first time (the default preset, 1–25 · Take turns,
+	 * target one line to keep it short), the empty card to write on by taps,
+	 * FILL REST and READY, the call screen (every call listed, WINNERS), played
+	 * through by taps (a number of ours called on our turn, called numbers
+	 * struck, BINGO at the target), the end and its next-game line; PLAY AGAIN
+	 * straight in.
 	 */
 	async "bingo-night"(page) {
 		const G = await solo(page, "bingo-night", 3);
 		await until(G, () => window.__game.handle.debug().phase === "setup");
-		await audit(page, G, "bingo-night", "set up the game", { min: 7 });
-		await press(G, '.bn-setup button[data-speed="fast"]');
-		await until(G, () => window.__game.handle.debug().speed === "fast");
+		await audit(page, G, "bingo-night", "set up the game", { min: 10 });
+		check("bingo-night · the default game is 1–25 · Take turns", (await debug(G)).preset === "turns");
+		await press(G, '.bn-setup button[data-target="1"]');
+		await until(G, () => window.__game.handle.debug().choices.turns.target === 1);
 		await press(G, ".bn-deal");
-		await until(G, () => {
-			const d = window.__game.handle.debug();
-			return d.phase === "play" && !!d.card && d.called.length > 0;
-		});
+		await until(G, () => !!document.querySelector(".tn-cell.empty"));
 		await readyToClick(page);
-		await audit(page, G, "bingo-night", "the card", { min: 26, fit: [".bn-card, .bn-bingo", 2] });
-		await press(G, ".bn-all");
-		await until(G, () => window.__game.handle.debug().boardOpen);
-		await audit(page, G, "bingo-night", "every ball called", { min: 1 });
-		await press(G, ".bn-board-close");
-		await until(G, () => !window.__game.handle.debug().boardOpen);
+		// Write 1, 2, 3 by taps, then the rest by FILL REST, then READY.
+		for (let k = 1; k <= 3; k++) {
+			await press(G, `.tn-cell.empty`);
+			await until(G, (k) => window.__game.handle.debug().card.filter(Boolean).length === k, k);
+		}
+		await audit(page, G, "bingo-night", "arranging the card", { min: 26, fit: [".tn-cell", 25] });
+		await G.evaluate(() => [...document.querySelectorAll(".tn-tools button")].find((b) => b.textContent.includes("FILL REST")).click());
+		await until(G, () => window.__game.handle.debug().card.every(Boolean));
+		await press(G, ".tn-bingo");
+		await until(G, () => window.__game.handle.debug().phase === "call");
+		await until(G, () => window.__game.handle.debug().called.length > 0);
+		await audit(page, G, "bingo-night", "the call screen", { min: 26, fit: [".tn-cell", 25] });
 		await G.evaluate(async () => {
-			const { LINES } = window.bingoNightRules;
+			const T = window.bingoNightTurns;
 			const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 			for (const end = Date.now() + 240_000; Date.now() < end; await sleep(150)) {
 				const d = window.__game.handle.debug();
-				if (d.phase !== "play") return;
-				const i = d.card.findIndex((n, k) => k !== 12 && d.daubs[k] !== "1" && d.called.includes(n));
+				if (d.phase !== "call") return;
+				const cells = [...document.querySelectorAll(".tn-cell")];
+				const struck = d.turns.strikes;
+				const i = d.card.findIndex((n, k) => struck[k] !== "1" && d.called.includes(n));
 				if (i >= 0) {
-					document.querySelector(`.bn-cell[data-i="${i}"]`).click();
+					cells[i].click();
 					continue;
 				}
-				const has = (k) => k === 12 || d.daubs[k] === "1";
-				if (LINES.some((l) => l.every(has)) && !d.lockedHere && !d.pending && d.claimed[d.you] == null) document.querySelector(".bn-bingo").click();
+				const mine = cells.find((c) => c.classList.contains("can"));
+				if (mine) {
+					mine.click();
+					continue;
+				}
+				const lines = T.struckLines(d.card, (k) => struck[k] === "1");
+				const goal = d.choices.turns.target;
+				if (lines >= goal && !d.turns.buttonOff) document.querySelector(".tn-bingo").click();
 			}
 		});
 		await until(G, () => window.__game.handle.debug().phase === "over", null, 60_000);
 		await page.locator(".managed-over").first().waitFor({ timeout: TIMEOUT });
-		await audit(page, G, "bingo-night", "the end", { min: 0, under: ".bn-bay, .bn-bingo, .bn-top" });
-		await nextGameLine(page, G, "bingo-night", { line: ".bn-next", change: ".bn-next-change", picks: ".bn-next .bn-opt", says: "Next game: Fast · Any line", min: 7, pick: '.bn-next button[data-pattern="corners"]', after: "Next game: Fast · Four corners" });
+		await audit(page, G, "bingo-night", "the end", { min: 0, under: ".tn-bay, .tn-go, .tn-head" });
+		await nextGameLine(page, G, "bingo-night", { line: ".bn-next", change: ".bn-next-change", picks: ".bn-next .bn-opt", says: "Next game: 1–25 · First line", min: 10, pick: '.bn-next button[data-target="3"]', after: "Next game: 1–25 · 3 lines" });
 		await page.locator(".managed-over button", { hasText: "PLAY AGAIN" }).first().click({ timeout: TIMEOUT });
 		await until(G, () => {
 			const d = window.__game.handle.debug();
-			return d.match === 2 && d.phase === "play" && !!d.card;
+			return d.match === 2 && d.phase === "arrange" && !!d.card;
 		});
-		check("bingo-night · PLAY AGAIN: straight in, on the next game's choices", (await debug(G)).pattern === "corners", { pattern: (await debug(G)).pattern });
+		check("bingo-night · PLAY AGAIN: straight in, on the next game's choices", (await debug(G)).choices.turns.target === 3, { choices: (await debug(G)).choices });
 	},
 
 	/**
