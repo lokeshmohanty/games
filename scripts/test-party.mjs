@@ -153,6 +153,14 @@ try {
 	await host.goto(PARTY);
 	await host.locator(".party-member").first().waitFor({ timeout: TIMEOUT });
 	check("host starts a party alone", (await names(host)).length === 1);
+	{
+		// A roster no pick can seat still says why: one person cannot play a
+		// one-against-one game, so its card is off, with the reason.
+		const c4 = host.locator(".party-game", { hasText: "CONNECT 4" });
+		await c4.waitFor({ timeout: TIMEOUT });
+		const why = (await c4.locator(".party-game-warn").textContent().catch(() => "")) ?? "";
+		check("alone, Connect 4's card is off and says it needs two players", !(await c4.isEnabled()) && /at least 2/.test(why), why);
+	}
 
 	// The host recruits the second player.
 	await invite(host, p2, "p2");
@@ -878,7 +886,7 @@ try {
 	await nameBox.type("zz");
 	await p3.evaluate(() => window.__party.room.setMeta({ mood: "idle" }));
 	await p2.waitForFunction(() => window.__party.room.getMembers().some((m) => m.mood === "idle"), null, { timeout: TIMEOUT });
-	const kept = await p2.evaluate(() => ({ value: document.activeElement?.value, focused: document.activeElement?.dataset?.partyName !== undefined}));
+	const kept = await p2.evaluate(() => ({ value: document.activeElement?.value, focused: document.activeElement?.dataset?.partyName !== undefined }));
 	check("a name being typed survives a roster change", kept.focused && kept.value === before2 + "zz", JSON.stringify(kept));
 	await nameBox.press("Escape");
 	await nameBox.fill(before2);
@@ -1659,7 +1667,7 @@ try {
 		await pg.locator(".party-peek").waitFor({ timeout: TIMEOUT });
 		const peek = await phoneFloors(pg, ".party-peek, .top-band");
 		check(`${w}x${h}: …alone with a bot, PLAY WITH FRIENDS is there`, (await pg.locator(".party-peek button", { hasText: "PLAY WITH FRIENDS" }).count()) === 1);
-		check(`${w}x${h}: the party pulled up over the game: every button 44px, every line 12px (TEAM A, BOT, REMOVE…)`, peek.measured.taps >= 6 && !peek.taps.length && !peek.text.length, JSON.stringify(peek));
+		check(`${w}x${h}: the party pulled up over the game: every button 44px, every line 12px (BOT, REMOVE…)`, peek.measured.taps >= 6 && !peek.taps.length && !peek.text.length, JSON.stringify(peek));
 		await c.close();
 	}
 	// Its own try: a Firefox that fails (NEON_FIREFOX=1 and none here) is

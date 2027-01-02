@@ -522,6 +522,12 @@ try {
 	const m3 = await again(x3, w2, 3);
 	firsts.push(m3?.first);
 	check("…and again: across three rematches every seat has opened once, in seat order", m3?.first === order1b[2] && new Set(firsts.slice(0, 3)).size === 3, firsts);
+	// A friend who joined during the last match has no seat (team null): the
+	// host's PLAY AGAIN seats them, as a pick would (party.js seatNewcomers).
+	const lateId = await W.pages[2].evaluate(() => window.__party.room.selfId);
+	await w2.evaluate((id) => window.__party.room.setTeam(id, null), lateId);
+	const m4 = await again(x3, w2, 4);
+	check("a friend who joined mid-game is seated by PLAY AGAIN: three seats again, theirs among them", m4?.seats?.length === 3 && m4.seats.includes(lateId), m4?.seats);
 	await W.collect();
 	await W.context.close();
 	turns.stop();
