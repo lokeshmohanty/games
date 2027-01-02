@@ -811,6 +811,28 @@ try {
 	// a managed game's end card (lib/styles.css), so BACK TO GAME is reachable.
 	await p2.locator("button", { hasText: "BACK TO GAME" }).click();
 
+	// lib/lobby.js pagehide (2027-01-02): a page really going takes `away` back so
+	// it does not hold the crown, but a page that survives it (an app switch that
+	// fired a non-persisted pagehide) must publish `away` again once it is seen
+	// and hidden again.
+	{
+		const p3id = await p3.evaluate(() => window.__party.room.selfId);
+		const awayOf = (want) => host.waitForFunction(([id, w]) => !!window.__party.room.getMember(id)?.away === w, [p3id, want], { timeout: 8000 }).then(() => true, () => false);
+		const hide = (h) => p3.evaluate((h) => {
+			Object.defineProperty(document, "hidden", { value: h, configurable: true });
+			document.dispatchEvent(new Event("visibilitychange"));
+		}, h);
+		await hide(true);
+		check("lobby: a hidden page publishes away", await awayOf(true));
+		await p3.evaluate(() => dispatchEvent(Object.assign(new Event("pagehide"), { persisted: false })));
+		check("lobby: a real pagehide takes the mark back", await awayOf(false));
+		await hide(false);
+		await hide(true);
+		check("lobby: a page that survived it says away again once hidden again", await awayOf(true));
+		await hide(false);
+		check("lobby: …and clears it when seen", await awayOf(false));
+	}
+
 	await host.evaluate(() => window.__party.room.setGame("connect4"));
 	for (const page of [host, p2, p3]) await page.waitForFunction(() => window.__party.game === "connect4" && window.__party.handle, null, { timeout: TIMEOUT });
 	const hostC4 = await gameFrame(host, TIMEOUT);

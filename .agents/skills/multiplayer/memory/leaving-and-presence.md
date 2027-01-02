@@ -75,4 +75,6 @@ watched (`ousted`), never a MAKE HOST; a goodbye (`left`) is never undone; a hol
 partition, test-plumbing S/R) is never handed the crown back; the
 hold reads `away` from our own copy of the record, so a mark that never reached
 a member is not held; a closed tab is AWAY first, so lobby.js takes `away` back on a
-non-persisted `pagehide` (VERIFY on iOS Safari) to keep it from holding the crown. Tests: test-plumbing "the host's phone switches apps".
+non-persisted `pagehide` (VERIFY on iOS Safari) to keep it from holding the crown. The hand-back waits while a game is set and is cancelled by the old
+holder's leave or removal; lobby.js's `unloading` flag clears when the page is
+visible again. Tests: test-plumbing "the host's phone switches apps".

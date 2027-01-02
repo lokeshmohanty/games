@@ -2582,6 +2582,9 @@ console.log("\nthe host's phone switches apps (2027-01-02): hold the crown, give
 		for (const r of others) {
 			const l = r.links.get(h.selfId);
 			if (l) r._linkClosed(l);
+			// And the host's own end, as a real page's links die on both sides.
+			const k = h.links.get(r.selfId);
+			if (k) h._linkClosed(k);
 		}
 		return sleep(ms);
 	};
@@ -2645,10 +2648,72 @@ console.log("\nthe host's phone switches apps (2027-01-02): hold the crown, give
 		await relink(h, a);
 		await sleep(2500);
 		check("G1: the host that never left gets the crown back", h.isHost() && !a.isHost() && a.hostId() === h.selfId, `Host=${h.isHost()} Ana=${a.isHost()} sees ${a.hostId() === h.selfId ? "Host" : a.hostId()}`);
+		check("G1: at one term everywhere", h.party.term === a.party.term && h.party.term >= 2, `Host ${h.party.term} Ana ${a.party.term}`);
 		const term = a.party.term;
 		await sleep(2500);
-		check("G1: and it stays there (no loop)", h.isHost() && a.party.term === term, `term ${term} -> ${a.party.term}`);
+		check("G1: and it stays there (no loop)", h.isHost() && a.party.term === term && h.party.term === term, `term ${term} -> ${a.party.term}/${h.party.term}`);
 		for (const r of [h, a]) r.leave();
+	}
+
+	// G3: a running game: the crown waits for it to end, then goes back.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [], awayCrownHoldMs: 1000 });
+		h.setGame("x");
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 2500);
+		check("G3: setup, the crown moved to Ana with a game set", a.isHost() && a.party.game === "x");
+		h.setMeta({ away: false });
+		await relink(h, a);
+		await sleep(3500);
+		check("G3: no give-back under a running game", a.isHost() && !h.isHost(), `Host=${h.isHost()} Ana=${a.isHost()}`);
+		a.setGame(null);
+		await sleep(3500);
+		check("G3: after the game it goes back, at one term", h.isHost() && !a.isHost() && h.party.term === a.party.term, `Host=${h.isHost()} Ana=${a.isHost()} ${h.party.term}/${a.party.term}`);
+		for (const r of [h, a]) r.leave();
+	}
+
+	// G4: the old holder comes back and then LEAVES: rejoining does not get the crown.
+	{
+		const [h, a] = await party(["Host", "Ana"], fullMesh(2), { heirWaitMs: 300, lostRetryMs: [], awayCrownHoldMs: 1000 });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a], DEPARTURE + 2500);
+		h.setMeta({ away: false });
+		await relink(h, a);
+		const watching = a.ousted === h.selfId || !a.isHost();
+		if (a.isHost()) {
+			h.leave();
+			await sleep(400);
+			check("G4: a deliberate leave ends the claim to the crown", a.ousted === null && a.isHost(), `ousted=${a.ousted}`);
+		} else check("G4: setup (the crown had not gone back yet)", false, `watching=${watching}`);
+		a.leave();
+	}
+
+	// H4/G5: three people: the hold, and the give-back after it.
+	{
+		const [h, a, b] = await party(["Host", "Ana", "Bo"], fullMesh(3), { heirWaitMs: 300, lostRetryMs: [] });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a, b], DEPARTURE + 1500);
+		check("H4 (3): an away host's crown is held by both", !a.isHost() && !b.isHost() && a.hostId() === h.selfId && b.hostId() === h.selfId);
+		await relink(h, a);
+		await relink(h, b);
+		check("H4 (3): back: same crown, same term", h.isHost() && a.hostId() === h.selfId && b.hostId() === h.selfId && a.party.term === h.party.term && b.party.term === h.party.term, `${h.party.term}/${a.party.term}/${b.party.term}`);
+		for (const r of [h, a, b]) r.leave();
+	}
+	{
+		const [h, a, b] = await party(["Host", "Ana", "Bo"], fullMesh(3), { heirWaitMs: 300, lostRetryMs: [], awayCrownHoldMs: 1000 });
+		h.setMeta({ away: true });
+		await sleep(100);
+		await blip(h, [a, b], DEPARTURE + 2500);
+		check("G5 (3): past the hold one of the two is crowned, the other follows", [a, b].filter((r) => r.isHost()).length === 1 && a.hostId() === b.hostId() && a.hostId() !== h.selfId, `${a.hostId()} ${b.hostId()}`);
+		h.setMeta({ away: false });
+		await relink(h, a);
+		await relink(h, b);
+		await sleep(3500);
+		check("G5 (3): the crown goes back to the host, one term for all three", h.isHost() && a.hostId() === h.selfId && b.hostId() === h.selfId && h.party.term === a.party.term && a.party.term === b.party.term, `${h.party.term}/${a.party.term}/${b.party.term} ${a.hostId() === h.selfId}/${b.hostId() === h.selfId}`);
+		for (const r of [h, a, b]) r.leave();
 	}
 
 	// G2: a deliberate MAKE HOST is never taken back.

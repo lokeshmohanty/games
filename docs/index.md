@@ -1242,7 +1242,9 @@ not away, not reconnecting, for two looks a second apart — the elected holder
 hands it back with the ordinary hand-over (`_watchGiveBack` → `transferHost`,
 which bumps the term, so everyone converges). Not when the old holder said
 goodbye, not after a MAKE HOST (only a crown won by election is watched), not
-after ten minutes, and not for a host that merely dropped without being `away`
+after ten minutes, not under a running game (`party.game`: it waits, still
+watching, until the game ends), not once the old holder left or was removed,
+and not for a host that merely dropped without being `away`
 (a partition that heals still ends with the old host following the elected
 one); the hand-back clears the watch, so it cannot loop. A
 page really going (a closed tab, a reload) is hidden first and so says `away`;
