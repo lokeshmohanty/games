@@ -13,6 +13,25 @@ separate `TODO.md`.*
 
 (empty — the 2026-12-31 retention queue was all built; see "Now (2026-12-31)")
 
+## Now (2027-01-02)
+
+**Party seats, host hold, Daily Puzzles, Bingo 1–25, Ludo board (arcade PR from
+`integration-0102`; web-games #37 #38).**
+- Party roster has no TEAM A/B/WATCHING: members are ONLINE/PERSON/BOT; a game
+  pick seats everyone (watchers only past seats.max, host's PLAY/WATCH list);
+  PLAY AGAIN seats mid-game joiners (`ctx.seatNewcomers`).
+- Host switching apps keeps the crown: held up to 2 min while `away`, given
+  back if it moved (not during a game, not after a leave), TAKE OVER for
+  guests after 30 s; a real tab close (pagehide) keeps today's fast succession.
+  VERIFY on real phones: iOS Safari pagehide on app switch; a closed tab
+  delivering away:false.
+- All Games opens with Daily Puzzles (games tagged `daily`).
+- Bingo Night: 1–25 · Take turns default preset + Caller · 75-ball; preview
+  re-recorded. Ludo: ≤4 players default to the 4-player board.
+- Local-only failures on main too: test-party "a name being typed survives a
+  roster change"; test-home-screen welcome-back "not again on the next visit"
+  is flaky (memory playwright-traps).
+
 ## Now (2027-01-01)
 
 **Results & daily streak audit (branch `results-daily`, arcade PR).** Fixes:
